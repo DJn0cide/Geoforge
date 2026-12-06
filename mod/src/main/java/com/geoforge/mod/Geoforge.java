@@ -42,9 +42,19 @@ public final class Geoforge implements ModInitializer {
             @Override public ResourceLocation getFabricId() { return id("biome_table"); }
             @Override public void onResourceManagerReload(ResourceManager rm) { BiomeTable.set(BiomeTable.load(rm)); }
         });
+        ResourceManagerHelper.get(PackType.SERVER_DATA).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
+            @Override public ResourceLocation getFabricId() { return id("structure_groups"); }
+            @Override public void onResourceManagerReload(ResourceManager rm) { com.geoforge.mod.structure.StructureGroups.loadJson(rm); }
+        });
+        ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, rm, ok) -> {
+            if (ok && overworldGenerator(server) != null) com.geoforge.mod.structure.StructureGroups.build(server.registryAccess());
+        });
 
         ServerLifecycleEvents.SERVER_STARTING.register(Geoforge::onServerStarting);
-        ServerLifecycleEvents.SERVER_STOPPED.register(s -> { GeoState.reset(); ModelCache.clear(); });
+        ServerLifecycleEvents.SERVER_STOPPED.register(s -> {
+            GeoState.reset(); ModelCache.clear(); GeoChunkGenerator.ACTIVE = null;
+            com.geoforge.mod.structure.StructureGroups.clear();
+        });
         ServerLifecycleEvents.SERVER_STARTED.register(SelfTest::run);
         CommandRegistrationCallback.EVENT.register((d, ctx, env) -> GeoCommands.register(d));
         GeoNetwork.init();
@@ -65,6 +75,7 @@ public final class Geoforge implements ModInitializer {
         long seed = server.getWorldData().worldGenOptions().seed();
         gen.initSeed(seed);
         com.geoforge.mod.world.OreOverrides.load();
+        com.geoforge.mod.structure.StructureGroups.build(server.registryAccess());
         GeoState.structureSpacing = gen.settings().structureSpacing();
         GeoSettings eff = gen.effectiveSettings();
         Path dir = server.getWorldPath(LevelResource.ROOT).resolve("geoforge");

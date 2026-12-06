@@ -12,7 +12,9 @@
     "StructurePlacementAccessor",
     "ConcentricRingsPlacementMixin",
     "BiomeTemperatureMixin",
-    "OrePlacementMixin"
+    "OrePlacementMixin",
+    "RandomSpreadGroupMixin",
+    "OceanMonumentDepthMixin"
   ],
   "injectors": {
     "defaultRequire": 1

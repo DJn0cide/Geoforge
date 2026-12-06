@@ -49,6 +49,27 @@ public final class SelfTest {
         Geoforge.LOG.info("SELFTEST ore multipliers at centre: {}", sb);
     }
 
+    /** Counts structure starts (STRUCTURE_STARTS status only, cheap) in a (2r+1)^2 chunk square. */
+    private static void structureReport(ServerLevel level, int cx0, int cz0, int r) {
+        long t0 = System.nanoTime();
+        Map<String, Integer> counts = new TreeMap<>();
+        java.util.List<String> sites = new java.util.ArrayList<>();
+        var reg = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
+        for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++) {
+            ChunkAccess c = level.getChunk(cx0 + dx, cz0 + dz, ChunkStatus.STRUCTURE_STARTS, true);
+            for (var e : c.getAllStarts().entrySet()) {
+                if (!e.getValue().isValid()) continue;
+                String id = String.valueOf(reg.getKey(e.getKey()));
+                counts.merge(id, 1, Integer::sum);
+                if (id.contains("village") || id.contains("outpost"))
+                    sites.add(id.substring(id.indexOf(':') + 1) + "@" + (cx0 + dx) * 16 + "," + e.getValue().getBoundingBox().minY() + "," + (cz0 + dz) * 16);
+            }
+        }
+        int n = 2 * r + 1;
+        Geoforge.LOG.info("SELFTEST structures in {} chunks ({} s): {}", n * n, String.format("%.1f", (System.nanoTime() - t0) / 1e9), counts);
+        Geoforge.LOG.info("SELFTEST settlement sites: {}", sites);
+    }
+
     public static void run(MinecraftServer server) {
         String prop = System.getProperty("geoforge.selftest");
         if (prop == null || prop.isEmpty()) return;
@@ -97,6 +118,8 @@ public final class SelfTest {
             Geoforge.LOG.error("SELFTEST image failed", e);
         }
         oreReport(level, cx0, cz0, Math.min(4, r - 1));
+        int sr = Integer.getInteger("geoforge.selftest.structures", 0);
+        if (sr > 0) structureReport(level, cx0, cz0, sr);
         if (!Boolean.getBoolean("geoforge.selftest.keep")) server.halt(false);
     }
 }

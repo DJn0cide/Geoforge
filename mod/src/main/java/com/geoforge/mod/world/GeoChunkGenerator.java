@@ -95,6 +95,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
 
     /** Called with the world seed before any generation; kicks off the model build. */
     public void initSeed(long seed) {
+        ACTIVE = this;
         if (!seedKnown) {
             worldSeed = seed;
             seedKnown = true;
@@ -129,6 +130,18 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
     }
 
     public int datumAt(int gx, int gz) { return sampler().datumY(gx, gz); }
+
+    /** Overworld generator of the running server (set on server start), for placement-time lookups. */
+    public static volatile GeoChunkGenerator ACTIVE;
+
+    /** Surface biome at a game position, or null if no Geoforge world is active. */
+    public static Holder<Biome> surfaceBiomeAt(int gx, int gz) {
+        GeoChunkGenerator g = ACTIVE;
+        if (g == null) return null;
+        ColumnSampler cs = g.sampler();
+        cs.prepare(gx, gz, 1, 1);
+        return g.geoBiomes.surface(g.model(), cs, 0, gx, gz);
+    }
 
     // ------------------------------------------------------------------ dimensions
     @Override public int getMinY() { return MIN_Y; }
