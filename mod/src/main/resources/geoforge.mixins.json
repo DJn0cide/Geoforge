@@ -15,7 +15,9 @@
     "OrePlacementMixin",
     "RandomSpreadGroupMixin",
     "WorldDimensionsStabilityMixin",
-    "CarverSurfaceGuardMixin"
+    "CarverSurfaceGuardMixin",
+    "BiomeSnowMixin",
+    "ReplaceBlobsScanMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -118,14 +118,19 @@ public final class GeoDhGenerator implements IDhApiWorldGenerator {
                 slope = slope / step;
                 Holder<Biome> biome = gen.geoBiomes().surface(m, cs, k, gx, gz);
                 SurfaceBuilder.Spec spec = SurfaceBuilder.spec(biome, picker);
-                int depth = Math.abs(SurfaceBuilder.column(m, spec, cs, k, gx, gz, slope, s.mat, seed));
+                int oxl = ox > 0 ? o - 1 : o, oxr = ox < w - 1 ? o + 1 : o, ozl = oz > 0 ? o - w : o, ozr = oz < w - 1 ? o + w : o;
+                double dhdx = (s.surf[oxr] - s.surf[oxl]) / (double) (Math.max(1, oxr - oxl) * step);
+                double dhdz = (s.surf[ozr] - s.surf[ozl]) / (double) (Math.max(1, (ozr - ozl) / w) * step);
+                double curv = (s.surf[oxl] + s.surf[oxr] + s.surf[ozl] + s.surf[ozr] - 4.0 * y) / ((double) step * step);
+                int depth = Math.abs(SurfaceBuilder.column(m, spec, cs, k, gx, gz, slope, s.mat, seed,
+                        Math.max(Math.abs(dhdx), Math.abs(dhdz)), curv, dhdz, null));
                 IDhApiBiomeWrapper bw = biome(biome);
                 int ry = y - minY + 1;               // first layer above the surface block (relative)
                 int fillerBottom = Math.max(1, ry - 1 - depth);
                 col.clear();
-                col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 0, 0, fillerBottom, block(Blocks.STONE.defaultBlockState()), bw));
-                if (ry - 1 > fillerBottom) col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 0, fillerBottom, ry - 1, block(s.mat[1]), bw));
-                col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 0, ry - 1, ry, block(s.mat[0]), bw));
+                col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 15, 0, fillerBottom, block(Blocks.STONE.defaultBlockState()), bw));
+                if (ry - 1 > fillerBottom) col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 15, fillerBottom, ry - 1, block(s.mat[1]), bw));
+                col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 15, ry - 1, ry, block(s.mat[0]), bw));
                 int cursor = ry;
                 int wy = cs.waterY[k];
                 if (wy != ColumnSampler.NO_WATER && wy > y) {
@@ -143,7 +148,7 @@ public final class GeoDhGenerator implements IDhApiWorldGenerator {
                         int leafT = tc.leafTop > 0 ? tc.leafTop : -1;
                         if (leafB >= 0) trunkH = Math.min(trunkH, leafB);
                         int at = c0;
-                        if (trunkH > 0) { col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 0, at, c0 + trunkH, block(tc.species.log()), bw)); at = c0 + trunkH; }
+                        if (trunkH > 0) { col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 15, at, c0 + trunkH, block(tc.species.log()), bw)); at = c0 + trunkH; }
                         if (leafB >= 0 && leafT > leafB) {
                             if (c0 + leafB > at) col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 15, at, c0 + leafB, air, bw));
                             col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 15, c0 + leafB, c0 + leafT, block(tc.species.leaves()), bw));

@@ -19,6 +19,22 @@ public final class GeoforgeClient implements ClientModInitializer {
     public static volatile GeoSettings worldSettings;
 
     private static KeyMapping mapKey;
+    /** Open the map on the next client tick (after chat/other screens have closed). */
+    private static volatile boolean openMapRequested;
+
+    private static void openMap(Minecraft mc) {
+        if (worldSettings == null) {
+            if (mc.player != null) mc.player.displayClientMessage(Component.literal("Geoforge map: not a Geoforge world (or the server lacks Geoforge)."), false);
+            return;
+        }
+        try {
+            com.geoforge.mod.Geoforge.LOG.info("Geoforge: opening world map");
+            mc.setScreen(new GeoMapScreen(worldSettings));
+        } catch (Throwable t) {
+            com.geoforge.mod.Geoforge.LOG.error("Geoforge: world map failed to open", t);
+            if (mc.player != null) mc.player.displayClientMessage(Component.literal("Geoforge map failed to open: " + t), false);
+        }
+    }
 
     @Override
     public void onInitializeClient() {
@@ -32,17 +48,17 @@ public final class GeoforgeClient implements ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register((h, mc) -> worldSettings = null);
         // layout-independent way to open the map (and a fallback if the key is rebound or conflicts)
         net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback.EVENT.register((d, ctx) -> d.register(
-                net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("geoforgemap").executes(c -> {
-                    Minecraft mc = Minecraft.getInstance();
-                    if (worldSettings == null) { c.getSource().sendError(Component.literal("Not a Geoforge world.")); return 0; }
-                    mc.execute(() -> mc.setScreen(new GeoMapScreen(worldSettings)));
-                    return 1;
-                })));
+                net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("geoforgemap").executes(c -> { openMapRequested = true; return 1; })));
+        net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback.EVENT.register((d, ctx) -> d.register(
+                net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("gmap").executes(c -> { openMapRequested = true; return 1; })));
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             while (mapKey.consumeClick()) {
-                if (mc.player == null || mc.screen != null) continue;
-                if (worldSettings == null) mc.player.displayClientMessage(Component.literal("Geoforge map: not a Geoforge world (or the server lacks Geoforge)."), true);
-                else mc.setScreen(new GeoMapScreen(worldSettings));
+                com.geoforge.mod.Geoforge.LOG.info("Geoforge: map key pressed (screen={})", mc.screen);
+                if (mc.player != null && mc.screen == null) openMapRequested = true;
+            }
+            if (openMapRequested && mc.player != null && mc.screen == null) {
+                openMapRequested = false;
+                openMap(mc);
             }
         });
     }

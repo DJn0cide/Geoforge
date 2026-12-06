@@ -99,7 +99,10 @@ public final class GeoMapScreen extends Screen {
         if (m == null) return;
         final int id = gen.incrementAndGet();
         final int w = Math.max(16, mw), h = Math.max(16, mh);
-        final double ccx = cx, ccz = cz, sc = scale;
+        final double ccx = cx, ccz = cz;
+        final double hs = m.hScale();
+        // detail mode samples whole game blocks: snap the scale to a whole number of blocks per pixel
+        final double sc = scale >= 256 ? scale : Math.max(1, Math.round(scale / hs)) * hs;
         final MapRender.Layer lay = GeoCustomizeScreen.LAYERS[layer];
         rendering = true;
         CompletableFuture.runAsync(() -> {
@@ -141,7 +144,7 @@ public final class GeoMapScreen extends Screen {
     }
 
     private int[] renderDetail(WorldModel m, MapRender.Layer lay, int w, int h, double ccx, double ccz, double sc, int id) {
-        int step = Math.max(1, (int) Math.round(sc));
+        int step = Math.max(1, (int) Math.round(sc / m.hScale()));
         int[] px = new int[w * h];
         float[] el = new float[w * h];
         Geology geo = new Geology(m.l0);
@@ -164,7 +167,7 @@ public final class GeoMapScreen extends Screen {
                 if (lay == MapRender.Layer.HEIGHTMAP) c = MapRender.heightmapColor(e);
                 else if (cs.waterY[k] != ColumnSampler.NO_WATER) c = cs.kind[k] == ColumnSampler.OCEAN ? 0xFF1F4F9A : 0xFF2A66D8;
                 else if (cs.kind[k] == ColumnSampler.BEACH && (lay == MapRender.Layer.HEIGHT || lay == MapRender.Layer.RELIEF)) c = 0xFFE6D8A0;
-                else c = MapRender.colorAt(m.l0, geo, lay, X0 + x * step, Z0 + z * step, e, step, tmp);
+                else c = MapRender.colorAt(m.l0, geo, lay, X0 + x * sc, Z0 + z * sc, e, sc, tmp);
                 px[oy * w + ox] = c;
             }
         });

@@ -22,6 +22,15 @@ public abstract class OrePlacementMixin {
     @WrapOperation(method = "applyBiomeDecoration", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/levelgen/placement/PlacedFeature;placeWithBiomeCheck(Lnet/minecraft/world/level/WorldGenLevel;Lnet/minecraft/world/level/chunk/ChunkGenerator;Lnet/minecraft/util/RandomSource;Lnet/minecraft/core/BlockPos;)Z"))
     private boolean geoforge$ores(PlacedFeature pf, WorldGenLevel level, ChunkGenerator gen, RandomSource rand, BlockPos pos, Operation<Boolean> op) {
+        if (com.geoforge.mod.world.Perf.PROFILE_FEATURES) {
+            long t0 = System.nanoTime();
+            try { return geoforge$ores0(pf, level, gen, rand, pos, op); }
+            finally { com.geoforge.mod.world.Perf.feature(pf, System.nanoTime() - t0); }
+        }
+        return geoforge$ores0(pf, level, gen, rand, pos, op);
+    }
+
+    private boolean geoforge$ores0(PlacedFeature pf, WorldGenLevel level, ChunkGenerator gen, RandomSource rand, BlockPos pos, Operation<Boolean> op) {
         OreContext ctx = OreContext.get();
         if (ctx == null || OreContext.DISABLED) return op.call(pf, level, gen, rand, pos);
         OreProvinces.Category c = OreContext.categoryOf(pf);

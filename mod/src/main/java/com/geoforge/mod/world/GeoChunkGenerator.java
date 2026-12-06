@@ -280,6 +280,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         BlockState[] mat = scratch.get().mat;
         long seed = m.settings.seed();
         BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+        float[] snowScores = new float[256], snowTmp = new float[1];
         for (int z = 0; z < 16; z++) {
             for (int x = 0; x < 16; x++) {
                 int k = z * 16 + x;
@@ -291,7 +292,13 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
                 if (z < 15) slope = Math.max(slope, Math.abs(y - cs.surfaceY[k + 16]));
                 Holder<Biome> biome = chunk.getNoiseBiome(QuartPos.fromBlock(bx + x), QuartPos.fromBlock(y), QuartPos.fromBlock(bz + z));
                 SurfaceBuilder.Spec spec = SurfaceBuilder.spec(biome, picker);
-                int depth = SurfaceBuilder.column(m, spec, cs, k, bx + x, bz + z, slope, mat, seed);
+                // terrain derivatives for the snow model (one-sided at the chunk edge)
+                int xl = x > 0 ? k - 1 : k, xr = x < 15 ? k + 1 : k, zl = z > 0 ? k - 16 : k, zr = z < 15 ? k + 16 : k;
+                double dhdx = (cs.surfaceY[xr] - cs.surfaceY[xl]) / (double) Math.max(1, (xr - xl)), dhdz = (cs.surfaceY[zr] - cs.surfaceY[zl]) / (double) Math.max(1, (zr - zl) / 16);
+                double slopeF = Math.max(Math.abs(dhdx), Math.abs(dhdz));
+                double curv = (x > 0 && x < 15 ? cs.surfaceY[k - 1] + cs.surfaceY[k + 1] - 2.0 * y : 0) + (z > 0 && z < 15 ? cs.surfaceY[k - 16] + cs.surfaceY[k + 16] - 2.0 * y : 0);
+                int depth = SurfaceBuilder.column(m, spec, cs, k, bx + x, bz + z, slope, mat, seed, slopeF, curv, dhdz, snowTmp);
+                snowScores[k] = snowTmp[0];
                 boolean banded = depth < 0;
                 if (banded) depth = -depth;
                 for (int d = 0; d < depth; d++) {
@@ -314,6 +321,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
                 }
             }
         }
+        SnowModel.put(pos.x, pos.z, snowScores);
         Perf.record(Perf.SURFACE, System.nanoTime() - t0);
     }
 
@@ -424,6 +432,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         try {
             super.applyBiomeDecoration(level, chunk, sm);
         } finally {
+            SnowModel.drop(cp.x, cp.z);
             OreContext.clear();
             Datum.restore(prev);
         }

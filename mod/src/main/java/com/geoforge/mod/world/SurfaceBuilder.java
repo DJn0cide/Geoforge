@@ -83,6 +83,15 @@ public final class SurfaceBuilder {
      * @param slope max height difference to 4-neighbours
      */
     public static int column(WorldModel m, Spec spec, ColumnSampler cs, int idx, int gx, int gz, int slope, BlockState[] out, long seed) {
+        return column(m, spec, cs, idx, gx, gz, slope, out, seed, slope, 0, 0, null);
+    }
+
+    /**
+     * As above, with terrain inputs for the snow model (see {@link SnowModel}); the snow score is written to
+     * {@code snowOut[0]} when non-null.
+     */
+    public static int column(WorldModel m, Spec spec, ColumnSampler cs, int idx, int gx, int gz, int slope, BlockState[] out, long seed,
+                             double slopeF, double curv, double dhdz, float[] snowOut) {
         int y = cs.surfaceY[idx];
         byte kind = cs.kind[idx];
         boolean wet = cs.waterY[idx] != ColumnSampler.NO_WATER;
@@ -106,8 +115,19 @@ public final class SurfaceBuilder {
         if (kind == ColumnSampler.BEACH && top == GRASS) { top = temp < 2 ? GRAVEL : SAND; filler = SAND; }
         if (slope >= 4 && top != SAND && top != RED_SAND) { top = STONE; filler = STONE; }
         else if (slope >= 3 && y > 300 && top == GRASS) { top = ((hsh >>> 40) & 1) == 0 ? STONE : GRAVEL; filler = STONE; }
-        if (temp < -11) { top = SNOW_BLOCK; filler = PACKED_ICE; depth = 5; }
-        else if (temp < -5 && slope < 4) { top = SNOW_BLOCK; }
+        // snow from the snow model (slope, exposure, shade), not a height cut-off; biomes whose default top is snow
+        // (peaks/slopes) get bare rock or scree where the model says the snow doesn't stay
+        double snow = temp > 4 ? 0 : SnowModel.score(m, gx, gz, y, slopeF, curv, dhdz, seed);
+        if (snowOut != null) snowOut[0] = (float) snow;
+        boolean defaultSnow = top == SNOW_BLOCK;
+        if (snow >= SnowModel.GLACIER && slopeF < 0.6) { top = SNOW_BLOCK; filler = temp < -6 ? PACKED_ICE : SNOW_BLOCK; depth = 5; }
+        else if (snow >= SnowModel.FIELD) { top = SNOW_BLOCK; if (filler == DIRT && temp < -4) filler = STONE; }
+        else if (defaultSnow || (temp < -3 && slopeF > 0.9)) {
+            // cold, bare: rock faces, scree on moderate slopes, tundra-ish grass in sheltered spots
+            if (slopeF > 1.0) { top = STONE; filler = STONE; }
+            else if (((hsh >>> 33) & 3) == 0 || slopeF > 0.6) { top = GRAVEL; filler = STONE; }
+            else if (defaultSnow) { top = STONE; filler = STONE; }
+        }
         out[0] = top;
         out[1] = filler;
         if (spec.banded && filler == TERRACOTTA) return -depth - 8; // negative => banded terracotta below

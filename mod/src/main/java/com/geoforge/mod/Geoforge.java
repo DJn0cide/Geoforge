@@ -52,7 +52,7 @@ public final class Geoforge implements ModInitializer {
 
         ServerLifecycleEvents.SERVER_STARTING.register(Geoforge::onServerStarting);
         ServerLifecycleEvents.SERVER_STOPPED.register(s -> {
-            GeoState.reset(); ModelCache.clear(); GeoChunkGenerator.ACTIVE = null;
+            GeoState.reset(); ModelCache.clear(); GeoChunkGenerator.ACTIVE = null; SnowModel.clear();
             com.geoforge.mod.structure.StructureGroups.clear();
         });
         ServerLifecycleEvents.SERVER_STARTED.register(SelfTest::run);

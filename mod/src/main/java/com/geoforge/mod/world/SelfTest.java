@@ -74,6 +74,17 @@ public final class SelfTest {
         StringBuilder sb = new StringBuilder();
         for (int b = 0; b < bands; b++) if (tot[b] > 0) sb.append(String.format("%d-%d:%.1f%% ", b * 100, b * 100 + 99, 100.0 * air[b] / tot[b]));
         Geoforge.LOG.info("SELFTEST cave air by depth below datum: {}", sb);
+        // underground biomes over a wider area (noise biomes, no chunk generation needed)
+        Map<String, Integer> cb = new TreeMap<>();
+        var src = level.getChunkSource().getGenerator().getBiomeSource();
+        var sampler = level.getChunkSource().randomState().sampler();
+        for (int i = -20; i <= 20; i++) for (int j = -20; j <= 20; j++) for (int d = 60; d <= 700; d += 80) {
+            int x = cx0 * 16 + i * 96, z = cz0 * 16 + j * 96;
+            int y = gen.datumAt(x, z) - d;
+            String id = src.getNoiseBiome(x >> 2, y >> 2, z >> 2, sampler).unwrapKey().map(k -> k.location().getPath()).orElse("?");
+            cb.merge(id, 1, Integer::sum);
+        }
+        Geoforge.LOG.info("SELFTEST underground biomes (60-700 below datum): {}", cb);
     }
 
     /** Surface biome histogram over the whole map (land only) plus a local 250 km square. */
@@ -156,6 +167,10 @@ public final class SelfTest {
                 String.format("%.1f", secs), String.format("%.1f", secs * 1000 / (n * n)));
         Geoforge.LOG.info("SELFTEST: surface y range {}..{}", minY, maxY);
         Geoforge.LOG.info("SELFTEST stage timings:\n{}", Perf.report());
+        if (Perf.PROFILE_FEATURES) {
+            var freg = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.PLACED_FEATURE);
+            Geoforge.LOG.info("SELFTEST slowest features (total):{}", Perf.topFeatures(15, o -> String.valueOf(freg.getKey((net.minecraft.world.level.levelgen.placement.PlacedFeature) o))));
+        }
         Geoforge.LOG.info("SELFTEST biomes (samples): {}", biomes);
         try {
             Path out = server.getServerDirectory().resolve("geoforge-selftest.png");

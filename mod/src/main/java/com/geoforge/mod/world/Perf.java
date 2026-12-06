@@ -29,7 +29,22 @@ public final class Perf {
         return sb.toString();
     }
 
+    /** Dev: -Dgeoforge.profileFeatures=true times every placed feature (by registry id). */
+    public static final boolean PROFILE_FEATURES = Boolean.getBoolean("geoforge.profileFeatures");
+    private static final java.util.concurrent.ConcurrentHashMap<Object, java.util.concurrent.atomic.AtomicLong> FEAT = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public static void feature(Object pf, long nanos) { FEAT.computeIfAbsent(pf, k -> new java.util.concurrent.atomic.AtomicLong()).addAndGet(nanos); }
+
+    /** Top-n features by total time, ids resolved through the given registry lookup. */
+    public static String topFeatures(int n, java.util.function.Function<Object, String> name) {
+        StringBuilder sb = new StringBuilder();
+        FEAT.entrySet().stream().sorted((a, b) -> Long.compare(b.getValue().get(), a.getValue().get())).limit(n)
+                .forEach(e -> sb.append(String.format("%n  %8.1f ms  %s", e.getValue().get() / 1e6, name.apply(e.getKey()))));
+        return sb.toString();
+    }
+
     public static void reset() {
+        FEAT.clear();
         for (int i = 0; i < NAMES.length; i++) { SUM.set(i, 0); COUNT.set(i, 0); }
     }
 }

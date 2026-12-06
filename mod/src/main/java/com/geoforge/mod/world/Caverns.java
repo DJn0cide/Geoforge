@@ -18,13 +18,14 @@ import net.minecraft.world.level.levelgen.Heightmap;
 public final class Caverns {
     private Caverns() {}
 
-    private static final int CX = 4, CY = 8;           // lattice spacing (blocks)
+    private static final int CX = 4, CY = 4;           // lattice spacing (blocks)
     private static final int NX = 16 / CX + 1;          // 5 corners per axis horizontally
 
     public static void apply(GeoChunkGenerator gen, ChunkAccess chunk, int datum) {
         long t0 = System.nanoTime();
         long seed = gen.model().settings.seed();
         long sS = Hash.hash(seed, 0xCA1L), sB = Hash.hash(seed, 0xCA2L), sH = Hash.hash(seed, 0xCA3L), sW = Hash.hash(seed, 0xCA4L);
+        long sT1 = Hash.hash(seed, 0xCA5L), sT2 = Hash.hash(seed, 0xCA6L), sT3 = Hash.hash(seed, 0xCA7L), sT4 = Hash.hash(seed, 0xCA8L);
         ChunkPos cp = chunk.getPos();
         int bx = cp.getMinBlockX(), bz = cp.getMinBlockZ();
         int minSurf = Integer.MAX_VALUE;
@@ -36,7 +37,7 @@ public final class Caverns {
         }
         int minY = GeoChunkGenerator.MIN_Y;
         int span = Math.max(200, datum - minY);                 // datum -> bedrock
-        int yTop = Math.min(minSurf - 40, datum - 60);
+        int yTop = Math.min(minSurf - 30, datum - 50);
         int yBot = minY + 14;
         if (yTop <= yBot) return;
         int yTop8 = Math.floorDiv(yTop, CY) * CY + CY, yBot8 = Math.floorDiv(yBot, CY) * CY;
@@ -63,6 +64,17 @@ public final class Caverns {
                 if (wS > 0) val = Math.max(val, fbm3(sS, x / 42.0, y / 22.0, z / 42.0, 2) - (0.62 - 0.22 * wS));
                 if (wB > 0) val = Math.max(val, fbm3(sB, (x + wx) / 120.0, y / 55.0, (z + wz) / 120.0, 2) - (0.6 - 0.32 * wB));
                 if (wH > 0) val = Math.max(val, fbm3(sH, (x + wx) / 330.0, y / 120.0, (z + wz) / 330.0, 2) - (0.55 - 0.4 * wH));
+                // winding tunnels ("noodles"): where two independent noise fields are both near zero their zero
+                // surfaces intersect along curves. Two networks: mostly-horizontal galleries and steeper connectors;
+                // tunnels widen with depth so they link the halls and caverns.
+                double wT = Noise.smoothstep(50, 120, d);
+                if (wT > 0) {
+                    double tw = (0.045 + 0.05 * Noise.smoothstep(0.1, 0.5, t)) * wT;
+                    double a1 = Noise.gradient3(sT1, x / 95.0, y / 140.0, z / 95.0), b1 = Noise.gradient3(sT2, x / 95.0, y / 60.0, z / 95.0);
+                    val = Math.max(val, (tw - Math.max(Math.abs(a1), Math.abs(b1))) * 6);
+                    double a2 = Noise.gradient3(sT3, x / 140.0, y / 90.0, z / 140.0), b2 = Noise.gradient3(sT4, x / 140.0, y / 90.0, z / 140.0);
+                    val = Math.max(val, (tw * 0.8 - Math.max(Math.abs(a2), Math.abs(b2))) * 6);
+                }
                 v[(j * NX + k) * NX + i] = (float) val;
                 if (val > -0.1) any = true;
             }

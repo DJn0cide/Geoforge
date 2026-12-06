@@ -94,7 +94,7 @@ public final class GeoCustomizeScreen extends Screen {
 
     @Override
     protected void init() {
-        int rows = 14, rowH = 21; // 14 sliders
+        int rows = 15, rowH = 21; // 15 sliders
         boolean twoCols = 24 + 22 + rows * rowH > this.height - 30;
         int left = 6, sw = twoCols ? 104 : 150;
         int colW = twoCols ? sw * 2 + 4 : sw;
@@ -123,6 +123,7 @@ public final class GeoCustomizeScreen extends Screen {
         slider("Spacing", 0.5, 8, settings.structureSpacing(), v -> String.format("%.2fx", v), v -> set(s -> with(s, "spacing", v)));
         slider("Ores", 0.25, 3, settings.oreStrength(), v -> String.format("%.2fx", v), v -> set(s -> with(s, "ore", v)));
         slider("Geothermal", 0.0, 3, settings.geothermalStrength(), v -> String.format("%.2fx", v), v -> set(s -> with(s, "geo", v)));
+        slider("Compress", 1.0, 5.0, settings.horizontalScale(), v -> String.format("%.1fx", v), v -> set(s -> with(s, "hscale", v)));
         slider("Poles", 0, 4, (settings.polarLayout() == GeoSettings.AUTO ? 0 : settings.polarLayout() + 1), v -> new String[]{"Auto", "S land", "N land", "Both sea", "Both land"}[(int) Math.round(v)],
                 v -> set(s -> withPolar(s, (int) Math.round(v))));
         int by = mapY + mapH + 6;
@@ -164,7 +165,7 @@ public final class GeoCustomizeScreen extends Screen {
         return new GeoSettings(s.seed(), s.mapWidth(), s.mapHeight(), s.landFraction(), s.plateCount(), s.mountainHeight(), s.erosion(),
                 s.riverDensity(), s.lakeDensity(), s.temperatureOffset(), s.humidityOffset(), s.polarExtent(),
                 layout == 0 ? GeoSettings.AUTO : layout - 1, s.biomeSize(), s.structureSpacing(), s.oreStrength(), s.geothermalStrength(),
-                s.spawnX(), s.spawnZ());
+                s.spawnX(), s.spawnZ(), s.horizontalScale());
     }
 
     private static String pct(double v) { return Math.round(v * 100) + "%"; }
@@ -190,7 +191,7 @@ public final class GeoCustomizeScreen extends Screen {
                 k.equals("spacing") ? v : s.structureSpacing(),
                 k.equals("ore") ? v : s.oreStrength(),
                 k.equals("geo") ? v : s.geothermalStrength(),
-                s.spawnX(), s.spawnZ());
+                s.spawnX(), s.spawnZ(), k.equals("hscale") ? v : s.horizontalScale());
     }
 
     private void changed() {
@@ -303,7 +304,7 @@ public final class GeoCustomizeScreen extends Screen {
             if (land < total * 0.25) w.add("Spawn landmass looks small (island?)");
             int ring = 0;
             for (int a = 0; a < 32; a++) {
-                double ang = a * Math.PI * 2 / 32, rad = 2048 * settings.structureSpacing();
+                double ang = a * Math.PI * 2 / 32, rad = 2048 * settings.structureSpacing() * settings.horizontalScale();
                 if (m.elevation(sp[0] + Math.cos(ang) * rad, sp[1] + Math.sin(ang) * rad) > 0) ring++;
             }
             if (ring < 8) w.add("Little land in the first stronghold ring");
@@ -442,7 +443,7 @@ public final class GeoCustomizeScreen extends Screen {
         if (mouseX >= mapX && mouseY >= mapY && mouseX < mapX + mapW && mouseY < mapY + mapH) {
             int x = (int) ((double) (mouseX - mapX) / mapW * settings.mapWidth());
             int z = (int) ((double) (mouseY - mapY) / mapH * settings.mapHeight());
-            String s = "map " + x + ", " + z + (sp != null ? "   game " + (x - sp[0]) + ", " + (z - sp[1]) : "");
+            String s = "map " + x + ", " + z + (sp != null ? "   game " + (int) ((x - sp[0]) / settings.horizontalScale()) + ", " + (int) ((z - sp[1]) / settings.horizontalScale()) : "");
             g.drawString(font, s, mapX, ty + 11, 0xFFFFA0);
             MacroL0 m = preview;
             if (m != null) {

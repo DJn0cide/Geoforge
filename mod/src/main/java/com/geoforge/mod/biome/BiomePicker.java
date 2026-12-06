@@ -185,23 +185,41 @@ public final class BiomePicker {
     }
 
     /**
-     * Cave biome at a block position (game coords) or null to keep the surface biome.
+     * Cave biome at a block position (game coords), or null to keep the surface biome. Underground space is split
+     * into 3D regions (jittered cells ~300 blocks wide, ~140 tall); each region gets one cave biome, chosen by a
+     * climate-weighted draw among the cave candidates (vanilla lush/dripstone/deep dark, YUNG's, other mods). Near the
+     * surface many regions keep the surface biome; deeper down every region is a cave biome and deep dark grows common.
      * @param depthBelowDatum blocks below the local datum
      */
     public Holder<Biome> cave(long seed, int gx, int y, int gz, double depthBelowDatum, double temp, double hum) {
-        double n = Noise.gradient3(Hash.hash(seed, 0xCA7EL), gx / 420.0, y / 140.0, gz / 420.0);
-        if (deepDark != null && depthBelowDatum > 80) {
-            double dd = Noise.gradient3(Hash.hash(seed, 0xDDL), gx / 900.0, y / 200.0, gz / 900.0);
-            if (dd > 0.42) return deepDark;
+        if (depthBelowDatum < 8 || (caves.isEmpty() && deepDark == null)) return null;
+        // warp so region borders wander
+        double wx = 60 * Noise.gradient3(Hash.hash(seed, 0xCA70L), gx / 200.0, y / 120.0, gz / 200.0);
+        double wz = 60 * Noise.gradient3(Hash.hash(seed, 0xCA71L), gx / 200.0, y / 120.0, gz / 200.0);
+        double cx = (gx + wx) / 300.0, cy = y / 140.0, cz = (gz + wz) / 300.0;
+        int ix = Noise.fastFloor(cx), iy = Noise.fastFloor(cy), iz = Noise.fastFloor(cz);
+        long best = 0; double bd = Double.MAX_VALUE;
+        for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+            long h = Hash.hash(seed ^ 0xCA72L, ix + dx, iy + dy, iz + dz);
+            double px = ix + dx + Hash.unit(h), py = iy + dy + Hash.unit(Hash.mix(h)), pz = iz + dz + Hash.unit(Hash.mix(h ^ 7));
+            double d = (cx - px) * (cx - px) + (cy - py) * (cy - py) * 1.5 + (cz - pz) * (cz - pz);
+            if (d < bd) { bd = d; best = h; }
         }
-        if (n < 0.22 || caves.isEmpty()) return null;
-        double best = Double.MAX_VALUE;
-        Candidate pick = null;
-        double jitter = Hash.unit(Hash.hash(seed, gx >> 7, y >> 6, gz >> 7)) * 0.6;
+        double r = Hash.unit(Hash.mix(best ^ 0x51L));
+        // share of regions that stay "surface biome" shrinks with depth
+        double keepSurface = 0.55 * (1 - Noise.smoothstep(40, 220, depthBelowDatum));
+        if (r < keepSurface) return null;
+        double ddChance = deepDark == null ? 0 : 0.05 + 0.3 * Noise.smoothstep(150, 600, depthBelowDatum);
+        double r2 = Hash.unit(Hash.mix(best ^ 0x52L));
+        if (r2 < ddChance || caves.isEmpty()) return deepDark;
+        // climate-weighted draw (soft): local climate matters, but every cave biome stays possible
+        double total = 0;
+        for (Candidate c : caves) total += c.entry.weight() * Math.exp(-0.1 * dist2(c.entry, temp, hum));
+        double x = Hash.unit(Hash.mix(best ^ 0x53L)) * total;
         for (Candidate c : caves) {
-            double d = dist2(c.entry, temp, hum) - jitter * c.entry.weight();
-            if (d < best) { best = d; pick = c; }
+            x -= c.entry.weight() * Math.exp(-0.1 * dist2(c.entry, temp, hum));
+            if (x < 0) return c.holder;
         }
-        return pick == null ? null : pick.holder;
+        return caves.get(caves.size() - 1).holder;
     }
 }

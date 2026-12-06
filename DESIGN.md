@@ -9,6 +9,11 @@ New worlds only. Pipeline: plates → terrain → hydrology → climate → biom
 - `mod/` — Fabric mod (Loom, Mojang mappings, split client source set). Distant Horizons 3.3.2 is compiled against
   as a local jar (`mod/libs/`, not committed; `-PwithDH` adds it to the dev runtime).
 
+## Horizontal compression (worldgen v4)
+`horizontal_scale` (map units per game block, default 2.0, Customize slider "Compress" 1–5): the planet model is
+unchanged, game x/z map to map x/z scaled by it, heights are not, so terrain is denser and steeper. River channel
+widths, wall slopes, player-scale noise and river distances are converted so they stay in game blocks.
+
 ## Scale & vertical layout
 - 1 block = 8 m. Map 5,000,000 × 2,500,000 blocks, equator at mid-Z, peaks ≈ 1,100 blocks above sea.
 - Dimension type `geoforge:planet`: `min_y -944`, `height 2512`, sea level 63 (vanilla value).
@@ -73,6 +78,22 @@ climate (altitude zonation); patch borders produce transition biomes. Data table
 Unlisted biomes are auto-drafted from temperature/downfall/tags. `/geoforge dumpbiomes` writes
 `config/geoforge/biome_dump.json` for hand-correction. TerraBlender/Biolith climate ranges are not read; TerraBlender
 surface rules are not applied (own surface builder + per-biome override instead).
+
+## Snow
+`SnowModel`: score from temperature at true altitude and dryness, then shade (pole-facing slopes keep snow), wind
+(convex crests scoured, hollows filled), steepness (faces steeper than ~60° stay bare) and patchiness. Drives the
+surface (snowfields, glacier firn on gentle very cold ground, bare rock/scree where peak biomes would default to snow),
+vanilla snow layers (Biome.shouldSnow mixin: per-chunk scores during worldgen, heightmap at runtime) and the LODs.
+
+## Cave biomes
+3D regions (~300 x 140 blocks, warped Voronoi) each draw one cave biome (vanilla lush/dripstone/deep dark, YUNG's,
+other mods) by a soft climate weighting; near the surface some regions keep the surface biome, deep dark grows with
+depth. The deep cave pass also adds two networks of winding tunnels (intersections of two noise zero-surfaces).
+
+## Mod compatibility notes
+- replace_blobs features scan the whole column for their target; bounded to 64 blocks in Geoforge worlds (Nature's
+  Spirit strata features went from ~100 ms/chunk to a few).
+- River mouths: the last segment is carried past the shoreline; floodplain/levee rules apply on land only.
 
 ## Biome zonation
 Within a patch: smooth hill/ridge tops of wooded biomes become open summit biomes (meadows above forested slopes),
