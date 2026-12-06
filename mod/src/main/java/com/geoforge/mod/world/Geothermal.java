@@ -36,28 +36,34 @@ public final class Geothermal {
         if (yStart <= minY) return;
         long seed = m.settings.seed();
         LevelChunkSection[] secs = chunk.getSections();
-        int bx = cp.getMinBlockX(), bz = cp.getMinBlockZ();
+        int cx = cp.x, cz = cp.z;
         for (int si = 0; si < secs.length; si++) {
             int y0 = GeoChunkGenerator.MIN_Y + si * 16;
             if (y0 > yStart) break;
             LevelChunkSection sec = secs[si];
+            if (sec.hasOnlyAir()) continue;
+            boolean hasAir = datum - y0 >= lava && sec.maybeHas(BlockState::isAir);
             for (int ly = 0; ly < 16; ly++) {
                 int y = y0 + ly;
                 if (y < minY || y > yStart) continue;
                 int depth = datum - y;
-                double f = magmaMax * Math.min(1.0, (depth - start) / (double) Math.max(1, full - start));
-                int threshold = (int) (f * 65536);
-                boolean lavaZone = depth >= lava;
-                for (int z = 0; z < 16; z++) {
-                    for (int x = 0; x < 16; x++) {
-                        BlockState s = sec.getBlockState(x, ly, z);
-                        if (s.isAir()) {
-                            if (lavaZone) sec.setBlockState(x, ly, z, LAVA, false);
-                        } else if ((s.is(Blocks.DEEPSLATE) || s.is(Blocks.STONE))
-                                && (int) (Hash.hash(seed ^ 0x6E0L, bx + x, y, bz + z) >>> 48) < threshold) {
-                            sec.setBlockState(x, ly, z, MAGMA, false);
-                        }
+                // lava fills cave air deep down (only scan sections whose palette has air)
+                if (hasAir && depth >= lava) {
+                    for (int i = 0; i < 256; i++) {
+                        if (sec.getBlockState(i & 15, ly, i >> 4).isAir()) sec.setBlockState(i & 15, ly, i >> 4, LAVA, false);
                     }
+                }
+                // magma: sample the expected number of positions instead of testing every block
+                double f = magmaMax * Math.min(1.0, (depth - start) / (double) Math.max(1, full - start));
+                if (f <= 0) continue;
+                Hash.Rng rng = new Hash.Rng(Hash.hash(seed ^ 0x6E0L, cx, y, cz));
+                double expected = -Math.log(1 - f) * 256; // sampling with replacement: unique coverage = f
+                int n = (int) expected + (rng.nextDouble() < expected - (int) expected ? 1 : 0);
+                for (int i = 0; i < n; i++) {
+                    int r = rng.nextInt(256);
+                    int x = r & 15, z = r >> 4;
+                    BlockState st = sec.getBlockState(x, ly, z);
+                    if (st.is(Blocks.DEEPSLATE) || st.is(Blocks.STONE)) sec.setBlockState(x, ly, z, MAGMA, false);
                 }
             }
         }
