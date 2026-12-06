@@ -68,7 +68,14 @@ public final class Geoforge implements ModInitializer {
         return g instanceof GeoChunkGenerator gg ? gg : null;
     }
 
+    private static boolean dhBound;
+
     private static void onServerStarting(MinecraftServer server) {
+        if (!dhBound && net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("distanthorizons")) {
+            dhBound = true;
+            try { com.geoforge.mod.compat.dh.DhCompat.init(); }
+            catch (Throwable t) { LOG.warn("Geoforge: Distant Horizons integration unavailable: {}", t.toString()); }
+        }
         GeoState.reset();
         GeoChunkGenerator gen = overworldGenerator(server);
         if (gen == null) return;

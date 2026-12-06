@@ -43,6 +43,7 @@ dependencies {
 
     implementation project(':core')
     compileOnly files(dhJar)
+    if (project.hasProperty('withDH')) modLocalRuntime files(dhJar)
 }
 
 processResources {
