@@ -19,7 +19,7 @@ public final class Hydrology {
     public static HydroL1 run(MacroL0 l0, L0Sim.Progress progress) {
         if (progress == null) progress = L0Sim.SILENT;
         GeoSettings s = l0.settings;
-        final int cs = TerrainFunctions.L1_CELL;
+        final int cs = TerrainFunctions.l1Cell(l0.settings);
         final int w = (s.mapWidth() + cs - 1) / cs, h = (s.mapHeight() + cs - 1) / cs, n = w * h;
         final long seed = s.seed();
         progress.update("L1 elevation", 0.0);

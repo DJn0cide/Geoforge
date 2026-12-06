@@ -185,6 +185,16 @@ public final class SelfTest {
         server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "geoforge dumpbiomes");
         int sr = Integer.getInteger("geoforge.selftest.structures", 0);
         if (sr > 0) structureReport(level, cx0, cz0, sr);
+        if (Boolean.getBoolean("geoforge.selftest.survey")) {
+            Thread w = new Thread(() -> {
+                TreeAtlas.awaitSurvey(600);
+                Geoforge.LOG.info("SELFTEST tree atlas:{}", TreeAtlas.summary());
+                server.execute(() -> server.halt(false));
+            }, "Geoforge selftest survey wait");
+            w.setDaemon(true);
+            w.start();
+            return;
+        }
         if (!Boolean.getBoolean("geoforge.selftest.keep")) server.halt(false);
     }
 }

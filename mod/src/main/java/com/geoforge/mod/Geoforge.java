@@ -52,10 +52,18 @@ public final class Geoforge implements ModInitializer {
 
         ServerLifecycleEvents.SERVER_STARTING.register(Geoforge::onServerStarting);
         ServerLifecycleEvents.SERVER_STOPPED.register(s -> {
-            GeoState.reset(); ModelCache.clear(); GeoChunkGenerator.ACTIVE = null; SnowModel.clear();
+            GeoState.reset(); ModelCache.clear(); GeoChunkGenerator.ACTIVE = null; SnowModel.clear(); TreeAtlas.clear();
             com.geoforge.mod.structure.StructureGroups.clear();
         });
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+            GeoChunkGenerator g = overworldGenerator(server);
+            if (g != null) TreeAtlas.startSurvey(server, g);
+        });
         ServerLifecycleEvents.SERVER_STARTED.register(SelfTest::run);
+        ServerLifecycleEvents.SERVER_STOPPING.register(s -> { if (overworldGenerator(s) != null) TreeAtlas.save(); });
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents.CHUNK_GENERATE.register((level, chunk) -> {
+            if (level.dimension() == net.minecraft.world.level.Level.OVERWORLD) TreeAtlas.sample(level, chunk);
+        });
         CommandRegistrationCallback.EVENT.register((d, ctx, env) -> GeoCommands.register(d));
         GeoNetwork.init();
         LOG.info("Geoforge initialised (worldgen version {})", GeoSettings.WORLDGEN_VERSION);
@@ -83,6 +91,7 @@ public final class Geoforge implements ModInitializer {
         gen.initSeed(seed);
         com.geoforge.mod.world.OreOverrides.load();
         com.geoforge.mod.structure.StructureGroups.build(server.registryAccess());
+        TreeAtlas.load(server);
         GeoState.structureSpacing = gen.settings().structureSpacing();
         GeoSettings eff = gen.effectiveSettings();
         Path dir = server.getWorldPath(LevelResource.ROOT).resolve("geoforge");

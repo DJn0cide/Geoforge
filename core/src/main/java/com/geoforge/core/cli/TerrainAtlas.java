@@ -25,7 +25,7 @@ public final class TerrainAtlas {
         WorldModel m = WorldModel.build(GeoSettings.defaults(seed), null);
         MacroL0 l = m.l0;
         Map<String, Site> found = new LinkedHashMap<>();
-        String[] kinds = {"old_plain_river", "rift_floor", "rift_flank", "arc_hills", "plateau", "coast", "mountain", "arid", "humid_lowland", "spawn", "cliff_coast", "karst_gorge"};
+        String[] kinds = {"old_plain_river", "rift_floor", "rift_flank", "arc_hills", "plateau", "coast", "mountain", "arid", "humid_lowland", "spawn", "cliff_coast", "karst_gorge", "hot_desert"};
         found.put("spawn", new Site("spawn", m.spawnX, m.spawnZ));
         for (int r = 0; r < 160 && found.size() < kinds.length; r++) {
             for (int dj = -r; dj <= r; dj++) for (int di = -r; di <= r; di++) {
@@ -35,6 +35,7 @@ public final class TerrainAtlas {
                 double e = l.elevation(x, z), cr = l.craton(x, z), rf = l.rift(x, z), arc = l.arc(x, z), hu = l.humidity(x, z);
                 double t = l.temperature(x, z, Math.max(0, e));
                 put(found, "mountain", x, z, e > 650);
+                put(found, "hot_desert", x, z, hu < 0.15 && l.seaTemperature(x, z) > 23 && e > 15 && e < 250);
                 if (t < -5) continue;
                 put(found, "old_plain_river", x, z, cr > 0.55 && e > 10 && e < 140 && bigRiverNear(m, x, z));
                 put(found, "rift_floor", x, z, rf > 0.7 && e > 5);
@@ -43,6 +44,7 @@ public final class TerrainAtlas {
                 put(found, "plateau", x, z, e > 250 && e < 500 && relief(l, x, z) < 0.02);
                 put(found, "coast", x, z, e > 5 && e < 40 && l.elevation(x + 2500, z) < -10);
                 put(found, "mountain", x, z, e > 650);
+                put(found, "hot_desert", x, z, hu < 0.15 && l.seaTemperature(x, z) > 23 && e > 15 && e < 250);
                 put(found, "arid", x, z, hu < 0.18 && e > 20);
                 long sCliff = com.geoforge.core.math.Hash.hash(seed, 0x2DBL), sLith = com.geoforge.core.math.Hash.hash(seed, 0x2DEL);
                 double cliffN = com.geoforge.core.math.Noise.fbm(sCliff, x / 25000.0, z / 25000.0, 3);

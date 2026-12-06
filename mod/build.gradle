@@ -21,6 +21,7 @@ loom {
         server {
             vmArgs '-Xmx6G'
             if (project.hasProperty('structures')) vmArg "-Dgeoforge.selftest.structures=${project.property('structures')}"
+            if (project.hasProperty('survey')) vmArg "-Dgeoforge.selftest.survey=true"
             if (project.hasProperty('profile')) vmArg "-Dgeoforge.profileFeatures=true"
             if (project.hasProperty('ores')) vmArg "-Dgeoforge.ores=${project.property('ores')}"
             if (project.hasProperty('selftest')) {

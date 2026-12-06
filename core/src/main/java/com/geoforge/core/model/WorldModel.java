@@ -34,12 +34,12 @@ public final class WorldModel {
     }
 
     /** Game block -> map units (horizontal compression {@link GeoSettings#horizontalScale()}; spawn = game 0,0). */
-    public double toMapX(double gameX) { return gameX * settings.horizontalScale() + spawnX; }
-    public double toMapZ(double gameZ) { return gameZ * settings.horizontalScale() + spawnZ; }
-    public int toGameX(double mapX) { return (int) Math.floor((mapX - spawnX) / settings.horizontalScale()); }
-    public int toGameZ(double mapZ) { return (int) Math.floor((mapZ - spawnZ) / settings.horizontalScale()); }
-    /** Map units per game block. */
-    public double hScale() { return settings.horizontalScale(); }
+    public double toMapX(double gameX) { return gameX * hScale() + spawnX; }
+    public double toMapZ(double gameZ) { return gameZ * hScale() + spawnZ; }
+    public int toGameX(double mapX) { return (int) Math.floor((mapX - spawnX) / hScale()); }
+    public int toGameZ(double mapZ) { return (int) Math.floor((mapZ - spawnZ) / hScale()); }
+    /** Map units per game block = compression x world scale. */
+    public double hScale() { return settings.horizontalScale() * settings.worldScale(); }
 
     public long contentHash() {
         return com.geoforge.core.math.Hash.hash(l0.contentHash(), hydro.contentHash());

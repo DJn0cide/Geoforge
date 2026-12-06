@@ -33,13 +33,15 @@ public final class BiomeClassifier {
 
     private final WorldModel m;
     private final MacroL0 l0;
-    private final double patch;
+    private final double patch, invWs;
     private final long sPatch, sWarpX, sWarpZ, sSwamp, sLush, sForest, sClear;
 
     public BiomeClassifier(WorldModel m) {
         this.m = m;
         this.l0 = m.l0;
-        this.patch = Math.max(1000, m.settings.biomeSize());
+        // biome size is meant in game blocks at compression 2 (the original default): convert to map units
+        this.patch = Math.max(1000, m.settings.biomeSize()) * m.hScale() / 2.0;
+        this.invWs = 1.0 / m.settings.worldScale();
         long seed = m.settings.seed();
         this.sPatch = Hash.hash(seed, 0xB10E1L);
         this.sWarpX = Hash.hash(seed, 0xB10E2L);
@@ -145,10 +147,10 @@ public final class BiomeClassifier {
         double mx = m.toMapX(gx), mz = m.toMapZ(gz);
         double f = Noise.clamp(1 - riverDist / corridor, 0, 1);
         if (f > 0 && r.terrain == LOWLAND && riverRise < 2.5 + 4 * f && r.temp > 3 && surfaceY - ColumnSampler.SEA_Y < 90) {
-            double n = Noise.fbm(sSwamp, mx / 1400.0, mz / 1400.0, 2);
+            double n = Noise.fbm(sSwamp, mx * invWs / 1400.0, mz * invWs / 1400.0, 2);
             if (n > 0.2 - 0.3 * (r.hum - 0.5)) { r.terrain = WETLAND; return; }
         }
-        double lush = Noise.fbm(sLush, mx / 2600.0, mz / 2600.0, 2);
+        double lush = Noise.fbm(sLush, mx * invWs / 2600.0, mz * invWs / 2600.0, 2);
         if (lush > 0.0) {
             double g = Noise.clamp(1 - riverDist / (corridor * 2.5), 0, 1);
             r.hum = Math.min(1.0, r.hum + 0.16 * g * Noise.smoothstep(0.0, 0.25, lush));
@@ -165,12 +167,13 @@ public final class BiomeClassifier {
         if (r.terrain != LOWLAND && r.terrain != UPLAND && r.terrain != PLATEAU && r.terrain != MOUNTAIN) return;
         double mx = m.toMapX(gx), mz = m.toMapZ(gz);
         // jitter the zone boundaries so they wander instead of following contour lines
-        double j = 0.12 * Noise.fbm(sClear ^ 0x5L, mx / 180.0, mz / 180.0, 2);
+        double qx = mx * invWs, qz = mz * invWs;
+        double j = 0.12 * Noise.fbm(sClear ^ 0x5L, qx / 180.0, qz / 180.0, 2);
         if (topo + j > 0.42 && slope < 0.45) r.zone = ZONE_SUMMIT;
         else if (topo + j < -0.35) r.zone = ZONE_VALLEY;
         else if (slope > 0.12) r.zone = ZONE_SLOPE;
-        r.forestN = Noise.fbm(sForest, mx / 1100.0, mz / 1100.0, 3) + 0.25 * Noise.fbm(sForest ^ 0x3L, mx / 240.0, mz / 240.0, 2);
-        r.clearN = Noise.fbm(sClear, mx / 700.0, mz / 700.0, 3) + 0.25 * Noise.fbm(sClear ^ 0x3L, mx / 160.0, mz / 160.0, 2);
+        r.forestN = Noise.fbm(sForest, qx / 1100.0, qz / 1100.0, 3) + 0.25 * Noise.fbm(sForest ^ 0x3L, qx / 240.0, qz / 240.0, 2);
+        r.clearN = Noise.fbm(sClear, qx / 700.0, qz / 700.0, 3) + 0.25 * Noise.fbm(sClear ^ 0x3L, qx / 160.0, qz / 160.0, 2);
     }
 
     /** Large-scale relief (dimensionless slope) from the L0 elevation over ~1 km. */

@@ -28,11 +28,14 @@ public record GeoSettings(
         int spawnX,
         int spawnZ,
         /** Horizontal compression: map (planet) units per game block. Heights unchanged, so >1 = steeper, denser terrain. */
-        double horizontalScale
+        double horizontalScale,
+        /** World scale: the planet is shrunk by this factor in game distance (macro features only; local terrain keeps its size). */
+        double worldScale
 ) {
     public static final double DEFAULT_HSCALE = 2.0;
+    public static final double DEFAULT_WSCALE = 2.0;
     /** Bump whenever ANY algorithm change would alter generated output. Never reuse. */
-    public static final int WORLDGEN_VERSION = 4;
+    public static final int WORLDGEN_VERSION = 5;
 
     public static final int DEFAULT_WIDTH = 5_000_000;
     public static final int DEFAULT_HEIGHT = 2_500_000;
@@ -41,31 +44,37 @@ public record GeoSettings(
 
     public static GeoSettings defaults(long seed) {
         return new GeoSettings(seed, DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.42, 24, 1.0, 1.0, 1.0, 1.0,
-                0.0, 0.0, 1.0, -1, 12_000, 1.0, 1.0, 1.0, AUTO, AUTO, DEFAULT_HSCALE);
+                0.0, 0.0, 1.0, -1, 12_000, 1.0, 1.0, 1.0, AUTO, AUTO, DEFAULT_HSCALE, DEFAULT_WSCALE);
     }
 
     public GeoSettings withSeed(long s) {
         return new GeoSettings(s, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale);
+                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale);
     }
 
     public GeoSettings withSpawn(int x, int z) {
         return new GeoSettings(seed, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, x, z, horizontalScale);
+                oreStrength, geothermalStrength, x, z, horizontalScale, worldScale);
     }
 
     public GeoSettings withHorizontalScale(double hs) {
         return new GeoSettings(seed, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, spawnX, spawnZ, hs);
+                oreStrength, geothermalStrength, spawnX, spawnZ, hs, worldScale);
+    }
+
+    public GeoSettings withWorldScale(double ws) {
+        return new GeoSettings(seed, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
+                lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
+                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, ws);
     }
 
     public GeoSettings withMapSize(int w, int h) {
         return new GeoSettings(seed, w, h, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale);
+                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale);
     }
 
     /** Hash of everything that affects the macro simulation (spawn excluded: it only translates). */
@@ -84,6 +93,7 @@ public record GeoSettings(
         h = Hash.hash(h, Double.doubleToLongBits(humidityOffset));
         h = Hash.hash(h, Double.doubleToLongBits(polarExtent));
         h = Hash.hash(h, polarLayout);
+        h = Hash.hash(h, Double.doubleToLongBits(worldScale)); // the L1 hydrology grid scales with it
         return h;
     }
 

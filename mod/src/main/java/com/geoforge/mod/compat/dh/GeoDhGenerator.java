@@ -74,6 +74,7 @@ public final class GeoDhGenerator implements IDhApiWorldGenerator {
                                                ExecutorService pool, Consumer<IDhApiFullDataSource> done) {
         return CompletableFuture.runAsync(() -> {
             try {
+                com.geoforge.mod.world.TreeAtlas.awaitSurvey(120); // first LODs wait for the real-tree atlas
                 fill(chunkMinX * 16, chunkMinZ * 16, detail, out);
                 done.accept(out);
             } catch (Throwable t) {

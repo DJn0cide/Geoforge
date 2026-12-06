@@ -10,11 +10,16 @@ public final class TerrainFunctions {
 
     public static final int L1_CELL = 512;
 
-    /** L1 node elevation (blocks above sea) at L1 node (i,j) whose centre is ((i+0.5)*512, (j+0.5)*512). */
+    /** L1 (hydrology) cell size in map units: constant in game blocks, so it grows with the world scale. */
+    public static int l1Cell(com.geoforge.core.GeoSettings s) { return (int) Math.round(L1_CELL * s.worldScale()); }
+
+    /** L1 node elevation (blocks above sea) at L1 node (i,j) whose centre is ((i+0.5)*cell, (j+0.5)*cell). */
     public static double l1Elevation(MacroL0 l0, long seed, int i, int j) {
-        double x = (i + 0.5) * L1_CELL, z = (j + 0.5) * L1_CELL;
+        int cell = l1Cell(l0.settings);
+        double x = (i + 0.5) * cell, z = (j + 0.5) * cell;
         double e = l0.elevation(x, z);
         double amp = e > 0 ? 2.5 + 0.035 * e : 6.0;
-        return e + amp * Noise.fbm(Hash.hash(seed, 0x11E1L), x / 7000.0, z / 7000.0, 3);
+        double ws = l0.settings.worldScale();
+        return e + amp * Noise.fbm(Hash.hash(seed, 0x11E1L), x / (7000.0 * ws), z / (7000.0 * ws), 3);
     }
 }
