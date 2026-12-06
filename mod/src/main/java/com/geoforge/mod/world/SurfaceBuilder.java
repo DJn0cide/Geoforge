@@ -1,0 +1,128 @@
+package com.geoforge.mod.world;
+
+import com.geoforge.core.math.Hash;
+import com.geoforge.core.model.ColumnSampler;
+import com.geoforge.core.model.MacroL0;
+import com.geoforge.core.model.WorldModel;
+import com.geoforge.mod.biome.BiomePicker;
+import com.geoforge.mod.biome.BiomeTable;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.BiomeTags;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+
+import java.util.concurrent.ConcurrentHashMap;
+
+/** Surface materials per biome (table override -> built-in defaults by biome id/tags), plus climate/slope rules. */
+public final class SurfaceBuilder {
+    private SurfaceBuilder() {}
+
+    public record Spec(BlockState top, BlockState filler, BlockState underwater, boolean banded) {}
+
+    static final BlockState GRASS = Blocks.GRASS_BLOCK.defaultBlockState(), DIRT = Blocks.DIRT.defaultBlockState(),
+            SAND = Blocks.SAND.defaultBlockState(), SANDSTONE = Blocks.SANDSTONE.defaultBlockState(),
+            RED_SAND = Blocks.RED_SAND.defaultBlockState(), TERRACOTTA = Blocks.TERRACOTTA.defaultBlockState(),
+            STONE = Blocks.STONE.defaultBlockState(), GRAVEL = Blocks.GRAVEL.defaultBlockState(),
+            SNOW_BLOCK = Blocks.SNOW_BLOCK.defaultBlockState(), PACKED_ICE = Blocks.PACKED_ICE.defaultBlockState(),
+            PODZOL = Blocks.PODZOL.defaultBlockState(), MYCELIUM = Blocks.MYCELIUM.defaultBlockState(),
+            MUD = Blocks.MUD.defaultBlockState(), CLAY = Blocks.CLAY.defaultBlockState(), CALCITE = Blocks.CALCITE.defaultBlockState(),
+            COARSE = Blocks.COARSE_DIRT.defaultBlockState(), SMOOTH_SANDSTONE = Blocks.SMOOTH_SANDSTONE.defaultBlockState();
+
+    private static final ConcurrentHashMap<Holder<Biome>, Spec> CACHE = new ConcurrentHashMap<>();
+    private static volatile BiomeTable cachedFor;
+
+    public static Spec spec(Holder<Biome> h, BiomePicker picker) {
+        BiomeTable t = picker.table();
+        if (cachedFor != t) { CACHE.clear(); cachedFor = t; }
+        return CACHE.computeIfAbsent(h, k -> build(k, picker));
+    }
+
+    private static BlockState block(ResourceLocation id, BlockState def) {
+        Block b = BuiltInRegistries.BLOCK.get(id);
+        return b == Blocks.AIR && !id.getPath().equals("air") ? def : b.defaultBlockState();
+    }
+
+    private static Spec build(Holder<Biome> h, BiomePicker picker) {
+        String path = h.unwrapKey().map(ResourceKey::location).map(ResourceLocation::getPath).orElse("");
+        BlockState top = GRASS, filler = DIRT, under = null;
+        boolean banded = false;
+        if (path.contains("badlands") || path.contains("mesa")) { top = RED_SAND; filler = TERRACOTTA; banded = true; }
+        else if (path.contains("desert") || path.contains("dune")) { top = SAND; filler = SANDSTONE; }
+        else if (h.is(BiomeTags.IS_BEACH) || path.contains("beach")) { top = SAND; filler = SAND; }
+        else if (path.contains("stony_shore") || path.contains("stony_peaks")) { top = STONE; filler = STONE; }
+        else if (path.contains("mushroom")) { top = MYCELIUM; }
+        else if (path.contains("old_growth") && path.contains("taiga")) { top = PODZOL; }
+        else if (path.contains("frozen_peaks") || path.contains("jagged_peaks") || path.contains("snowy_slopes")) { top = SNOW_BLOCK; filler = STONE; }
+        else if (path.contains("gravelly")) { top = GRAVEL; filler = GRAVEL; }
+        else if (path.contains("mangrove")) { top = MUD; filler = MUD; }
+        else if (path.contains("savanna") && path.contains("windswept")) { top = COARSE; }
+        if (h.is(BiomeTags.IS_OCEAN)) { top = SAND; filler = SAND; under = h.is(BiomeTags.IS_DEEP_OCEAN) ? GRAVEL : SAND; }
+        BiomeTable.Entry e = picker.entryFor(h);
+        if (e != null) {
+            BiomeTable.Surface s = e.surface();
+            if (s.top().isPresent()) top = block(s.top().get(), top);
+            if (s.filler().isPresent()) filler = block(s.filler().get(), filler);
+            if (s.underwater().isPresent()) under = block(s.underwater().get(), under == null ? SAND : under);
+        }
+        return new Spec(top, filler, under, banded);
+    }
+
+    static final BlockState[] BANDS = {
+            Blocks.TERRACOTTA.defaultBlockState(), Blocks.ORANGE_TERRACOTTA.defaultBlockState(),
+            Blocks.YELLOW_TERRACOTTA.defaultBlockState(), Blocks.TERRACOTTA.defaultBlockState(),
+            Blocks.BROWN_TERRACOTTA.defaultBlockState(), Blocks.RED_TERRACOTTA.defaultBlockState(),
+            Blocks.WHITE_TERRACOTTA.defaultBlockState(), Blocks.LIGHT_GRAY_TERRACOTTA.defaultBlockState()};
+
+    /**
+     * Materials for one column. Writes into {@code out}: [0] = top block, [1] = filler, and returns filler depth.
+     * @param slope max height difference to 4-neighbours
+     */
+    public static int column(WorldModel m, Spec spec, ColumnSampler cs, int idx, int gx, int gz, int slope, BlockState[] out, long seed) {
+        int y = cs.surfaceY[idx];
+        byte kind = cs.kind[idx];
+        boolean wet = cs.waterY[idx] != ColumnSampler.NO_WATER;
+        long hsh = Hash.hash(seed, gx, gz);
+        int depth = 3 + (int) (hsh >>> 62);
+        BlockState top = spec.top, filler = spec.filler;
+        double temp = m.l0.temperature(m.toMapX(gx), m.toMapZ(gz), y - ColumnSampler.SEA_Y);
+        if (kind == ColumnSampler.SALT_FLAT) {
+            out[0] = CALCITE; out[1] = SMOOTH_SANDSTONE; return 2;
+        }
+        if (wet) {
+            int wd = cs.waterY[idx] - y;
+            if (spec.underwater != null) top = spec.underwater;
+            else if (kind == ColumnSampler.OCEAN) top = wd > 40 ? GRAVEL : SAND;
+            else if (kind == ColumnSampler.RIVER) top = ((hsh >>> 20) & 7) < 5 ? GRAVEL : SAND;
+            else top = ((hsh >>> 20) & 7) < 2 ? CLAY : (((hsh >>> 24) & 3) == 0 ? GRAVEL : (temp > 15 ? SAND : DIRT));
+            out[0] = top;
+            out[1] = top == CLAY ? DIRT : (top == GRAVEL ? GRAVEL : (spec.filler == SANDSTONE ? SANDSTONE : (top == SAND ? SAND : DIRT)));
+            return 3;
+        }
+        if (kind == ColumnSampler.BEACH && top == GRASS) { top = temp < 2 ? GRAVEL : SAND; filler = SAND; }
+        if (slope >= 4 && top != SAND && top != RED_SAND) { top = STONE; filler = STONE; }
+        else if (slope >= 3 && y > 300 && top == GRASS) { top = ((hsh >>> 40) & 1) == 0 ? STONE : GRAVEL; filler = STONE; }
+        if (temp < -11) { top = SNOW_BLOCK; filler = PACKED_ICE; depth = 5; }
+        else if (temp < -5 && slope < 4) { top = SNOW_BLOCK; }
+        out[0] = top;
+        out[1] = filler;
+        if (spec.banded && filler == TERRACOTTA) return -depth - 8; // negative => banded terracotta below
+        return depth;
+    }
+
+    public static BlockState band(int y, long seed) {
+        int b = Math.floorMod((int) (Hash.hash(seed, 0xBA2D, y / 2, 0) & 15), BANDS.length);
+        return BANDS[b];
+    }
+
+    /** Height-adjusted temperature helper for logging/debug. */
+    public static double temperatureAt(WorldModel m, int gx, int y, int gz) {
+        return m.l0.temperature(m.toMapX(gx), m.toMapZ(gz), y - ColumnSampler.SEA_Y) ;
+    }
+
+    static double lapse() { return MacroL0.LAPSE_PER_BLOCK; }
+}

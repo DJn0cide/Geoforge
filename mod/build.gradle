@@ -1,0 +1,55 @@
+plugins {
+    id 'fabric-loom' version "${loom_version}"
+}
+
+base { archivesName = 'geoforge' }
+
+repositories {
+    mavenCentral()
+}
+
+loom {
+    splitEnvironmentSourceSets()
+    mods {
+        geoforge {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+    accessWidenerPath = file('src/main/resources/geoforge.accesswidener')
+    runs {
+        server {
+            vmArgs '-Xmx6G'
+            if (project.hasProperty('selftest')) {
+                vmArg "-Dgeoforge.selftest=${project.property('selftest')}"
+            }
+        }
+        client {
+            vmArgs '-Xmx6G'
+        }
+    }
+}
+
+// Distant Horizons: compile against the jar from the user's modpack (API classes only, no MC refs).
+def dhJar = file('libs/DistantHorizons-3.3.2-1.21.1.jar')
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+
+    implementation project(':core')
+    compileOnly files(dhJar)
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand 'version': project.version }
+}
+
+// Ship the pure-Java core inside the mod jar.
+jar {
+    from(project(':core').sourceSets.main.output)
+    from(rootProject.file('DESIGN.md'))
+}

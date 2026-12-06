@@ -1,0 +1,37 @@
+package com.geoforge.mod.mixin;
+
+import com.geoforge.core.ore.OreProvinces;
+import com.geoforge.mod.world.OreContext;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.levelgen.placement.PlacedFeature;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+
+/**
+ * Ore provinces: scales the number of times each ore placed-feature runs in a chunk by geological richness.
+ * Only active while a Geoforge chunk is being decorated (OreContext set); runs are sequential on the same
+ * feature-seeded random, so the result stays deterministic.
+ */
+@Mixin(ChunkGenerator.class)
+public abstract class OrePlacementMixin {
+    @WrapOperation(method = "applyBiomeDecoration", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/level/levelgen/placement/PlacedFeature;placeWithBiomeCheck(Lnet/minecraft/world/level/WorldGenLevel;Lnet/minecraft/world/level/chunk/ChunkGenerator;Lnet/minecraft/util/RandomSource;Lnet/minecraft/core/BlockPos;)Z"))
+    private boolean geoforge$ores(PlacedFeature pf, WorldGenLevel level, ChunkGenerator gen, RandomSource rand, BlockPos pos, Operation<Boolean> op) {
+        OreContext ctx = OreContext.get();
+        if (ctx == null) return op.call(pf, level, gen, rand, pos);
+        OreProvinces.Category c = OreContext.categoryOf(pf);
+        if (c == null) return op.call(pf, level, gen, rand, pos);
+        double m = ctx.multiplier(c);
+        int runs = (int) m;
+        double frac = m - runs;
+        if (rand.nextDouble() < frac) runs++;
+        boolean any = false;
+        for (int i = 0; i < runs; i++) any |= op.call(pf, level, gen, rand, pos);
+        return any;
+    }
+}

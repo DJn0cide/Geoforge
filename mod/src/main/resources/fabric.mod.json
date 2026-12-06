@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "geoforge",
+  "version": "${version}",
+  "name": "Geoforge",
+  "description": "Planet-scale tectonic/erosion/climate world generator.",
+  "authors": ["Geoforge"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.geoforge.mod.Geoforge"],
+    "client": ["com.geoforge.mod.client.GeoforgeClient"]
+  },
+  "mixins": [
+    "geoforge.mixins.json",
+    { "config": "geoforge.client.mixins.json", "environment": "client" }
+  ],
+  "accessWidener": "geoforge.accesswidener",
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  },
+  "suggests": { "distanthorizons": ">=3.0.0" }
+}

@@ -1,0 +1,74 @@
+package com.geoforge.mod.world;
+
+import com.geoforge.mod.Geoforge;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.material.MapColor;
+
+import java.awt.image.BufferedImage;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.TreeMap;
+
+/**
+ * Dev self-test (-Dgeoforge.selftest=radiusChunks[,centerX,centerZ]): generates a square of chunks to FULL,
+ * reports timings, writes a top-down PNG and biome histogram, then stops the server.
+ */
+public final class SelfTest {
+    private SelfTest() {}
+
+    public static void run(MinecraftServer server) {
+        String prop = System.getProperty("geoforge.selftest");
+        if (prop == null || prop.isEmpty()) return;
+        String[] parts = prop.split(",");
+        int r = Integer.parseInt(parts[0]);
+        int cx0 = parts.length > 2 ? Integer.parseInt(parts[1]) >> 4 : 0, cz0 = parts.length > 2 ? Integer.parseInt(parts[2]) >> 4 : 0;
+        ServerLevel level = server.overworld();
+        Perf.reset();
+        long t0 = System.nanoTime();
+        int n = 2 * r + 1;
+        BufferedImage img = new BufferedImage(n * 16, n * 16, BufferedImage.TYPE_INT_RGB);
+        Map<String, Integer> biomes = new TreeMap<>();
+        int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
+        BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+        for (int dz = -r; dz <= r; dz++) {
+            for (int dx = -r; dx <= r; dx++) {
+                ChunkAccess c = level.getChunk(cx0 + dx, cz0 + dz, ChunkStatus.FULL, true);
+                for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                    int y = c.getHeight(Heightmap.Types.WORLD_SURFACE, x, z);
+                    minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+                    mp.set(c.getPos().getMinBlockX() + x, y, c.getPos().getMinBlockZ() + z);
+                    BlockState s = c.getBlockState(mp);
+                    int col = s.getMapColor(level, mp).col;
+                    int yN = z > 0 ? c.getHeight(Heightmap.Types.WORLD_SURFACE, x, z - 1) : y;
+                    double shade = y > yN ? 1.15 : y < yN ? 0.82 : 1.0;
+                    int rr = Math.min(255, (int) (((col >> 16) & 255) * shade)), gg = Math.min(255, (int) (((col >> 8) & 255) * shade)), bb = Math.min(255, (int) ((col & 255) * shade));
+                    img.setRGB((dx + r) * 16 + x, (dz + r) * 16 + z, (rr << 16) | (gg << 8) | bb);
+                    if ((x & 7) == 0 && (z & 7) == 0) {
+                        String b = c.getNoiseBiome(x >> 2, y >> 2, z >> 2).unwrapKey().map(k -> k.location().toString()).orElse("?");
+                        biomes.merge(b, 1, Integer::sum);
+                    }
+                }
+            }
+        }
+        double secs = (System.nanoTime() - t0) / 1e9;
+        Geoforge.LOG.info("SELFTEST: {} chunks to FULL in {} s ({} ms/chunk wall, multi-threaded)", n * n,
+                String.format("%.1f", secs), String.format("%.1f", secs * 1000 / (n * n)));
+        Geoforge.LOG.info("SELFTEST: surface y range {}..{}", minY, maxY);
+        Geoforge.LOG.info("SELFTEST stage timings:\n{}", Perf.report());
+        Geoforge.LOG.info("SELFTEST biomes (samples): {}", biomes);
+        try {
+            Path out = server.getServerDirectory().resolve("geoforge-selftest.png");
+            javax.imageio.ImageIO.write(img, "png", out.toFile());
+            Geoforge.LOG.info("SELFTEST image: {}", out.toAbsolutePath());
+        } catch (Exception e) {
+            Geoforge.LOG.error("SELFTEST image failed", e);
+        }
+        if (!Boolean.getBoolean("geoforge.selftest.keep")) server.halt(false);
+    }
+}

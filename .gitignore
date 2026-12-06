@@ -1,0 +1,12 @@
+.gradle/
+build/
+*/build/
+run/
+*/run/
+out/
+.idea/
+*.iml
+mod/libs/*.jar
+core/out-png/
+core/core/out-png/
+*.log

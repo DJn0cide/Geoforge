@@ -1,0 +1,580 @@
+package com.geoforge.core.sim;
+
+import com.geoforge.core.GeoSettings;
+import com.geoforge.core.math.Hash;
+import com.geoforge.core.math.Noise;
+import com.geoforge.core.model.MacroL0;
+
+import java.util.function.IntConsumer;
+import java.util.stream.IntStream;
+
+/**
+ * L0 macro simulation: plates -> crust/uplift -> stream-power erosion -> sea level -> climate -> datum/provinces.
+ * Deterministic: per-cell work may run in parallel (each cell written by exactly one task, no reductions);
+ * all order-dependent steps run sequentially.
+ */
+public final class L0Sim {
+    public interface Progress { void update(String stage, double fraction); }
+
+    public static final Progress SILENT = (s, f) -> {};
+
+    private final GeoSettings s;
+    private final int cs, w, h, n;
+    private final double kmPerCell;
+    private final Progress progress;
+    private final long seed;
+
+    // working layers
+    float[] elev;       // blocks relative to sea level
+    float[] uplift;     // positive tectonic uplift (blocks)
+    float[] crustC;     // continental crust 0..1
+    short[] plateId;
+    float[] bdist;      // distance to nearest plate boundary (blocks)
+    float[] arcF, riftF, cratonF, geoF;
+    float[] tSea, humid, precip;
+    Plate[] plates;
+
+    static final class Plate {
+        double cx, cz, weight, vx, vz, age;
+        boolean continental;
+        long area;
+    }
+
+    public L0Sim(GeoSettings s, int cellSize, Progress progress) {
+        this.s = s;
+        this.cs = cellSize;
+        this.w = (s.mapWidth() + cellSize - 1) / cellSize;
+        this.h = (s.mapHeight() + cellSize - 1) / cellSize;
+        this.n = w * h;
+        this.kmPerCell = cellSize * 8.0 / 1000.0;
+        this.progress = progress == null ? SILENT : progress;
+        this.seed = s.seed();
+    }
+
+    private static void par(int count, IntConsumer body) {
+        IntStream.range(0, count).parallel().forEach(body);
+    }
+
+    private double cx(int i) { return (i + 0.5) * cs; }
+    private double cz(int j) { return (j + 0.5) * cs; }
+
+    public MacroL0 run() {
+        progress.update("plates", 0.0);
+        plates();
+        progress.update("crust & uplift", 0.15);
+        crustAndUplift();
+        progress.update("hotspots", 0.25);
+        hotspotsAndOldRanges();
+        progress.update("erosion", 0.30);
+        erode();
+        progress.update("climate", 0.80);
+        climate();
+        progress.update("provinces", 0.95);
+        MacroL0 out = pack();
+        progress.update("done", 1.0);
+        return out;
+    }
+
+    // ------------------------------------------------------------------ plates
+    private void plates() {
+        int np = Math.max(4, Math.min(200, s.plateCount()));
+        Hash.Rng rng = new Hash.Rng(Hash.hash(seed, 0x91A7E5L));
+        plates = new Plate[np];
+        double W = s.mapWidth(), H = s.mapHeight();
+        for (int p = 0; p < np; p++) {
+            // best-candidate sampling for even-ish distribution
+            double bx = 0, bz = 0, best = -1;
+            for (int c = 0; c < 12; c++) {
+                double x = rng.range(0.02, 0.98) * W, z = rng.range(0.04, 0.96) * H;
+                double md = Double.MAX_VALUE;
+                for (int q = 0; q < p; q++) {
+                    double dx = x - plates[q].cx, dz = z - plates[q].cz;
+                    md = Math.min(md, dx * dx + dz * dz);
+                }
+                if (md > best) { best = md; bx = x; bz = z; }
+            }
+            Plate pl = new Plate();
+            pl.cx = bx; pl.cz = bz;
+            pl.weight = rng.range(0.70, 1.35);
+            double a = rng.nextDouble() * 2 * StrictMath.PI;
+            double sp = rng.range(0.3, 1.0);
+            pl.vx = StrictMath.cos(a) * sp; pl.vz = StrictMath.sin(a) * sp;
+            pl.age = rng.nextDouble();
+            plates[p] = pl;
+        }
+        final double spacing = Math.sqrt(W * H / np);
+        final double wl = 0.35 * spacing, wa = 0.12 * spacing;
+        final long sw1 = Hash.hash(seed, 0xA1L), sw2 = Hash.hash(seed, 0xA2L);
+        plateId = new short[n];
+        bdist = new float[n];
+        final short[] nbId = new short[n];
+        par(h, j -> {
+            double z = cz(j);
+            for (int i = 0; i < w; i++) {
+                double x = cx(i);
+                double wx = x + wa * Noise.fbm(sw1, x / wl, z / wl, 5);
+                double wz = z + wa * Noise.fbm(sw2, x / wl, z / wl, 5);
+                double d1 = Double.MAX_VALUE, d2 = Double.MAX_VALUE;
+                int p1 = 0, p2 = 0;
+                for (int p = 0; p < plates.length; p++) {
+                    Plate pl = plates[p];
+                    double dx = wx - pl.cx, dz = wz - pl.cz;
+                    double d = Math.sqrt(dx * dx + dz * dz) / pl.weight;
+                    if (d < d1) { d2 = d1; p2 = p1; d1 = d; p1 = p; }
+                    else if (d < d2) { d2 = d; p2 = p; }
+                }
+                int k = j * w + i;
+                plateId[k] = (short) p1;
+                nbId[k] = (short) p2;
+                double wavg = 0.5 * (plates[p1].weight + plates[p2].weight);
+                bdist[k] = (float) ((d2 - d1) * 0.5 * wavg);
+            }
+        });
+        for (int k = 0; k < n; k++) plates[plateId[k]].area++;
+        // assign continental type until target area is reached (deterministic order by hash)
+        Integer[] ord = new Integer[np];
+        for (int p = 0; p < np; p++) ord[p] = p;
+        java.util.Arrays.sort(ord, (a, b) -> Long.compare(Hash.hash(seed ^ 0xC0L, a), Hash.hash(seed ^ 0xC0L, b)));
+        double target = Math.min(0.9, s.landFraction() * 1.05 + 0.03) * n;
+        long acc = 0;
+        for (int p : ord) {
+            if (acc >= target) break;
+            plates[p].continental = true;
+            acc += plates[p].area;
+        }
+        this.nb = nbId;
+    }
+
+    private short[] nb;
+
+    // ------------------------------------------------------------------ crust + boundary uplift
+    private void crustAndUplift() {
+        crustC = new float[n];
+        uplift = new float[n];
+        elev = new float[n];
+        arcF = new float[n];
+        riftF = new float[n];
+        final double spacing = Math.sqrt((double) s.mapWidth() * s.mapHeight() / plates.length);
+        final long sc = Hash.hash(seed, 0xC1L), sseg = Hash.hash(seed, 0xC2L), srel = Hash.hash(seed, 0xC3L);
+        final int polar = s.effectivePolarLayout();
+        final double polarN = (polar == 1 || polar == 3) ? 1 : -1; // north cap: +1 land, -1 ocean
+        final double polarS = (polar == 0 || polar == 3) ? 1 : -1;
+        final double mh = s.mountainHeight();
+        par(h, j -> {
+            double z = cz(j);
+            double lat = 90.0 - 180.0 * z / s.mapHeight();
+            double capN = Noise.smoothstep(66, 80, lat), capS = Noise.smoothstep(66, 80, -lat);
+            for (int i = 0; i < w; i++) {
+                double x = cx(i);
+                int k = j * w + i;
+                Plate p1 = plates[plateId[k]], p2 = plates[nb[k]];
+                // continental crust field
+                double raw = 0.5 + (p1.continental ? 0.06 : -0.06)
+                        + 0.75 * Noise.fbm(sc, x / (1.1 * spacing), z / (1.1 * spacing), 7)
+                        + 0.10 * Noise.fbm(sc + 1, x / (0.15 * spacing), z / (0.15 * spacing), 4);
+                raw += 0.55 * (capN * polarN + capS * polarS);
+                double c = Noise.smoothstep(0.43, 0.57, raw);
+                crustC[k] = (float) c;
+                double base = Noise.lerp(-560.0, 28.0, c);
+                base += c * 70.0 * Noise.fbm(srel, x / (0.18 * spacing), z / (0.18 * spacing), 5);
+                // boundary interaction
+                double dkm = bdist[k] * 0.008;
+                double nx = p2.cx - p1.cx, nz = p2.cz - p1.cz;
+                double nl = Math.sqrt(nx * nx + nz * nz);
+                if (nl > 0) { nx /= nl; nz /= nl; }
+                double dvx = p1.vx - p2.vx, dvz = p1.vz - p2.vz;
+                double conv = dvx * nx + dvz * nz;
+                double shear = Math.abs(dvx * nz - dvz * nx);
+                double seg = 0.55 + 0.45 * Noise.fbm(sseg, x / (0.10 * spacing), z / (0.10 * spacing), 4);
+                seg = Math.max(0.15, seg);
+                boolean c1 = p1.continental, c2 = p2.continental;
+                double u = 0, up = 0, arc = 0, rift = 0;
+                if (conv > 0.05) {
+                    double cv = Math.min(1.5, conv);
+                    if (c1 && c2) {
+                        up = cv * seg * (1000.0 * Noise.gauss(dkm, 180) + 380.0 * Noise.gauss(dkm, 650));
+                        arc = 0.6 * cv * Noise.gauss(dkm, 300);
+                    } else if (!c1 && c2) {
+                        u = -cv * 650.0 * Noise.gauss(dkm, 45);
+                        arc = 0.4 * cv * Noise.gauss(dkm, 120);
+                    } else if (c1) {
+                        up = cv * seg * (880.0 * Noise.gauss(dkm - 150, 110) + 160.0 * Noise.gauss(dkm, 420));
+                        arc = cv * Noise.gauss(dkm - 160, 150);
+                    } else {
+                        boolean subducting = p1.age > p2.age;
+                        if (subducting) u = -cv * 620.0 * Noise.gauss(dkm, 40);
+                        else { up = cv * seg * 560.0 * Noise.gauss(dkm - 110, 45); arc = cv * Noise.gauss(dkm - 110, 90); }
+                    }
+                } else if (conv < -0.05) {
+                    double dv = Math.min(1.5, -conv);
+                    if (!c1) {
+                        u = dv * 330.0 * Noise.gauss(dkm, 380) - dv * 70.0 * Noise.gauss(dkm, 12);
+                        rift = dv * Noise.gauss(dkm, 200);
+                    } else if (c2) {
+                        u = -dv * 230.0 * Noise.gauss(dkm, 35);
+                        up = dv * seg * 170.0 * Noise.gauss(dkm - 75, 45);
+                        rift = dv * Noise.gauss(dkm, 150);
+                    } else {
+                        u = -dv * 60.0 * Noise.gauss(dkm, 220);
+                        rift = 0.3 * dv * Noise.gauss(dkm, 150);
+                    }
+                }
+                u += -shear * 45.0 * Noise.gauss(dkm, 12) * (1.0 - Math.min(1, Math.abs(conv)));
+                // trench/ridge features belong on oceanic crust; uplift on continental-ish crust
+                up *= 0.25 + 0.75 * c;
+                if (u < 0 && conv > 0.05) u *= 1.0 - 0.8 * c;
+                uplift[k] = (float) (up * mh);
+                elev[k] = (float) (base + u * Math.sqrt(mh) + up * mh);
+                arcF[k] = (float) Math.min(1, arc);
+                riftF[k] = (float) Math.min(1, rift);
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------ hotspots, cratons, old ranges, detail
+    private void hotspotsAndOldRanges() {
+        geoF = new float[n];
+        cratonF = new float[n];
+        final double spacing = Math.sqrt((double) s.mapWidth() * s.mapHeight() / plates.length);
+        final long sk = Hash.hash(seed, 0xD1L), so = Hash.hash(seed, 0xD2L), sd = Hash.hash(seed, 0xD3L);
+        final double mh = s.mountainHeight();
+        par(h, j -> {
+            double z = cz(j);
+            for (int i = 0; i < w; i++) {
+                double x = cx(i);
+                int k = j * w + i;
+                double c = crustC[k];
+                double dkm = bdist[k] * 0.008;
+                double cr = c * Noise.smoothstep(0.05, 0.35, Noise.fbm(sk, x / (0.5 * spacing), z / (0.5 * spacing), 3))
+                        * Noise.smoothstep(350, 900, dkm);
+                cratonF[k] = (float) cr;
+                double ridge = Noise.ridged(so, x / (0.32 * spacing), z / (0.32 * spacing), 4);
+                double old = c * (1 - cr) * Math.max(0, ridge - 0.66) / 0.34;
+                double oldU = 300.0 * old * mh;
+                double detail = 55.0 * Noise.fbm(sd, x / (0.05 * spacing), z / (0.05 * spacing), 5) * c * (1 - 0.7 * cr);
+                elev[k] += (float) (oldU + detail);
+                uplift[k] += (float) (oldU * 0.5);
+                double g = 0.85 * arcF[k] + 0.9 * riftF[k] + 0.35 * Noise.gauss(dkm, 250) - 0.5 * cr;
+                geoF[k] = (float) Noise.clamp(g + 0.15, 0, 1);
+            }
+        });
+        // hotspot chains (sequential: overlapping writes)
+        Hash.Rng rng = new Hash.Rng(Hash.hash(seed, 0x407L));
+        int count = 3 + plates.length / 4;
+        for (int hs = 0; hs < count; hs++) {
+            double x0 = rng.range(0.03, 0.97) * s.mapWidth(), z0 = rng.range(0.08, 0.92) * s.mapHeight();
+            int pi = Math.min(w - 1, (int) (x0 / cs)), pj = Math.min(h - 1, (int) (z0 / cs));
+            Plate pl = plates[plateId[pj * w + pi]];
+            double vl = Math.sqrt(pl.vx * pl.vx + pl.vz * pl.vz) + 1e-9;
+            double stepBlocks = 15000;
+            double amp0 = rng.range(450, 750);
+            for (int b = 0; b < 7; b++) {
+                double bx = x0 - pl.vx / vl * stepBlocks * b, bz = z0 - pl.vz / vl * stepBlocks * b;
+                double amp = amp0 * StrictMath.pow(0.78, b);
+                double rad = 9000 * (1 + 0.15 * b);
+                stamp(bx, bz, rad, amp, b == 0 ? 1.0 : 0.4 * StrictMath.pow(0.7, b));
+            }
+        }
+    }
+
+    private void stamp(double bx, double bz, double radius, double amp, double geo) {
+        int r = (int) Math.ceil(radius * 2.5 / cs);
+        int ci = (int) Math.floor(bx / cs), cj = (int) Math.floor(bz / cs);
+        for (int j = Math.max(0, cj - r); j <= Math.min(h - 1, cj + r); j++) {
+            for (int i = Math.max(0, ci - r); i <= Math.min(w - 1, ci + r); i++) {
+                double dx = cx(i) - bx, dz = cz(j) - bz;
+                double d = Math.sqrt(dx * dx + dz * dz);
+                double g = Noise.gauss(d, radius);
+                int k = j * w + i;
+                elev[k] += (float) (amp * g);
+                uplift[k] += (float) (amp * g * 0.5);
+                geoF[k] = (float) Math.min(1, geoF[k] + geo * g);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ erosion
+    private void erode() {
+        // initial sea level
+        float sea = percentileLevel(elev, s.landFraction());
+        for (int k = 0; k < n; k++) elev[k] -= sea;
+        int iters = s.erosion() <= 0 ? 0 : 8;
+        double kEro = 0.010 * s.erosion() * Math.sqrt(1024.0 / cs);
+        float[] area = new float[n];
+        float[] tmp = new float[n];
+        int[] key = new int[n];
+        for (int it = 0; it < iters; it++) {
+            progress.update("erosion " + (it + 1) + "/" + iters, 0.30 + 0.5 * it / Math.max(1, iters));
+            for (int k = 0; k < n; k++) key[k] = Math.round(elev[k] * 16f);
+            PriorityFlood pf = PriorityFlood.run(w, h, key, (idx, kv) -> kv < 0);
+            // drainage area (reverse topological order)
+            java.util.Arrays.fill(area, 1f);
+            int[] order = pf.order;
+            for (int o = n - 1; o >= 0; o--) {
+                int c = order[o];
+                int r = pf.receiver(c);
+                if (r >= 0) area[r] += area[c];
+            }
+            // implicit stream power (n=1, m=0.5), downstream first
+            for (int o = 0; o < n; o++) {
+                int c = order[o];
+                if (elev[c] <= 0) continue;
+                int r = pf.receiver(c);
+                if (r < 0) continue;
+                float hr = elev[r];
+                if (elev[c] <= hr) continue;
+                double dist = (pf.rcvDir[c] & 1) == 1 ? 1.41421356 : 1.0;
+                double f = kEro * Math.sqrt(area[c]) / dist;
+                elev[c] = (float) ((elev[c] + f * hr) / (1 + f));
+            }
+            // hillslope diffusion on land + re-uplift
+            final float[] src = elev;
+            par(h, j -> {
+                for (int i = 0; i < w; i++) {
+                    int k = j * w + i;
+                    float v = src[k];
+                    if (v > 0 && i > 0 && j > 0 && i < w - 1 && j < h - 1) {
+                        float lap = src[k - 1] + src[k + 1] + src[k - w] + src[k + w] - 4 * v;
+                        v += 0.06f * lap;
+                    }
+                    tmp[k] = v + uplift[k] * 0.07f;
+                }
+            });
+            System.arraycopy(tmp, 0, elev, 0, n);
+        }
+        sea = percentileLevel(elev, s.landFraction());
+        for (int k = 0; k < n; k++) {
+            float v = elev[k] - sea;
+            elev[k] = Math.max(-990f, Math.min(1480f, v));
+        }
+        // inland basins below sea level (not connected to the ocean) become low land
+        boolean[] ocean = oceanMask(w, h, elev);
+        for (int k = 0; k < n; k++) if (!ocean[k] && elev[k] <= 0) elev[k] = 1f;
+        // sediment-fill depressions; only deep tectonic basins keep a residual depth (future lakes)
+        for (int k = 0; k < n; k++) key[k] = Math.round(elev[k] * 16f);
+        final boolean[] oc = ocean;
+        PriorityFlood pf = PriorityFlood.run(w, h, key, (idx, kv) -> oc[idx], true);
+        float keep = (float) (35.0 / Math.max(0.05, s.lakeDensity()));
+        for (int k = 0; k < n; k++) {
+            if (oc[k]) continue;
+            float f = pf.fill[k] / 16f;
+            if (f > elev[k]) elev[k] = Math.max(elev[k], f - keep);
+        }
+    }
+
+    /** Cells at or below sea level connected (4-way) to the map border. */
+    public static boolean[] oceanMask(int w, int h, float[] e) {
+        return oceanMask(w, h, k -> e[k] <= 0);
+    }
+
+    public static boolean[] oceanMask(int w, int h, java.util.function.IntPredicate wet) {
+        int n = w * h;
+        boolean[] m = new boolean[n];
+        int[] q = new int[n];
+        int qh = 0, qt = 0;
+        for (int i = 0; i < n; i++) {
+            int x = i % w, z = i / w;
+            if ((x == 0 || z == 0 || x == w - 1 || z == h - 1) && wet.test(i)) { m[i] = true; q[qt++] = i; }
+        }
+        while (qh < qt) {
+            int c = q[qh++];
+            int x = c % w, z = c / w;
+            if (x > 0 && !m[c - 1] && wet.test(c - 1)) { m[c - 1] = true; q[qt++] = c - 1; }
+            if (x < w - 1 && !m[c + 1] && wet.test(c + 1)) { m[c + 1] = true; q[qt++] = c + 1; }
+            if (z > 0 && !m[c - w] && wet.test(c - w)) { m[c - w] = true; q[qt++] = c - w; }
+            if (z < h - 1 && !m[c + w] && wet.test(c + w)) { m[c + w] = true; q[qt++] = c + w; }
+        }
+        return m;
+    }
+
+    /** Elevation t such that the fraction of cells with elev > t equals landFraction (1/8-block histogram). */
+    static float percentileLevel(float[] e, double landFraction) {
+        int min = Integer.MAX_VALUE, max = Integer.MIN_VALUE;
+        for (float v : e) { int q = (int) Math.floor(v * 8); if (q < min) min = q; if (q > max) max = q; }
+        int[] hist = new int[max - min + 1];
+        for (float v : e) hist[(int) Math.floor(v * 8) - min]++;
+        long target = Math.round(e.length * Noise.clamp(landFraction, 0.01, 0.99));
+        long above = 0;
+        for (int b = hist.length - 1; b >= 0; b--) {
+            above += hist[b];
+            if (above >= target) return (b + min) / 8f;
+        }
+        return min / 8f;
+    }
+
+    // ------------------------------------------------------------------ climate
+    private void climate() {
+        tSea = new float[n];
+        humid = new float[n];
+        precip = new float[n];
+        // distance to ocean (km), chamfer 3-4
+        float[] dist = new float[n];
+        final float INF = 1e9f;
+        for (int k = 0; k < n; k++) dist[k] = elev[k] <= 0 ? 0 : INF;
+        for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
+            int k = j * w + i; float d = dist[k];
+            if (i > 0) d = Math.min(d, dist[k - 1] + 1f);
+            if (j > 0) { d = Math.min(d, dist[k - w] + 1f);
+                if (i > 0) d = Math.min(d, dist[k - w - 1] + 1.41421f);
+                if (i < w - 1) d = Math.min(d, dist[k - w + 1] + 1.41421f); }
+            dist[k] = d;
+        }
+        for (int j = h - 1; j >= 0; j--) for (int i = w - 1; i >= 0; i--) {
+            int k = j * w + i; float d = dist[k];
+            if (i < w - 1) d = Math.min(d, dist[k + 1] + 1f);
+            if (j < h - 1) { d = Math.min(d, dist[k + w] + 1f);
+                if (i < w - 1) d = Math.min(d, dist[k + w + 1] + 1.41421f);
+                if (i > 0) d = Math.min(d, dist[k + w - 1] + 1.41421f); }
+            dist[k] = d;
+        }
+                final double toff = s.temperatureOffset();
+        par(h, j -> {
+            double lat = 90.0 - 180.0 * cz(j) / s.mapHeight();
+            double phi = Math.toRadians(lat);
+            double cosl = StrictMath.cos(phi);
+            double sinl = Math.abs(StrictMath.sin(phi));
+            double tLat = -25.0 + 53.0 * StrictMath.pow(Math.max(0, cosl), 1.1 * s.polarExtent());
+            for (int i = 0; i < w; i++) {
+                int k = j * w + i;
+                double cont = Math.min(1.0, dist[k] * kmPerCell / 1500.0);
+                double t = tLat - cont * 9.0 * sinl * sinl + cont * 2.5 * (1 - sinl);
+                tSea[k] = (float) (t + toff);
+            }
+        });
+        // moisture advection along prevailing wind bands
+        final float[] pE = new float[n], pW = new float[n];
+        par(h, j -> {
+            sweepRow(j, +1, pE);
+            sweepRow(j, -1, pW);
+        });
+        par(h, j -> {
+            double lat = Math.abs(90.0 - 180.0 * cz(j) / s.mapHeight());
+            // wind band weights: easterlies (westward flow) in tropics & polar, westerlies 30-60
+            double west = Noise.smoothstep(24, 36, lat) * (1 - Noise.smoothstep(55, 67, lat)); // flow toward +x
+            double band = latPrecip(lat);
+            double conv = 0.85 * Noise.gauss(lat, 9.5);
+            for (int i = 0; i < w; i++) {
+                int k = j * w + i;
+                double t = tSea[k] - Math.max(0, elev[k]) * MacroL0.LAPSE_PER_BLOCK;
+                precip[k] = (float) ((pE[k] * west + pW[k] * (1 - west)) * band + conv * Noise.smoothstep(14, 24, t));
+            }
+        });
+        // smooth (mixing / N-S transport), separable box blur radius ~ 120 km
+        int rad = Math.max(1, (int) Math.round(120.0 / kmPerCell));
+        boxBlur(precip, rad);
+        boxBlur(precip, rad);
+        final double hoff = s.humidityOffset();
+        par(h, j -> {
+            for (int i = 0; i < w; i++) {
+                int k = j * w + i;
+                double t = tSea[k] - Math.max(0, elev[k]) * MacroL0.LAPSE_PER_BLOCK;
+                double pet = 0.25 + Math.max(0, t + 5) / 25.0;
+                double ai = precip[k] / pet;
+                double hu = 1 - StrictMath.exp(-1.3 * ai);
+                humid[k] = (float) Noise.clamp(hu + hoff, 0, 1);
+            }
+        });
+    }
+
+    private static double latPrecip(double absLat) {
+        double itcz = Noise.gauss(absLat, 11);
+        double subtrop = Noise.gauss(absLat - 27, 8);
+        double midlat = Noise.gauss(absLat - 52, 14);
+        double polar = Noise.smoothstep(65, 88, absLat);
+        return Math.max(0.12, 0.55 + 0.9 * itcz - 0.55 * subtrop + 0.35 * midlat - 0.35 * polar);
+    }
+
+    /** One-directional moisture transport along a row; result = precipitation per cell. */
+    private void sweepRow(int j, int dir, float[] out) {
+        double m = 0;
+        int start = dir > 0 ? 0 : w - 1;
+        // two passes so the upwind edge is warmed up (map edges are ocean anyway)
+        for (int pass = 0; pass < 2; pass++) {
+            for (int s2 = 0; s2 < w; s2++) {
+                int i = start + dir * s2;
+                int k = j * w + i;
+                double e = elev[k];
+                double t = tSea[k] - Math.max(0, e) * MacroL0.LAPSE_PER_BLOCK;
+                double cap = Noise.clamp(0.15 + 0.85 * (t + 12) / 42.0, 0.08, 1.2);
+                double p;
+                double baseRate = 0.25 * kmPerCell / 1000.0;
+                if (e <= 0) {
+                    m += (cap - m) * 0.25;
+                    p = m * baseRate;
+                } else {
+                    int ni = i + dir;
+                    double eNext = (ni >= 0 && ni < w) ? Math.max(0, elev[j * w + ni]) : 0;
+                    double slope = Math.max(0, eNext - e) * 8.0 / (kmPerCell * 1000.0); // dimensionless
+                    double rate = Math.min(0.85, baseRate + 2.0 * slope);
+                    p = m * rate;
+                    m -= p;
+                    m += p * (0.50 + 0.38 * Noise.smoothstep(5, 26, t)); // evapotranspiration recycling (strong in the tropics)
+                    if (m > cap) { p += m - cap; m = cap; }
+                }
+                if (pass == 1) out[k] = (float) (p / baseRate);
+            }
+        }
+    }
+
+    private void boxBlur(float[] a, int r) {
+        float[] tmp = new float[n];
+        par(h, j -> {
+            double acc = 0; int cnt = 0;
+            for (int i = -r; i <= r; i++) if (i >= 0 && i < w) { acc += a[j * w + i]; cnt++; }
+            for (int i = 0; i < w; i++) {
+                tmp[j * w + i] = (float) (acc / cnt);
+                int out = i - r, in = i + r + 1;
+                if (out >= 0) { acc -= a[j * w + out]; cnt--; }
+                if (in < w) { acc += a[j * w + in]; cnt++; }
+            }
+        });
+        par(w, i -> {
+            double acc = 0; int cnt = 0;
+            for (int j = -r; j <= r; j++) if (j >= 0 && j < h) { acc += tmp[j * w + i]; cnt++; }
+            for (int j = 0; j < h; j++) {
+                a[j * w + i] = (float) (acc / cnt);
+                int out = j - r, in = j + r + 1;
+                if (out >= 0) { acc -= tmp[out * w + i]; cnt--; }
+                if (in < h) { acc += tmp[in * w + i]; cnt++; }
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------ datum + pack
+    private MacroL0 pack() {
+        short[] e = new short[n], t = new short[n], d = new short[n], pid = new short[n];
+        byte[] hu = new byte[n], g = new byte[n], ar = new byte[n], cr = new byte[n], ri = new byte[n], cc = new byte[n];
+        // datum: min over ~20 km radius, then 3x3 mean, clamp >= 0
+        int r = Math.max(1, (int) Math.round(20.0 / kmPerCell));
+        float[] mn = new float[n];
+        float[] tmp = new float[n];
+        par(h, j -> { for (int i = 0; i < w; i++) { float m = Float.MAX_VALUE;
+            for (int a = Math.max(0, i - r); a <= Math.min(w - 1, i + r); a++) m = Math.min(m, elev[j * w + a]);
+            tmp[j * w + i] = m; } });
+        par(w, i -> { for (int j = 0; j < h; j++) { float m = Float.MAX_VALUE;
+            for (int b = Math.max(0, j - r); b <= Math.min(h - 1, j + r); b++) m = Math.min(m, tmp[b * w + i]);
+            mn[j * w + i] = Math.max(0, m); } });
+        par(h, j -> {
+            for (int i = 0; i < w; i++) {
+                int k = j * w + i;
+                float acc = 0; int c = 0;
+                for (int b = Math.max(0, j - 1); b <= Math.min(h - 1, j + 1); b++)
+                    for (int a = Math.max(0, i - 1); a <= Math.min(w - 1, i + 1); a++) { acc += mn[b * w + a]; c++; }
+                d[k] = (short) Math.round(acc / c);
+                e[k] = (short) Math.round(elev[k]);
+                t[k] = (short) Math.round(Noise.clamp(tSea[k], -300, 300) * 100);
+                hu[k] = (byte) Math.round(humid[k] * 255);
+                g[k] = (byte) Math.round(Noise.clamp(geoF[k], 0, 1) * 255);
+                ar[k] = (byte) Math.round(Noise.clamp(arcF[k], 0, 1) * 255);
+                cr[k] = (byte) Math.round(Noise.clamp(cratonF[k], 0, 1) * 255);
+                ri[k] = (byte) Math.round(Noise.clamp(riftF[k], 0, 1) * 255);
+                cc[k] = (byte) Math.round(Noise.clamp(crustC[k], 0, 1) * 255);
+                pid[k] = plateId[k];
+            }
+        });
+        return new MacroL0(s, cs, w, h, e, t, hu, d, g, ar, cr, ri, cc, pid);
+    }
+
+    /** Debug access to the raw precipitation layer. */
+    public float[] precipitation() { return precip; }
+}

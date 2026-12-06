@@ -1,0 +1,145 @@
+package com.geoforge.core.math;
+
+/**
+ * Deterministic 2D gradient noise + helpers. Uses only +,-,*,/ and floor so results are
+ * bit-identical on every JVM (Java 17+ floating point is strict). Gradient table built with StrictMath.
+ */
+public final class Noise {
+    private Noise() {}
+
+    private static final int GRADS = 64;
+    private static final double[] GX = new double[GRADS];
+    private static final double[] GZ = new double[GRADS];
+
+    static {
+        for (int i = 0; i < GRADS; i++) {
+            double a = (i + 0.5) * (2.0 * StrictMath.PI / GRADS);
+            GX[i] = StrictMath.cos(a);
+            GZ[i] = StrictMath.sin(a);
+        }
+    }
+
+    public static int fastFloor(double v) {
+        int i = (int) v;
+        return v < i ? i - 1 : i;
+    }
+
+    private static double fade(double t) {
+        return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+    }
+
+    private static double grad(long seed, int ix, int iz, double dx, double dz) {
+        int g = (int) (Hash.hash(seed, ix, iz) >>> 58); // 0..63
+        return GX[g] * dx + GZ[g] * dz;
+    }
+
+    /** Gradient noise, roughly in [-1, 1]. */
+    public static double gradient(long seed, double x, double z) {
+        int x0 = fastFloor(x), z0 = fastFloor(z);
+        double fx = x - x0, fz = z - z0;
+        double n00 = grad(seed, x0, z0, fx, fz);
+        double n10 = grad(seed, x0 + 1, z0, fx - 1, fz);
+        double n01 = grad(seed, x0, z0 + 1, fx, fz - 1);
+        double n11 = grad(seed, x0 + 1, z0 + 1, fx - 1, fz - 1);
+        double u = fade(fx), v = fade(fz);
+        double a = n00 + u * (n10 - n00);
+        double b = n01 + u * (n11 - n01);
+        return (a + v * (b - a)) * 1.414;
+    }
+
+    /** Fractal Brownian motion of gradient noise. Output roughly [-1,1]. */
+    public static double fbm(long seed, double x, double z, int octaves, double lacunarity, double gain) {
+        double sum = 0, amp = 1, norm = 0;
+        for (int o = 0; o < octaves; o++) {
+            sum += amp * gradient(seed + o * 0x632BE59BD9B4E019L, x, z);
+            norm += amp;
+            amp *= gain;
+            x = x * lacunarity + 17.31;
+            z = z * lacunarity - 9.73;
+        }
+        return sum / norm;
+    }
+
+    public static double fbm(long seed, double x, double z, int octaves) {
+        return fbm(seed, x, z, octaves, 2.0, 0.5);
+    }
+
+    /** Ridged multifractal in [0,1]: sharp crests (1) along noise zero-crossings. */
+    public static double ridged(long seed, double x, double z, int octaves) {
+        double sum = 0, amp = 1, norm = 0, weight = 1;
+        for (int o = 0; o < octaves; o++) {
+            double n = 1.0 - Math.abs(gradient(seed + o * 0x632BE59BD9B4E019L, x, z));
+            n *= n;
+            n *= weight;
+            weight = clamp(n * 1.6, 0, 1);
+            sum += n * amp;
+            norm += amp;
+            amp *= 0.5;
+            x = x * 2.0 + 17.31;
+            z = z * 2.0 - 9.73;
+        }
+        return sum / norm;
+    }
+
+    /** Deterministic 3D value-gradient noise (for caves); roughly [-1,1]. */
+    public static double gradient3(long seed, double x, double y, double z) {
+        int x0 = fastFloor(x), y0 = fastFloor(y), z0 = fastFloor(z);
+        double fx = x - x0, fy = y - y0, fz = z - z0;
+        double u = fade(fx), v = fade(fy), w = fade(fz);
+        double c000 = g3(seed, x0, y0, z0, fx, fy, fz);
+        double c100 = g3(seed, x0 + 1, y0, z0, fx - 1, fy, fz);
+        double c010 = g3(seed, x0, y0 + 1, z0, fx, fy - 1, fz);
+        double c110 = g3(seed, x0 + 1, y0 + 1, z0, fx - 1, fy - 1, fz);
+        double c001 = g3(seed, x0, y0, z0 + 1, fx, fy, fz - 1);
+        double c101 = g3(seed, x0 + 1, y0, z0 + 1, fx - 1, fy, fz - 1);
+        double c011 = g3(seed, x0, y0 + 1, z0 + 1, fx, fy - 1, fz - 1);
+        double c111 = g3(seed, x0 + 1, y0 + 1, z0 + 1, fx - 1, fy - 1, fz - 1);
+        double x00 = c000 + u * (c100 - c000), x10 = c010 + u * (c110 - c010);
+        double x01 = c001 + u * (c101 - c001), x11 = c011 + u * (c111 - c011);
+        double y0v = x00 + v * (x10 - x00), y1v = x01 + v * (x11 - x01);
+        return y0v + w * (y1v - y0v);
+    }
+
+    private static double g3(long seed, int ix, int iy, int iz, double dx, double dy, double dz) {
+        int h = (int) (Hash.hash(seed, ix, iy, iz) >>> 60); // 0..15
+        // 12 cube-edge gradients (+4 repeats)
+        switch (h) {
+            case 0: case 12: return dx + dy;
+            case 1: case 13: return -dx + dy;
+            case 2: return dx - dy;
+            case 3: return -dx - dy;
+            case 4: return dx + dz;
+            case 5: return -dx + dz;
+            case 6: return dx - dz;
+            case 7: return -dx - dz;
+            case 8: return dy + dz;
+            case 9: case 14: return -dy + dz;
+            case 10: return dy - dz;
+            default: return -dy - dz;
+        }
+    }
+
+    public static double clamp(double v, double lo, double hi) {
+        return v < lo ? lo : (v > hi ? hi : v);
+    }
+
+    public static double smoothstep(double e0, double e1, double x) {
+        double t = clamp((x - e0) / (e1 - e0), 0, 1);
+        return t * t * (3 - 2 * t);
+    }
+
+    public static double lerp(double a, double b, double t) {
+        return a + (b - a) * t;
+    }
+
+    /** Gaussian-like bump exp(-(d/w)^2) via StrictMath (deterministic). */
+    public static double gauss(double d, double w) {
+        double r = d / w;
+        return StrictMath.exp(-r * r);
+    }
+
+    /** Cubic (Catmull-Rom) interpolation. */
+    public static double cubic(double p0, double p1, double p2, double p3, double t) {
+        return p1 + 0.5 * t * (p2 - p0 + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + t * (3.0 * (p1 - p2) + p3 - p0)));
+    }
+}

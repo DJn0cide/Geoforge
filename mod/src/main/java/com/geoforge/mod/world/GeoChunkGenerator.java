@@ -1,0 +1,431 @@
+package com.geoforge.mod.world;
+
+import com.geoforge.core.GeoSettings;
+import com.geoforge.core.math.Hash;
+import com.geoforge.core.model.BiomeClassifier;
+import com.geoforge.core.model.ColumnSampler;
+import com.geoforge.core.model.WorldModel;
+import com.geoforge.mod.biome.BiomePicker;
+import com.geoforge.mod.biome.GeoBiomeSource;
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.core.*;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.server.level.WorldGenRegion;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.LevelHeightAccessor;
+import net.minecraft.world.level.NoiseColumn;
+import net.minecraft.world.level.StructureManager;
+import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.BiomeGenerationSettings;
+import net.minecraft.world.level.biome.BiomeManager;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.*;
+import net.minecraft.world.level.levelgen.*;
+import net.minecraft.world.level.levelgen.blending.Blender;
+import net.minecraft.world.level.levelgen.carver.CarvingContext;
+import net.minecraft.world.level.levelgen.carver.ConfiguredWorldCarver;
+import net.minecraft.world.level.levelgen.structure.StructureSet;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.world.level.dimension.DimensionType;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
+
+/**
+ * Geoforge planet generator. Extends NoiseBasedChunkGenerator (made extendable via access widener) so
+ * carvers (CarvingContext) and mods that expect a noise generator keep working, but replaces terrain
+ * fill, biomes, surface and heights with the macro-model driven implementation.
+ */
+public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
+    public static final int MIN_Y = -944, HEIGHT = 2512, SEA = 63;
+
+    public static final MapCodec<GeoChunkGenerator> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
+            GeoCodecs.SETTINGS.fieldOf("settings").forGetter(g -> g.settings),
+            RegistryCodecs.homogeneousList(Registries.BIOME).fieldOf("biomes").forGetter(g -> g.biomes),
+            NoiseGeneratorSettings.CODEC.fieldOf("noise_settings").forGetter(NoiseBasedChunkGenerator::generatorSettings)
+    ).apply(i, i.stable(GeoChunkGenerator::new)));
+
+    final GeoSettings settings;
+    final HolderSet<Biome> biomes;
+    private final GeoBiomeSource geoBiomes;
+    private volatile long worldSeed;
+    private volatile boolean seedKnown;
+    private volatile WorldModel model;
+
+    public GeoChunkGenerator(GeoSettings settings, HolderSet<Biome> biomes, Holder<NoiseGeneratorSettings> noise) {
+        super(new GeoBiomeSource(biomes, settings), noise);
+        this.settings = settings;
+        this.biomes = biomes;
+        this.geoBiomes = (GeoBiomeSource) this.biomeSource;
+        this.geoBiomes.attach(this::model);
+    }
+
+    public GeoSettings settings() { return settings; }
+
+    public HolderSet<Biome> biomesForCodec() { return biomes; }
+
+    public GeoBiomeSource geoBiomes() { return geoBiomes; }
+
+    /** Settings with the effective seed (explicit seed, or the world seed when 0). */
+    public GeoSettings effectiveSettings() {
+        long s = settings.seed() != 0 ? settings.seed() : worldSeed;
+        return settings.withSeed(s);
+    }
+
+    public WorldModel model() {
+        WorldModel m = model;
+        if (m == null) {
+            synchronized (this) {
+                if (model == null) {
+                    model = ModelCache.get(effectiveSettings());
+                    GeoState.activeModel = model;
+                }
+                m = model;
+            }
+        }
+        return m;
+    }
+
+    /** Called with the world seed before any generation; kicks off the model build. */
+    public void initSeed(long seed) {
+        if (!seedKnown) {
+            worldSeed = seed;
+            seedKnown = true;
+            ModelCache.request(effectiveSettings());
+        }
+    }
+
+    @Override
+    protected MapCodec<? extends ChunkGenerator> codec() { return CODEC; }
+
+    @Override
+    public ChunkGeneratorStructureState createState(HolderLookup<StructureSet> lookup, RandomState randomState, long seed) {
+        initSeed(seed);
+        GeoState.structureSpacing = settings.structureSpacing();
+        return super.createState(lookup, randomState, seed);
+    }
+
+    // ------------------------------------------------------------------ per-thread scratch
+    private static final class Scratch {
+        WorldModel model;
+        ColumnSampler sampler;
+        final BlockState[] mat = new BlockState[2];
+    }
+
+    private final ThreadLocal<Scratch> scratch = ThreadLocal.withInitial(Scratch::new);
+
+    ColumnSampler sampler() {
+        WorldModel m = model();
+        Scratch s = scratch.get();
+        if (s.model != m) { s.model = m; s.sampler = new ColumnSampler(m, MIN_Y, MIN_Y + HEIGHT); }
+        return s.sampler;
+    }
+
+    public int datumAt(int gx, int gz) { return sampler().datumY(gx, gz); }
+
+    // ------------------------------------------------------------------ dimensions
+    @Override public int getMinY() { return MIN_Y; }
+    @Override public int getGenDepth() { return HEIGHT; }
+    @Override public int getSeaLevel() { return SEA; }
+
+    @Override
+    public int getSpawnHeight(LevelHeightAccessor level) {
+        return sampler().sampleColumn(0, 0) + 1;
+    }
+
+    // ------------------------------------------------------------------ biomes
+    @Override
+    public CompletableFuture<ChunkAccess> createBiomes(RandomState randomState, Blender blender, StructureManager sm, ChunkAccess chunk) {
+        WorldModel m = model();
+        ColumnSampler cs = sampler();
+        ChunkPos pos = chunk.getPos();
+        int bx = pos.getMinBlockX(), bz = pos.getMinBlockZ();
+        cs.prepare(bx, bz, 4, 4);
+        BiomePicker picker = geoBiomes.picker();
+        BiomeClassifier cl = geoBiomes.classifier(m);
+        BiomeClassifier.Result r = new BiomeClassifier.Result();
+        @SuppressWarnings("unchecked") Holder<Biome>[] surface = new Holder[16];
+        int[] surfY = new int[16];
+        for (int k = 0; k < 16; k++) {
+            int gx = bx + (k & 3) * 4, gz = bz + (k >> 2) * 4;
+            cl.classify(gx, gz, cs.surfaceY[k], cs.kind[k], r);
+            surface[k] = picker.pick(r);
+            surfY[k] = cs.surfaceY[k];
+        }
+        long seed = m.settings.seed();
+        int datum = cs.datumY(bx + 8, bz + 8);
+        int qx0 = QuartPos.fromBlock(bx), qz0 = QuartPos.fromBlock(bz);
+        double temp = m.l0.seaTemperature(m.toMapX(bx + 8), m.toMapZ(bz + 8));
+        double hum = m.l0.humidity(m.toMapX(bx + 8), m.toMapZ(bz + 8));
+        chunk.fillBiomesFromNoise((qx, qy, qz, sampler) -> {
+            int k = ((qz - qz0) & 3) * 4 + ((qx - qx0) & 3);
+            int y = qy << 2;
+            if (y < surfY[k] - 16) {
+                Holder<Biome> cave = picker.cave(seed, qx << 2, y, qz << 2, datum - y, temp, hum);
+                if (cave != null) return cave;
+            }
+            return surface[k];
+        }, randomState.sampler());
+        return CompletableFuture.completedFuture(chunk);
+    }
+
+    // ------------------------------------------------------------------ terrain fill
+    static final BlockState STONE = Blocks.STONE.defaultBlockState(), DEEPSLATE = Blocks.DEEPSLATE.defaultBlockState(),
+            WATER = Blocks.WATER.defaultBlockState(), BEDROCK = Blocks.BEDROCK.defaultBlockState(),
+            AIR = Blocks.AIR.defaultBlockState(), ICE = Blocks.ICE.defaultBlockState();
+
+    @Override
+    public CompletableFuture<ChunkAccess> fillFromNoise(Blender blender, RandomState randomState, StructureManager sm, ChunkAccess chunk) {
+        long t0 = System.nanoTime();
+        ColumnSampler cs = sampler();
+        ChunkPos pos = chunk.getPos();
+        int bx = pos.getMinBlockX(), bz = pos.getMinBlockZ();
+        cs.prepare(bx, bz, 16, 1);
+        int dsTop = cs.datumY(bx + 8, bz + 8) - 63; // vanilla y=0 equivalent: deepslate below
+        long seed = model().settings.seed();
+        int minSurf = Integer.MAX_VALUE, maxTop = Integer.MIN_VALUE, minWaterTop = Integer.MAX_VALUE;
+        for (int k = 0; k < 256; k++) {
+            int s = cs.surfaceY[k];
+            minSurf = Math.min(minSurf, s);
+            int top = Math.max(s, cs.waterY[k] == ColumnSampler.NO_WATER ? s : cs.waterY[k]);
+            maxTop = Math.max(maxTop, top);
+        }
+        Heightmap hmOcean = chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.OCEAN_FLOOR_WG);
+        Heightmap hmSurf = chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.WORLD_SURFACE_WG);
+        LevelChunkSection[] sections = chunk.getSections();
+        int bedrockTop = MIN_Y + 4;
+        for (int si = 0; si < sections.length; si++) {
+            int y0 = MIN_Y + si * 16, y1 = y0 + 15;
+            if (y0 > maxTop) break;
+            LevelChunkSection sec = sections[si];
+            // uniform fast paths: no per-block work
+            if (y1 < minSurf && y0 > bedrockTop) {
+                BlockState u = null;
+                if (y0 >= dsTop + 1) u = STONE;
+                else if (y1 < dsTop - 8) u = DEEPSLATE;
+                if (u != null) {
+                    sections[si] = new LevelChunkSection(
+                            new PalettedContainer<>(Block.BLOCK_STATE_REGISTRY, u, PalettedContainer.Strategy.SECTION_STATES),
+                            sec.getBiomes());
+                    continue;
+                }
+            }
+            for (int z = 0; z < 16; z++) {
+                for (int x = 0; x < 16; x++) {
+                    int k = z * 16 + x;
+                    int surf = cs.surfaceY[k];
+                    int wy = cs.waterY[k];
+                    int top = Math.max(surf, wy == ColumnSampler.NO_WATER ? surf : wy);
+                    int yEnd = Math.min(y1, top);
+                    for (int y = y0; y <= yEnd; y++) {
+                        BlockState st;
+                        if (y <= surf) {
+                            if (y == MIN_Y || (y <= bedrockTop && (Hash.hash(seed, bx + x, y, bz + z) >>> 61) < (bedrockTop - y + 1) * 8 / 5)) st = BEDROCK;
+                            else if (y < dsTop - 8) st = DEEPSLATE;
+                            else if (y < dsTop) st = ((Hash.hash(seed ^ 0xD5L, bx + x, y, bz + z) >>> 61) < (dsTop - y)) ? DEEPSLATE : STONE;
+                            else st = STONE;
+                        } else {
+                            st = WATER;
+                        }
+                        sec.setBlockState(x, y & 15, z, st, false);
+                    }
+                }
+            }
+        }
+        for (int z = 0; z < 16; z++) {
+            for (int x = 0; x < 16; x++) {
+                int k = z * 16 + x;
+                hmOcean.update(x, cs.surfaceY[k], z, STONE);
+                int wy = cs.waterY[k];
+                if (wy != ColumnSampler.NO_WATER && wy > cs.surfaceY[k]) hmSurf.update(x, wy, z, WATER);
+                else hmSurf.update(x, cs.surfaceY[k], z, STONE);
+            }
+        }
+        Perf.record(Perf.FILL, System.nanoTime() - t0);
+        return CompletableFuture.completedFuture(chunk);
+    }
+
+    // ------------------------------------------------------------------ surface
+    @Override
+    public void buildSurface(WorldGenRegion region, StructureManager sm, RandomState randomState, ChunkAccess chunk) {
+        long t0 = System.nanoTime();
+        WorldModel m = model();
+        ColumnSampler cs = sampler();
+        ChunkPos pos = chunk.getPos();
+        int bx = pos.getMinBlockX(), bz = pos.getMinBlockZ();
+        cs.prepare(bx, bz, 16, 1);
+        BiomePicker picker = geoBiomes.picker();
+        BlockState[] mat = scratch.get().mat;
+        long seed = m.settings.seed();
+        BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+        for (int z = 0; z < 16; z++) {
+            for (int x = 0; x < 16; x++) {
+                int k = z * 16 + x;
+                int y = cs.surfaceY[k];
+                int slope = 0;
+                if (x > 0) slope = Math.max(slope, Math.abs(y - cs.surfaceY[k - 1]));
+                if (x < 15) slope = Math.max(slope, Math.abs(y - cs.surfaceY[k + 1]));
+                if (z > 0) slope = Math.max(slope, Math.abs(y - cs.surfaceY[k - 16]));
+                if (z < 15) slope = Math.max(slope, Math.abs(y - cs.surfaceY[k + 16]));
+                Holder<Biome> biome = chunk.getNoiseBiome(QuartPos.fromBlock(bx + x), QuartPos.fromBlock(y), QuartPos.fromBlock(bz + z));
+                SurfaceBuilder.Spec spec = SurfaceBuilder.spec(biome, picker);
+                int depth = SurfaceBuilder.column(m, spec, cs, k, bx + x, bz + z, slope, mat, seed);
+                boolean banded = depth < 0;
+                if (banded) depth = -depth;
+                for (int d = 0; d < depth; d++) {
+                    int yy = y - d;
+                    if (yy <= MIN_Y + 5) break;
+                    mp.set(bx + x, yy, bz + z);
+                    BlockState cur = chunk.getBlockState(mp);
+                    if (!cur.is(Blocks.STONE) && !cur.is(Blocks.DEEPSLATE)) break;
+                    BlockState st = d == 0 ? mat[0] : (banded && d > 1 ? SurfaceBuilder.band(yy, seed) : mat[1]);
+                    chunk.setBlockState(mp, st, false);
+                }
+                // frozen water surface
+                int wy = cs.waterY[k];
+                if (wy != ColumnSampler.NO_WATER && wy > y) {
+                    double t = m.l0.temperature(m.toMapX(bx + x), m.toMapZ(bz + z), wy - SEA);
+                    if (t < -6) {
+                        mp.set(bx + x, wy, bz + z);
+                        chunk.setBlockState(mp, ICE, false);
+                    }
+                }
+            }
+        }
+        Perf.record(Perf.SURFACE, System.nanoTime() - t0);
+    }
+
+    // ------------------------------------------------------------------ carvers (datum per start chunk)
+    @Override
+    public void applyCarvers(WorldGenRegion region, long seed, RandomState randomState, BiomeManager biomeManager,
+                             StructureManager sm, ChunkAccess chunk, GenerationStep.Carving step) {
+        long t0 = System.nanoTime();
+        BiomeManager bm2 = biomeManager.withDifferentSource((x, y, z) -> this.biomeSource.getNoiseBiome(x, y, z, randomState.sampler()));
+        WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(RandomSupport.generateUniqueSeed()));
+        ChunkPos cp = chunk.getPos();
+        ColumnSampler cs = sampler();
+        Aquifer aquifer = Aquifer.createDisabled((x, y, z) -> LAVA_STATUS_FOR.apply(y));
+        GeoCarvingContext ctx = new GeoCarvingContext(this, region.registryAccess(), chunk.getHeightAccessorForGeneration(), randomState);
+        CarvingMask mask = ((ProtoChunk) chunk).getOrCreateCarvingMask(step);
+        for (int dx = -8; dx <= 8; dx++) {
+            for (int dz = -8; dz <= 8; dz++) {
+                ChunkPos cp2 = new ChunkPos(cp.x + dx, cp.z + dz);
+                ChunkAccess c2 = region.getChunk(cp2.x, cp2.z);
+                BiomeGenerationSettings gs = c2.carverBiome(() -> this.getBiomeGenerationSettings(
+                        this.biomeSource.getNoiseBiome(QuartPos.fromBlock(cp2.getMinBlockX()), 0, QuartPos.fromBlock(cp2.getMinBlockZ()), randomState.sampler())));
+                int datum = cs.datumY(cp2.getMinBlockX() + 8, cp2.getMinBlockZ() + 8);
+                int prev = Datum.set(datum);
+                LavaLevel.set(datum - 117);
+                try {
+                    int idx = 0;
+                    for (Holder<ConfiguredWorldCarver<?>> h : gs.getCarvers(step)) {
+                        ConfiguredWorldCarver<?> carver = h.value();
+                        random.setLargeFeatureSeed(seed + idx, cp2.x, cp2.z);
+                        if (carver.isStartChunk(random)) carver.carve(ctx, chunk, bm2::getBiome, random, aquifer, cp2, mask);
+                        idx++;
+                    }
+                } finally {
+                    Datum.restore(prev);
+                }
+            }
+        }
+        Perf.record(Perf.CARVE, System.nanoTime() - t0);
+    }
+
+    private static final ThreadLocal<int[]> LAVA_LEVEL_TL = ThreadLocal.withInitial(() -> new int[]{-54});
+    private static final class LavaLevel { static void set(int y) { LAVA_LEVEL_TL.get()[0] = y; } }
+    private static final Aquifer.FluidStatus AIR_STATUS = new Aquifer.FluidStatus(DimensionType.MIN_Y * 2, Blocks.AIR.defaultBlockState());
+    private static final Function<Integer, Aquifer.FluidStatus> LAVA_STATUS_FOR = y -> {
+        int lvl = LAVA_LEVEL_TL.get()[0];
+        return y < lvl ? new Aquifer.FluidStatus(lvl, Blocks.LAVA.defaultBlockState()) : AIR_STATUS;
+    };
+
+    /** Carving context that answers top materials from our surface table instead of vanilla surface rules. */
+    final class GeoCarvingContext extends CarvingContext {
+        GeoCarvingContext(GeoChunkGenerator gen, RegistryAccess ra, LevelHeightAccessor h, RandomState rs) {
+            super(gen, ra, h, null, rs, gen.generatorSettings().value().surfaceRule());
+        }
+
+        @Override
+        public Optional<BlockState> topMaterial(Function<BlockPos, Holder<Biome>> biome, ChunkAccess chunk, BlockPos pos, boolean underFluid) {
+            if (underFluid) return Optional.empty();
+            SurfaceBuilder.Spec spec = SurfaceBuilder.spec(biome.apply(pos), geoBiomes.picker());
+            return Optional.of(spec.top());
+        }
+    }
+
+    // ------------------------------------------------------------------ features & structures with datum
+    @Override
+    public void applyBiomeDecoration(WorldGenLevel level, ChunkAccess chunk, StructureManager sm) {
+        long t0 = System.nanoTime();
+        ChunkPos cp = chunk.getPos();
+        int datum = datumAt(cp.getMinBlockX() + 8, cp.getMinBlockZ() + 8);
+        int prev = Datum.set(datum);
+        OreContext.set(model(), cp.getMinBlockX() + 8, cp.getMinBlockZ() + 8);
+        try {
+            super.applyBiomeDecoration(level, chunk, sm);
+        } finally {
+            OreContext.clear();
+            Datum.restore(prev);
+        }
+        Geothermal.apply(this, chunk, datum);
+        Perf.record(Perf.FEATURES, System.nanoTime() - t0);
+    }
+
+    @Override
+    public void createStructures(RegistryAccess ra, ChunkGeneratorStructureState state, StructureManager sm, ChunkAccess chunk, StructureTemplateManager tm) {
+        ChunkPos cp = chunk.getPos();
+        int prev = Datum.set(datumAt(cp.getMinBlockX() + 8, cp.getMinBlockZ() + 8));
+        try {
+            super.createStructures(ra, state, sm, chunk, tm);
+        } finally {
+            Datum.restore(prev);
+        }
+    }
+
+    // ------------------------------------------------------------------ heights
+    @Override
+    public int getBaseHeight(int x, int z, Heightmap.Types type, LevelHeightAccessor level, RandomState rs) {
+        ColumnSampler cs = sampler();
+        cs.prepare(x, z, 1, 1);
+        int s = cs.surfaceY[0];
+        int w = cs.waterY[0];
+        if (type == Heightmap.Types.OCEAN_FLOOR_WG || type == Heightmap.Types.OCEAN_FLOOR) return s + 1;
+        return (w != ColumnSampler.NO_WATER && w > s ? w : s) + 1;
+    }
+
+    @Override
+    public NoiseColumn getBaseColumn(int x, int z, LevelHeightAccessor level, RandomState rs) {
+        ColumnSampler cs = sampler();
+        cs.prepare(x, z, 1, 1);
+        int s = cs.surfaceY[0], w = cs.waterY[0];
+        int dsTop = cs.datumY(x, z) - 63;
+        BlockState[] states = new BlockState[HEIGHT];
+        for (int i = 0; i < HEIGHT; i++) {
+            int y = MIN_Y + i;
+            states[i] = y <= MIN_Y ? BEDROCK : y <= s ? (y < dsTop ? DEEPSLATE : STONE) : (w != ColumnSampler.NO_WATER && y <= w ? WATER : AIR);
+        }
+        return new NoiseColumn(MIN_Y, states);
+    }
+
+    @Override
+    public void addDebugScreenInfo(List<String> list, RandomState rs, BlockPos pos) {
+        WorldModel m = model;
+        if (m == null) { list.add("Geoforge: model building " + Math.round(ModelCache.progress * 100) + "%"); return; }
+        double mx = m.toMapX(pos.getX()), mz = m.toMapZ(pos.getZ());
+        ColumnSampler cs = sampler();
+        cs.prepare(pos.getX(), pos.getZ(), 1, 1);
+        BiomeClassifier.Result r = new BiomeClassifier.Result();
+        geoBiomes.classifier(m).classify(pos.getX(), pos.getZ(), cs.surfaceY[0], cs.kind[0], r);
+        list.add(String.format("Geoforge map %.0f %.0f lat %.1f | T %.1fC H %.2f | %s | datum %d",
+                mx, mz, m.l0.latitude(mz), m.l0.temperature(mx, mz, pos.getY() - SEA), m.l0.humidity(mx, mz),
+                BiomeClassifier.NAMES[r.terrain], cs.datumY(pos.getX(), pos.getZ())));
+    }
+}

@@ -1,0 +1,99 @@
+package com.geoforge.core;
+
+import com.geoforge.core.math.Hash;
+
+/**
+ * All world-generation settings. Immutable; part of the world's identity (see {@link #hash()}).
+ * Coordinates: X = east-west, Z = north-south, map origin (0,0) = north-west corner,
+ * equator at mapHeight/2. Game coordinate = map coordinate - spawn.
+ */
+public record GeoSettings(
+        long seed,
+        int mapWidth,
+        int mapHeight,
+        double landFraction,
+        int plateCount,
+        double mountainHeight,
+        double erosion,
+        double riverDensity,
+        double lakeDensity,
+        double temperatureOffset,
+        double humidityOffset,
+        double polarExtent,
+        int polarLayout,
+        int biomeSize,
+        double structureSpacing,
+        double oreStrength,
+        double geothermalStrength,
+        int spawnX,
+        int spawnZ
+) {
+    /** Bump whenever ANY algorithm change would alter generated output. Never reuse. */
+    public static final int WORLDGEN_VERSION = 1;
+
+    public static final int DEFAULT_WIDTH = 5_000_000;
+    public static final int DEFAULT_HEIGHT = 2_500_000;
+    /** Spawn value meaning "choose automatically". */
+    public static final int AUTO = Integer.MIN_VALUE;
+
+    public static GeoSettings defaults(long seed) {
+        return new GeoSettings(seed, DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.42, 24, 1.0, 1.0, 1.0, 1.0,
+                0.0, 0.0, 1.0, -1, 12_000, 1.0, 1.0, 1.0, AUTO, AUTO);
+    }
+
+    public GeoSettings withSeed(long s) {
+        return new GeoSettings(s, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
+                lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
+                oreStrength, geothermalStrength, spawnX, spawnZ);
+    }
+
+    public GeoSettings withSpawn(int x, int z) {
+        return new GeoSettings(seed, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
+                lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
+                oreStrength, geothermalStrength, x, z);
+    }
+
+    public GeoSettings withMapSize(int w, int h) {
+        return new GeoSettings(seed, w, h, landFraction, plateCount, mountainHeight, erosion, riverDensity,
+                lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
+                oreStrength, geothermalStrength, spawnX, spawnZ);
+    }
+
+    /** Hash of everything that affects the macro simulation (spawn excluded: it only translates). */
+    public long macroHash() {
+        long h = Hash.mix(WORLDGEN_VERSION);
+        h = Hash.hash(h, seed);
+        h = Hash.hash(h, mapWidth);
+        h = Hash.hash(h, mapHeight);
+        h = Hash.hash(h, Double.doubleToLongBits(landFraction));
+        h = Hash.hash(h, plateCount);
+        h = Hash.hash(h, Double.doubleToLongBits(mountainHeight));
+        h = Hash.hash(h, Double.doubleToLongBits(erosion));
+        h = Hash.hash(h, Double.doubleToLongBits(riverDensity));
+        h = Hash.hash(h, Double.doubleToLongBits(lakeDensity));
+        h = Hash.hash(h, Double.doubleToLongBits(temperatureOffset));
+        h = Hash.hash(h, Double.doubleToLongBits(humidityOffset));
+        h = Hash.hash(h, Double.doubleToLongBits(polarExtent));
+        h = Hash.hash(h, polarLayout);
+        return h;
+    }
+
+    /** Hash of all settings (world identity). */
+    public long hash() {
+        long h = macroHash();
+        h = Hash.hash(h, biomeSize);
+        h = Hash.hash(h, Double.doubleToLongBits(structureSpacing));
+        h = Hash.hash(h, Double.doubleToLongBits(oreStrength));
+        h = Hash.hash(h, Double.doubleToLongBits(geothermalStrength));
+        h = Hash.hash(h, spawnX);
+        h = Hash.hash(h, spawnZ);
+        return h;
+    }
+
+    /** Polar layout actually used: 0 = south continent + north ocean (Earth), 1 = mirrored, 2 = both oceans, 3 = both land. */
+    public int effectivePolarLayout() {
+        if (polarLayout >= 0) return polarLayout & 3;
+        double r = Hash.unit(Hash.hash(seed, 0x9071AL));
+        return r < 0.45 ? 0 : r < 0.80 ? 1 : r < 0.92 ? 2 : 3;
+    }
+}

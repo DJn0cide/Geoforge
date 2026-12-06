@@ -1,0 +1,580 @@
+{
+ "biomes": [
+  {
+   "id": "minecraft:plains",
+   "temperature": 13,
+   "humidity": 0.42,
+   "terrain": [
+    "lowland",
+    "upland",
+    "lake"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:sunflower_plains",
+   "temperature": 15,
+   "humidity": 0.45,
+   "terrain": [
+    "lowland"
+   ],
+   "role": "rare",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:meadow",
+   "temperature": 7,
+   "humidity": 0.55,
+   "terrain": [
+    "upland",
+    "plateau",
+    "mountain"
+   ],
+   "role": "variant",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:forest",
+   "temperature": 11,
+   "humidity": 0.62,
+   "terrain": [
+    "lowland",
+    "upland",
+    "lake"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:flower_forest",
+   "temperature": 14,
+   "humidity": 0.65,
+   "terrain": [
+    "lowland"
+   ],
+   "role": "rare",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:birch_forest",
+   "temperature": 9,
+   "humidity": 0.6,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:old_growth_birch_forest",
+   "temperature": 9,
+   "humidity": 0.66,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "rare",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:dark_forest",
+   "temperature": 14,
+   "humidity": 0.82,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:swamp",
+   "temperature": 17,
+   "humidity": 0.85,
+   "terrain": [
+    "wetland",
+    "lowland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:mangrove_swamp",
+   "temperature": 25,
+   "humidity": 0.88,
+   "terrain": [
+    "wetland",
+    "coast"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:taiga",
+   "temperature": 2,
+   "humidity": 0.58,
+   "terrain": [
+    "lowland",
+    "upland",
+    "lake"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:old_growth_pine_taiga",
+   "temperature": 3,
+   "humidity": 0.72,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "variant",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:old_growth_spruce_taiga",
+   "temperature": 1,
+   "humidity": 0.75,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "variant",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:snowy_taiga",
+   "temperature": -6,
+   "humidity": 0.5,
+   "terrain": [
+    "lowland",
+    "upland",
+    "lake"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:snowy_plains",
+   "temperature": -9,
+   "humidity": 0.35,
+   "terrain": [
+    "lowland",
+    "upland",
+    "lake",
+    "wetland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:ice_spikes",
+   "temperature": -16,
+   "humidity": 0.3,
+   "terrain": [
+    "lowland"
+   ],
+   "role": "rare",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:cherry_grove",
+   "temperature": 10,
+   "humidity": 0.62,
+   "terrain": [
+    "upland",
+    "plateau"
+   ],
+   "role": "rare",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:grove",
+   "temperature": -3,
+   "humidity": 0.6,
+   "terrain": [
+    "mountain"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:snowy_slopes",
+   "temperature": -7,
+   "humidity": 0.5,
+   "terrain": [
+    "mountain",
+    "high_alpine"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:frozen_peaks",
+   "temperature": -13,
+   "humidity": 0.5,
+   "terrain": [
+    "high_alpine"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:jagged_peaks",
+   "temperature": -10,
+   "humidity": 0.4,
+   "terrain": [
+    "high_alpine"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:stony_peaks",
+   "temperature": 6,
+   "humidity": 0.3,
+   "terrain": [
+    "mountain",
+    "high_alpine"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:windswept_hills",
+   "temperature": 5,
+   "humidity": 0.4,
+   "terrain": [
+    "mountain",
+    "upland"
+   ],
+   "role": "variant",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:windswept_forest",
+   "temperature": 5,
+   "humidity": 0.55,
+   "terrain": [
+    "mountain"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:windswept_gravelly_hills",
+   "temperature": 4,
+   "humidity": 0.3,
+   "terrain": [
+    "mountain"
+   ],
+   "role": "rare",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:desert",
+   "temperature": 25,
+   "humidity": 0.07,
+   "terrain": [
+    "lowland",
+    "upland",
+    "salt_flat",
+    "lake"
+   ],
+   "role": "core",
+   "weight": 1.0,
+   "surface": {
+    "top": "minecraft:sand",
+    "filler": "minecraft:sandstone"
+   }
+  },
+  {
+   "id": "minecraft:badlands",
+   "temperature": 22,
+   "humidity": 0.12,
+   "terrain": [
+    "upland",
+    "plateau",
+    "mountain"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:wooded_badlands",
+   "temperature": 21,
+   "humidity": 0.25,
+   "terrain": [
+    "upland",
+    "plateau"
+   ],
+   "role": "variant",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:eroded_badlands",
+   "temperature": 23,
+   "humidity": 0.1,
+   "terrain": [
+    "upland",
+    "plateau"
+   ],
+   "role": "rare",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:savanna",
+   "temperature": 24,
+   "humidity": 0.33,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:savanna_plateau",
+   "temperature": 22,
+   "humidity": 0.33,
+   "terrain": [
+    "plateau",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:windswept_savanna",
+   "temperature": 22,
+   "humidity": 0.3,
+   "terrain": [
+    "mountain"
+   ],
+   "role": "rare",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:jungle",
+   "temperature": 26,
+   "humidity": 0.88,
+   "terrain": [
+    "lowland",
+    "upland",
+    "wetland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:sparse_jungle",
+   "temperature": 25,
+   "humidity": 0.68,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:bamboo_jungle",
+   "temperature": 26,
+   "humidity": 0.92,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "rare",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:beach",
+   "temperature": 17,
+   "humidity": 0.5,
+   "terrain": [
+    "coast"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:snowy_beach",
+   "temperature": -4,
+   "humidity": 0.4,
+   "terrain": [
+    "coast"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:stony_shore",
+   "temperature": 8,
+   "humidity": 0.5,
+   "terrain": [
+    "coast"
+   ],
+   "role": "variant",
+   "weight": 0.4
+  },
+  {
+   "id": "minecraft:river",
+   "temperature": 12,
+   "humidity": 0.5,
+   "terrain": [
+    "river"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:frozen_river",
+   "temperature": -8,
+   "humidity": 0.5,
+   "terrain": [
+    "river"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:warm_ocean",
+   "temperature": 27,
+   "humidity": 0.6,
+   "terrain": [
+    "shelf",
+    "ocean"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:lukewarm_ocean",
+   "temperature": 21,
+   "humidity": 0.6,
+   "terrain": [
+    "shelf",
+    "ocean"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:ocean",
+   "temperature": 13,
+   "humidity": 0.6,
+   "terrain": [
+    "shelf",
+    "ocean"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:cold_ocean",
+   "temperature": 4,
+   "humidity": 0.6,
+   "terrain": [
+    "shelf",
+    "ocean"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:frozen_ocean",
+   "temperature": -6,
+   "humidity": 0.6,
+   "terrain": [
+    "shelf",
+    "ocean"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:deep_lukewarm_ocean",
+   "temperature": 21,
+   "humidity": 0.6,
+   "terrain": [
+    "deep_ocean"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:deep_ocean",
+   "temperature": 13,
+   "humidity": 0.6,
+   "terrain": [
+    "deep_ocean"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:deep_cold_ocean",
+   "temperature": 4,
+   "humidity": 0.6,
+   "terrain": [
+    "deep_ocean"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:deep_frozen_ocean",
+   "temperature": -6,
+   "humidity": 0.6,
+   "terrain": [
+    "deep_ocean"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:mushroom_fields",
+   "temperature": 15,
+   "humidity": 0.9,
+   "terrain": [
+    "coast"
+   ],
+   "role": "rare",
+   "weight": 0.0
+  },
+  {
+   "id": "minecraft:lush_caves",
+   "temperature": 18,
+   "humidity": 0.75,
+   "terrain": [
+    "cave"
+   ],
+   "role": "cave",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:dripstone_caves",
+   "temperature": 14,
+   "humidity": 0.25,
+   "terrain": [
+    "cave"
+   ],
+   "role": "cave",
+   "weight": 1.0
+  },
+  {
+   "id": "minecraft:deep_dark",
+   "temperature": 10,
+   "humidity": 0.5,
+   "terrain": [
+    "cave"
+   ],
+   "role": "rare",
+   "weight": 0.0001
+  }
+ ]
+}
