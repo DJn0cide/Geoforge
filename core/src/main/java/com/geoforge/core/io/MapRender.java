@@ -6,10 +6,32 @@ import com.geoforge.core.model.MacroL0;
 public final class MapRender {
     private MapRender() {}
 
-    public enum Layer { HEIGHT, TEMPERATURE, HUMIDITY, PLATES, GEOTHERMAL, PROVINCES, DATUM, CLIMATE }
+    public enum Layer { HEIGHT, TEMPERATURE, HUMIDITY, PLATES, GEOTHERMAL, PROVINCES, DATUM, CLIMATE, RELIEF, LANDFORM, HEIGHTMAP }
 
     public static int[] render(MacroL0 m, Layer layer) {
         int[] px = new int[m.w * m.h];
+        if (layer == Layer.LANDFORM) {
+            com.geoforge.core.model.Geology g = new com.geoforge.core.model.Geology(m);
+            double[] tmp = new double[com.geoforge.core.model.Geology.NF];
+            for (int j = 0; j < m.h; j++) for (int i = 0; i < m.w; i++) {
+                double x = (i + 0.5) * m.cellSize, z = (j + 0.5) * m.cellSize;
+                px[j * m.w + i] = com.geoforge.core.model.Geology.LANDFORM_COLORS[g.landform(x, z, m.elev[j * m.w + i], tmp)];
+            }
+            return px;
+        }
+        if (layer == Layer.RELIEF) {
+            for (int j = 0; j < m.h; j++) for (int i = 0; i < m.w; i++) {
+                int k = j * m.w + i;
+                int c = heightColor(m, i, j);
+                double e = m.elev[k];
+                double ex = m.elev[j * m.w + Math.min(m.w - 1, i + 1)] - m.elev[j * m.w + Math.max(0, i - 1)];
+                double ez = m.elev[Math.min(m.h - 1, j + 1) * m.w + i] - m.elev[Math.max(0, j - 1) * m.w + i];
+                double sh = e <= 0 ? 1 : Math.max(0.45, Math.min(1.5, 1.0 + (-ex - ez) * 0.004));
+                int r = Math.min(255, (int) (((c >> 16) & 255) * sh)), g = Math.min(255, (int) (((c >> 8) & 255) * sh)), b = Math.min(255, (int) ((c & 255) * sh));
+                px[k] = 0xFF000000 | (r << 16) | (g << 8) | b;
+            }
+            return px;
+        }
         for (int j = 0; j < m.h; j++) {
             for (int i = 0; i < m.w; i++) {
                 int k = j * m.w + i;
@@ -22,6 +44,8 @@ public final class MapRender {
                     case PROVINCES -> provinces(m, k);
                     case DATUM -> m.elev[k] <= 0 ? 0xFF102030 : ramp(m.datum[k], 0, 600, HEAT);
                     case CLIMATE -> climateClass(m, k);
+                    case HEIGHTMAP -> heightmapColor(m.elev[k]);
+                    default -> 0;
                 };
             }
         }
@@ -36,6 +60,66 @@ public final class MapRender {
             {20, 0xE6D35A}, {28, 0xE6863A}, {35, 0xB0221E}};
     static final int[][] HUM = {{0, 0xC9A66B}, {300, 0xE2D48A}, {500, 0x8CC35E}, {700, 0x2E8B57}, {1000, 0x0B4F6C}};
     static final int[][] HEAT = {{0, 0x101018}, {300, 0x4A1E6B}, {600, 0xC0392B}, {850, 0xF39C12}, {1000, 0xFFF3A0}};
+
+    /** Highest surface elevation (blocks above sea) the dimension can hold: top y 1567 minus the sampler's 48-block headroom. */
+    public static final double MAX_ELEV = 1567 - 48 - 63;
+
+    /**
+     * Grayscale heightmap: black = sea level, white = world height limit, purple = above the limit (would be
+     * clipped); oceans in dark blue shades by depth.
+     */
+    public static int heightmapColor(double e) {
+        if (e <= 0) {
+            int b = (int) Math.max(18, 70 - Math.min(1, -e / 600.0) * 52);
+            return 0xFF000000 | (b / 3 << 8) | b;
+        }
+        if (e > MAX_ELEV) return 0xFFB000FF;
+        int v = (int) Math.round(255 * e / MAX_ELEV);
+        return 0xFF000000 | (v << 16) | (v << 8) | v;
+    }
+
+    /**
+     * Colour of a layer at an arbitrary map point (bilinear macro data), for zoomable maps. {@code px} = map blocks
+     * per output pixel (used for relief shading). {@code e} = elevation to use (macro or real surface).
+     */
+    public static int colorAt(MacroL0 m, com.geoforge.core.model.Geology g, Layer layer, double x, double z, double e, double px, double[] tmp) {
+        int cs = m.cellSize;
+        int ci = Math.max(0, Math.min(m.w - 1, (int) (x / cs))), cj = Math.max(0, Math.min(m.h - 1, (int) (z / cs)));
+        int k = cj * m.w + ci;
+        return switch (layer) {
+            case HEIGHT, RELIEF -> hypso(e);
+            case HEIGHTMAP -> heightmapColor(e);
+            case TEMPERATURE -> tempColor(m.temperature(x, z, Math.max(0, e)));
+            case HUMIDITY -> e <= 0 ? 0xFF203040 : humColor(m.humidity(x, z));
+            case CLIMATE -> e <= 0 ? (e < -150 ? 0xFF14305E : 0xFF3C7FC0) : climateColor(m.temperature(x, z, Math.max(0, e)), m.humidity(x, z));
+            case LANDFORM -> com.geoforge.core.model.Geology.LANDFORM_COLORS[g.landform(x, z, e, tmp)];
+            case PLATES -> plateColor(m.plate[k], e > 0);
+            case PROVINCES -> provinces(m, k);
+            case GEOTHERMAL -> ramp(m.geothermal(x, z), 0, 1, HEAT);
+            case DATUM -> e <= 0 ? 0xFF102030 : ramp(m.datum(x, z), 0, 600, HEAT);
+        };
+    }
+
+    /** Multiply an ARGB colour by a brightness factor. */
+    public static int shade(int c, double sh) {
+        int r = Math.min(255, (int) (((c >> 16) & 255) * sh)), g = Math.min(255, (int) (((c >> 8) & 255) * sh)), b = Math.min(255, (int) ((c & 255) * sh));
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
+    /** Temperature colour (deg C). */
+    public static int tempColor(double t) { return ramp(t, -35, 35, TEMP); }
+
+    /** Humidity colour (0..1). */
+    public static int humColor(double h) { return ramp(h, 0, 1, HUM); }
+
+    /** Climate-class colour for a land column with temperature t and humidity hu. */
+    public static int climateColor(double t, double hu) {
+        if (t < -14) return 0xFFF4F6FA;
+        if (t < -4) return 0xFFB8C8C0;
+        if (t < 5) return hu > 0.35 ? 0xFF2F5D45 : 0xFF9AA58A;
+        if (t < 16) return hu < 0.25 ? 0xFFC9B27A : hu < 0.45 ? 0xFF9DBE6A : 0xFF3F8A3A;
+        return hu < 0.22 ? 0xFFE8D28C : hu < 0.45 ? 0xFFC6C25A : hu < 0.65 ? 0xFF6FA83A : 0xFF1F6B2A;
+    }
 
     /** Hypsometric colour for an elevation in blocks relative to sea level. */
     public static int hypso(double e) {

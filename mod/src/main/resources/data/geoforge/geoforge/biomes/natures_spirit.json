@@ -1,0 +1,564 @@
+{
+ "biomes": [
+  {
+   "id": "natures_spirit:alpine_clearings",
+   "temperature": 6,
+   "humidity": 0.55,
+   "terrain": [
+    "upland",
+    "plateau",
+    "mountain"
+   ],
+   "role": "variant",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:alpine_highlands",
+   "temperature": 3,
+   "humidity": 0.5,
+   "terrain": [
+    "mountain",
+    "plateau"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:arid_highlands",
+   "temperature": 23,
+   "humidity": 0.15,
+   "terrain": [
+    "upland",
+    "plateau"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:arid_savanna",
+   "temperature": 26,
+   "humidity": 0.15,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:aspen_forest",
+   "temperature": 5,
+   "humidity": 0.55,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:bamboo_wetlands",
+   "temperature": 21,
+   "humidity": 0.85,
+   "terrain": [
+    "wetland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:blooming_dunes",
+   "temperature": 27,
+   "humidity": 0.08,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "variant",
+   "weight": 1.0,
+   "surface": {
+    "top": "minecraft:sand",
+    "filler": "minecraft:sandstone"
+   }
+  },
+  {
+   "id": "natures_spirit:blooming_highlands",
+   "temperature": 13,
+   "humidity": 0.45,
+   "terrain": [
+    "upland",
+    "plateau"
+   ],
+   "role": "variant",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:blooming_sugi_forest",
+   "temperature": 14,
+   "humidity": 0.72,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "variant",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:boreal_taiga",
+   "temperature": -3,
+   "humidity": 0.55,
+   "terrain": [
+    "lowland",
+    "upland",
+    "lake"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:carnation_fields",
+   "temperature": 15,
+   "humidity": 0.45,
+   "terrain": [
+    "lowland"
+   ],
+   "role": "rare",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:cedar_thicket",
+   "temperature": 18,
+   "humidity": 0.35,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:chaparral",
+   "temperature": 20,
+   "humidity": 0.25,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:coniferous_covert",
+   "temperature": 4,
+   "humidity": 0.62,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:cypress_fields",
+   "temperature": 17,
+   "humidity": 0.45,
+   "terrain": [
+    "lowland"
+   ],
+   "role": "variant",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:drylands",
+   "temperature": 24,
+   "humidity": 0.15,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:dusty_slopes",
+   "temperature": 18,
+   "humidity": 0.15,
+   "terrain": [
+    "mountain"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:fir_forest",
+   "temperature": 2,
+   "humidity": 0.62,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:floral_ridges",
+   "temperature": 14,
+   "humidity": 0.6,
+   "terrain": [
+    "upland"
+   ],
+   "role": "rare",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:flowering_shrubland",
+   "temperature": 20,
+   "humidity": 0.35,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "variant",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:golden_wilds",
+   "temperature": 10,
+   "humidity": 0.4,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "variant",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:heather_fields",
+   "temperature": 8,
+   "humidity": 0.55,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "variant",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:lavender_fields",
+   "temperature": 18,
+   "humidity": 0.4,
+   "terrain": [
+    "lowland"
+   ],
+   "role": "rare",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:lively_dunes",
+   "temperature": 28,
+   "humidity": 0.05,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0,
+   "surface": {
+    "top": "minecraft:sand",
+    "filler": "minecraft:sandstone"
+   }
+  },
+  {
+   "id": "natures_spirit:maple_woodlands",
+   "temperature": 9,
+   "humidity": 0.66,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:marigold_meadows",
+   "temperature": 12,
+   "humidity": 0.5,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "variant",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:marsh",
+   "temperature": 14,
+   "humidity": 0.85,
+   "terrain": [
+    "wetland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:oak_savanna",
+   "temperature": 22,
+   "humidity": 0.35,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:prairie",
+   "temperature": 12,
+   "humidity": 0.35,
+   "terrain": [
+    "lowland",
+    "upland",
+    "lake"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:red_peaks",
+   "temperature": 22,
+   "humidity": 0.15,
+   "terrain": [
+    "mountain"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:redwood_forest",
+   "temperature": 10,
+   "humidity": 0.75,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:scorched_dunes",
+   "temperature": 30,
+   "humidity": 0.03,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "variant",
+   "weight": 1.0,
+   "surface": {
+    "top": "minecraft:red_sand",
+    "filler": "minecraft:red_sandstone"
+   }
+  },
+  {
+   "id": "natures_spirit:shrubby_highlands",
+   "temperature": 20,
+   "humidity": 0.3,
+   "terrain": [
+    "upland",
+    "plateau"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:shrubland",
+   "temperature": 18,
+   "humidity": 0.3,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:sleeted_slopes",
+   "temperature": -6,
+   "humidity": 0.6,
+   "terrain": [
+    "mountain",
+    "high_alpine"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:snowcapped_red_peaks",
+   "temperature": -4,
+   "humidity": 0.3,
+   "terrain": [
+    "mountain",
+    "high_alpine"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:snowy_fir_forest",
+   "temperature": -6,
+   "humidity": 0.55,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:sparse_tropical_woods",
+   "temperature": 26,
+   "humidity": 0.6,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:stratified_desert",
+   "temperature": 27,
+   "humidity": 0.06,
+   "terrain": [
+    "upland",
+    "plateau"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:sugi_forest",
+   "temperature": 14,
+   "humidity": 0.7,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:windswept_sugi_forest",
+   "temperature": 12,
+   "humidity": 0.65,
+   "terrain": [
+    "upland",
+    "mountain"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:tropical_basin",
+   "temperature": 26,
+   "humidity": 0.85,
+   "terrain": [
+    "wetland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:tropical_shores",
+   "temperature": 26,
+   "humidity": 0.6,
+   "terrain": [
+    "coast"
+   ],
+   "role": "core",
+   "weight": 1.0,
+   "surface": {
+    "top": "minecraft:sand",
+    "filler": "minecraft:sand"
+   }
+  },
+  {
+   "id": "natures_spirit:tropical_woods",
+   "temperature": 26,
+   "humidity": 0.8,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:tundra",
+   "temperature": -8,
+   "humidity": 0.35,
+   "terrain": [
+    "lowland",
+    "upland",
+    "lake"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:white_cliffs",
+   "temperature": 14,
+   "humidity": 0.6,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "rare",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:wisteria_forest",
+   "temperature": 18,
+   "humidity": 0.72,
+   "terrain": [
+    "lowland",
+    "wetland"
+   ],
+   "role": "variant",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:wooded_drylands",
+   "temperature": 22,
+   "humidity": 0.25,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:woody_highlands",
+   "temperature": 18,
+   "humidity": 0.35,
+   "terrain": [
+    "upland",
+    "plateau"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "natures_spirit:xeric_plains",
+   "temperature": 24,
+   "humidity": 0.15,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  }
+ ]
+}

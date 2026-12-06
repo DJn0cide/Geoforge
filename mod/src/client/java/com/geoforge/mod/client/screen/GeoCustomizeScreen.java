@@ -41,9 +41,15 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class GeoCustomizeScreen extends Screen {
     private static final ResourceLocation TEX = Geoforge.id("preview_map");
     private static final ResourceLocation ZONE_TEX = Geoforge.id("preview_zone");
-    private static final String[] LAYER_NAMES = {"Climate", "Height", "Temperature", "Humidity", "Plates", "Geothermal", "Provinces", "Datum"};
-    private static final MapRender.Layer[] LAYERS = {MapRender.Layer.CLIMATE, MapRender.Layer.HEIGHT, MapRender.Layer.TEMPERATURE,
-            MapRender.Layer.HUMIDITY, MapRender.Layer.PLATES, MapRender.Layer.GEOTHERMAL, MapRender.Layer.PROVINCES, MapRender.Layer.DATUM};
+    static final String[] LAYER_NAMES = {"Biomes", "Height", "Heightmap", "Relief", "Temperature", "Humidity", "Landforms", "Plates", "Geology", "Heat", "Datum"};
+    static final String[] LAYER_TIPS = {"Climate zones (biome families)", "Elevation (colour)",
+            "Heightmap: black = sea level, white = world height limit, purple = above the limit (clipped)", "Shaded relief",
+            "Temperature at the surface", "Humidity / rainfall",
+            "Landform types: plains, hill country, karst plateaus, rifts, volcanic hills, mountains, cliff coasts, mesas",
+            "Tectonic plates", "Ore provinces: volcanic arcs, cratons, rifts", "Geothermal heat (magma depth)", "Local datum (structure / cave baseline)"};
+    static final MapRender.Layer[] LAYERS = {MapRender.Layer.CLIMATE, MapRender.Layer.HEIGHT, MapRender.Layer.HEIGHTMAP, MapRender.Layer.RELIEF,
+            MapRender.Layer.TEMPERATURE, MapRender.Layer.HUMIDITY, MapRender.Layer.LANDFORM, MapRender.Layer.PLATES,
+            MapRender.Layer.PROVINCES, MapRender.Layer.GEOTHERMAL, MapRender.Layer.DATUM};
 
     private final CreateWorldScreen parent;
     private final WorldCreationContext context;
@@ -95,7 +101,7 @@ public final class GeoCustomizeScreen extends Screen {
         mapX = left + colW + 8;
         mapY = 24;
         mapW = this.width - mapX - 6;
-        mapH = Math.min(this.height - 90, mapW / 2);
+        mapH = Math.min(this.height - 96, mapW / 2);
         mapW = mapH * 2;
         addRenderableWidget(Button.builder(Component.literal("Seed: " + settings.seed()), b -> {
             settings = settings.withSeed(WorldOptions.randomSeed());
@@ -120,18 +126,26 @@ public final class GeoCustomizeScreen extends Screen {
         slider("Poles", 0, 4, (settings.polarLayout() == GeoSettings.AUTO ? 0 : settings.polarLayout() + 1), v -> new String[]{"Auto", "S land", "N land", "Both sea", "Both land"}[(int) Math.round(v)],
                 v -> set(s -> withPolar(s, (int) Math.round(v))));
         int by = mapY + mapH + 6;
-        int bw = (mapW - 8) / 3;
-        addRenderableWidget(Button.builder(Component.literal("Layer: " + LAYER_NAMES[layer]), b -> {
-            layer = (layer + 1) % LAYERS.length;
-            b.setMessage(Component.literal("Layer: " + LAYER_NAMES[layer]));
+        int bw = (mapW - 12) / 4;
+        Button viewBtn = Button.builder(Component.literal("View: " + LAYER_NAMES[layer]), b -> {
+            layer = (layer + (hasShiftDown() ? LAYERS.length - 1 : 1)) % LAYERS.length;
+            b.setMessage(Component.literal("View: " + LAYER_NAMES[layer]));
+            b.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(LAYER_TIPS[layer] + " (shift-click: previous)")));
             rerender();
-        }).bounds(mapX, by, bw, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Refine (rivers)"), b -> refine()).bounds(mapX + bw + 4, by, bw, 20).build());
+            if (zoneVisible) buildZone();
+        }).bounds(mapX, by, bw, 20).tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(LAYER_TIPS[layer] + " (shift-click: previous)"))).build();
+        addRenderableWidget(viewBtn);
+        addRenderableWidget(Button.builder(Component.literal(showRivers ? "Rivers: on" : "Rivers: off"), b -> {
+            showRivers = !showRivers;
+            b.setMessage(Component.literal(showRivers ? "Rivers: on" : "Rivers: off"));
+            rerender();
+        }).bounds(mapX + bw + 4, by, bw, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Refine"), b -> refine()).bounds(mapX + 2 * (bw + 4), by, bw, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Auto spawn"), b -> {
             settings = settings.withSpawn(GeoSettings.AUTO, GeoSettings.AUTO);
             zoneVisible = false;
             validate();
-        }).bounds(mapX + 2 * (bw + 4), by, bw, 20).build());
+        }).bounds(mapX + 3 * (bw + 4), by, bw, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Done"), b -> done()).bounds(this.width - 166, this.height - 24, 80, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Cancel"), b -> onClose()).bounds(this.width - 84, this.height - 24, 78, 20).build());
         if (preview == null) { startPreview(4096, false); dirtyIdle = true; lastChange = System.currentTimeMillis(); }
@@ -320,7 +334,10 @@ public final class GeoCustomizeScreen extends Screen {
         if (m == null) return;
         zoneVisible = true;
         CompletableFuture.runAsync(() -> {
-            int px = 256, step = 16;
+            int px = 512, step = 8;
+            final MapRender.Layer zl = LAYERS[layer];
+            com.geoforge.core.model.Geology geo = new com.geoforge.core.model.Geology(m.l0);
+            double[] gtmp = new double[com.geoforge.core.model.Geology.NF];
             int[] img = new int[px * px];
             int[] hgt = new int[px * px];
             ColumnSampler cs = new ColumnSampler(m, -944, 1568);
@@ -330,20 +347,31 @@ public final class GeoCustomizeScreen extends Screen {
                     int k = z * 16 + x, o = (bz + z) * px + bx + x;
                     hgt[o] = cs.surfaceY[k];
                     int e = cs.surfaceY[k] - 63;
-                    int c = cs.waterY[k] != ColumnSampler.NO_WATER ? (cs.kind[k] == ColumnSampler.OCEAN ? 0xFF1F4F9A : 0xFF2A66D8)
-                            : cs.kind[k] == ColumnSampler.BEACH ? 0xFFE6D8A0 : cs.kind[k] == ColumnSampler.SALT_FLAT ? 0xFFF0F0F0
-                            : MapRender.hypso(Math.max(1, e));
+                    int gx = -px * step / 2 + (bx + x) * step, gz = -px * step / 2 + (bz + z) * step;
+                    double mx = m.toMapX(gx), mz = m.toMapZ(gz);
+                    boolean wet = cs.waterY[k] != ColumnSampler.NO_WATER;
+                    int c;
+                    if (wet) c = cs.kind[k] == ColumnSampler.OCEAN ? 0xFF1F4F9A : 0xFF2A66D8;
+                    else c = switch (zl) {
+                        case TEMPERATURE -> MapRender.tempColor(m.l0.temperature(mx, mz, Math.max(0, e)));
+                        case HUMIDITY -> MapRender.humColor(m.l0.humidity(mx, mz));
+                        case CLIMATE -> MapRender.climateColor(m.l0.temperature(mx, mz, Math.max(0, e)), m.l0.humidity(mx, mz));
+                        case LANDFORM -> com.geoforge.core.model.Geology.LANDFORM_COLORS[geo.landform(mx, mz, Math.max(1, cs.macroElev[k]), gtmp)];
+                        case HEIGHTMAP -> MapRender.heightmapColor(e);
+                        default -> cs.kind[k] == ColumnSampler.BEACH ? 0xFFE6D8A0 : cs.kind[k] == ColumnSampler.SALT_FLAT ? 0xFFF0F0F0
+                                : MapRender.hypso(Math.max(1, e));
+                    };
                     img[o] = c;
                 }
             }
             for (int z = 1; z < px; z++) for (int x = 1; x < px; x++) {
                 int o = z * px + x;
-                double sh = Math.max(0.6, Math.min(1.4, 1.0 + ((hgt[o - 1] - hgt[o]) + (hgt[o - px] - hgt[o])) * 0.035));
+                double sh = Math.max(0.55, Math.min(1.45, 1.0 + ((hgt[o - 1] - hgt[o]) + (hgt[o - px] - hgt[o])) * 0.06));
                 int c = img[o];
                 int r = Math.min(255, (int) (((c >> 16) & 255) * sh)), g = Math.min(255, (int) (((c >> 8) & 255) * sh)), b = Math.min(255, (int) ((c & 255) * sh));
                 img[o] = 0xFF000000 | (r << 16) | (g << 8) | b;
             }
-            img[(px / 2) * px + px / 2] = 0xFFFF0000;
+            for (int q = -3; q <= 3; q++) { img[(px / 2) * px + px / 2 + q] = 0xFFFF0000; img[(px / 2 + q) * px + px / 2] = 0xFFFF0000; }
             pendingZone = img;
         });
     }
@@ -368,11 +396,11 @@ public final class GeoCustomizeScreen extends Screen {
         if (zp != null) {
             pendingZone = null;
             if (zoneTexture == null) {
-                zoneTexture = new DynamicTexture(256, 256, false);
+                zoneTexture = new DynamicTexture(512, 512, false);
                 Minecraft.getInstance().getTextureManager().register(ZONE_TEX, zoneTexture);
             }
             NativeImage img = zoneTexture.getPixels();
-            for (int z = 0; z < 256; z++) for (int x = 0; x < 256; x++) img.setPixelRGBA(x, z, argbToAbgr(zp[z * 256 + x]));
+            for (int z = 0; z < 512; z++) for (int x = 0; x < 512; x++) img.setPixelRGBA(x, z, argbToAbgr(zp[z * 512 + x]));
             zoneTexture.upload();
         }
     }
@@ -403,13 +431,13 @@ public final class GeoCustomizeScreen extends Screen {
             g.fill(sx, sz - 3, sx + 1, sz + 4, 0xFFFF2020);
         }
         if (zoneVisible && zoneTexture != null) {
-            int zs = Math.min(160, mapH / 2);
+            int zs = Math.min(220, mapH * 2 / 3);
             int zx = mapX + mapW - zs - 4, zy = mapY + 4;
             g.fill(zx - 1, zy - 1, zx + zs + 1, zy + zs + 1, 0xFFFFFFFF);
             g.blit(ZONE_TEX, zx, zy, 0f, 0f, zs, zs, zs, zs);
-            g.drawString(font, "Spawn zone (4096 blocks)", zx, zy + zs + 2, 0xFFFFFF);
+            g.drawString(font, "Spawn zone, 4096 blocks: " + LAYER_NAMES[layer], zx, zy + zs + 2, 0xFFFFFF);
         }
-        int ty = mapY + mapH + 29;
+        int ty = mapY + mapH + 30;
         g.drawString(font, status + (busy ? "" : ""), mapX, ty, 0xC0C0C0);
         if (mouseX >= mapX && mouseY >= mapY && mouseX < mapX + mapW && mouseY < mapY + mapH) {
             int x = (int) ((double) (mouseX - mapX) / mapW * settings.mapWidth());
@@ -426,7 +454,7 @@ public final class GeoCustomizeScreen extends Screen {
         synchronized (warnings) {
             for (String w : warnings) { g.drawString(font, "! " + w, mapX, wy, 0xFFFF6060); wy += 10; }
         }
-        if (refined == null) g.drawString(font, "Click the map to pick spawn. Refine = rivers + spawn zone view.", mapX, height - 36, 0x909090);
+        if (refined == null) g.drawString(font, "Click map = spawn. Refine = rivers + zone view.", mapX, height - 36, 0x909090);
     }
 
     private void done() {

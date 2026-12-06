@@ -138,7 +138,9 @@ public final class Hydrology {
         double threshold = 40.0 / Math.max(0.05, s.riverDensity());
         IntIntMap rivers = new IntIntMap(Math.max(1024, n / 40));
         for (int k = 0; k < n; k++) {
-            if (acc[k] < threshold) continue;
+            // mountain streams: high, steep terrain shows smaller watercourses (lower discharge threshold)
+            double thr = threshold * (1 - 0.7 * Noise.smoothstep(120, 450, e1[k]));
+            if (acc[k] < thr) continue;
             byte dir = rdir[k];
             if (dir >= PriorityFlood.NONE) continue;
             if (lakeMap.get(k, -1) >= 0) continue;

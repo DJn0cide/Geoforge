@@ -47,6 +47,49 @@ public final class Noise {
         return (a + v * (b - a)) * 1.414;
     }
 
+    /** Gradient noise with analytic derivatives: out = {value, d/dx, d/dz} (same scaling as {@link #gradient}). */
+    public static void gradientD(long seed, double x, double z, double[] out) {
+        int x0 = fastFloor(x), z0 = fastFloor(z);
+        double fx = x - x0, fz = z - z0;
+        int g00 = (int) (Hash.hash(seed, x0, z0) >>> 58), g10 = (int) (Hash.hash(seed, x0 + 1, z0) >>> 58);
+        int g01 = (int) (Hash.hash(seed, x0, z0 + 1) >>> 58), g11 = (int) (Hash.hash(seed, x0 + 1, z0 + 1) >>> 58);
+        double n00 = GX[g00] * fx + GZ[g00] * fz;
+        double n10 = GX[g10] * (fx - 1) + GZ[g10] * fz;
+        double n01 = GX[g01] * fx + GZ[g01] * (fz - 1);
+        double n11 = GX[g11] * (fx - 1) + GZ[g11] * (fz - 1);
+        double u = fade(fx), v = fade(fz);
+        double du = 30 * fx * fx * (fx - 1) * (fx - 1), dv = 30 * fz * fz * (fz - 1) * (fz - 1);
+        double a = n00 + u * (n10 - n00), b = n01 + u * (n11 - n01);
+        double dax = GX[g00] + u * (GX[g10] - GX[g00]) + du * (n10 - n00);
+        double dbx = GX[g01] + u * (GX[g11] - GX[g01]) + du * (n11 - n01);
+        double daz = GZ[g00] + u * (GZ[g10] - GZ[g00]);
+        double dbz = GZ[g01] + u * (GZ[g11] - GZ[g01]);
+        out[0] = (a + v * (b - a)) * 1.414;
+        out[1] = (dax + v * (dbx - dax)) * 1.414;
+        out[2] = (daz + v * (dbz - daz) + dv * (b - a)) * 1.414;
+    }
+
+    /**
+     * "Eroded" fBm: each octave is damped by the accumulated slope of the coarser octaves, so steep flanks stay
+     * smooth and detail collects on ridges and in valleys (looks water-carved). k = damping strength. ~[-1,1].
+     */
+    public static double erodedFbm(long seed, double x, double z, int octaves, double k, double[] tmp) {
+        double sum = 0, amp = 1, norm = 0, sx = 0, sz = 0, f = 1;
+        for (int o = 0; o < octaves; o++) {
+            gradientD(seed + o * 0x632BE59BD9B4E019L, x, z, tmp);
+            sx += tmp[1] * amp * f; sz += tmp[2] * amp * f;
+            double damp = 1.0 / (1.0 + k * (sx * sx + sz * sz));
+            sum += amp * tmp[0] * (o == 0 ? 1 : damp);
+            norm += amp;
+            amp *= 0.5;
+            f *= 2;
+            // rotate ~37deg each octave to avoid grid alignment
+            double nx = 1.6 * x - 1.2 * z + 17.31, nz = 1.2 * x + 1.6 * z - 9.73;
+            x = nx; z = nz;
+        }
+        return sum / norm * 1.25;
+    }
+
     /** Fractal Brownian motion of gradient noise. Output roughly [-1,1]. */
     public static double fbm(long seed, double x, double z, int octaves, double lacunarity, double gain) {
         double sum = 0, amp = 1, norm = 0;
@@ -62,6 +105,24 @@ public final class Noise {
 
     public static double fbm(long seed, double x, double z, int octaves) {
         return fbm(seed, x, z, octaves, 2.0, 0.5);
+    }
+
+    /** Ridged multifractal with rounded crests (soft |n|): ridgelines without knife-edge cusps. ~[0,1]. */
+    public static double ridgedSoft(long seed, double x, double z, int octaves, double soft) {
+        double sum = 0, amp = 1, norm = 0, weight = 1, e2 = soft * soft;
+        for (int o = 0; o < octaves; o++) {
+            double g = gradient(seed + o * 0x632BE59BD9B4E019L, x, z);
+            double n = 1.0 - (Math.sqrt(g * g + e2) - soft);
+            n *= n;
+            n *= weight;
+            weight = clamp(n * 1.6, 0, 1);
+            sum += n * amp;
+            norm += amp;
+            amp *= 0.5;
+            x = x * 2.0 + 17.31;
+            z = z * 2.0 - 9.73;
+        }
+        return sum / norm;
     }
 
     /** Ridged multifractal in [0,1]: sharp crests (1) along noise zero-crossings. */

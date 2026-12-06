@@ -169,6 +169,8 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         for (int k = 0; k < 16; k++) {
             int gx = bx + (k & 3) * 4, gz = bz + (k >> 2) * 4;
             cl.classify(gx, gz, cs.surfaceY[k], cs.kind[k], r);
+            cl.riparian(gx, gz, cs.surfaceY[k], cs.riverDist[k], cs.riverRise[k], cs.riverWidth[k], r);
+            cl.landscape(gx, gz, cs.topo[k], cs.slope[k], r);
             surface[k] = picker.pick(r);
             surfY[k] = cs.surfaceY[k];
         }
@@ -327,6 +329,11 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         Aquifer aquifer = Aquifer.createDisabled((x, y, z) -> LAVA_STATUS_FOR.apply(y));
         GeoCarvingContext ctx = new GeoCarvingContext(this, region.registryAccess(), chunk.getHeightAccessorForGeneration(), randomState);
         CarvingMask mask = ((ProtoChunk) chunk).getOrCreateCarvingMask(step);
+        CarveGuard guard = new CarveGuard();
+        guard.minX = cp.getMinBlockX(); guard.minZ = cp.getMinBlockZ(); guard.seed = seed;
+        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) guard.surf[z * 16 + x] = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
+        CarveGuard.set(guard);
+        try {
         for (int dx = -8; dx <= 8; dx++) {
             for (int dz = -8; dz <= 8; dz++) {
                 ChunkPos cp2 = new ChunkPos(cp.x + dx, cp.z + dz);
@@ -340,8 +347,17 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
                     int idx = 0;
                     for (Holder<ConfiguredWorldCarver<?>> h : gs.getCarvers(step)) {
                         ConfiguredWorldCarver<?> carver = h.value();
+                        if (skipCarver(h)) { idx++; continue; }
                         random.setLargeFeatureSeed(seed + idx, cp2.x, cp2.z);
-                        if (carver.isStartChunk(random)) carver.carve(ctx, chunk, bm2::getBiome, random, aquifer, cp2, mask);
+                        if (carver.isStartChunk(random)) {
+                            // ~2.5% of carver starts may open to the surface (cave mouths, open ravines)
+                            guard.allowBreach = Hash.unit(Hash.hash(seed ^ 0xB4EAL, cp2.x * 31 + idx, cp2.z)) < 0.025;
+                            try {
+                                carver.carve(ctx, chunk, bm2::getBiome, random, aquifer, cp2, mask);
+                            } catch (RuntimeException ex) {
+                                disableCarver(h, ex);
+                            }
+                        }
                         idx++;
                     }
                 } finally {
@@ -349,7 +365,30 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
                 }
             }
         }
+        } finally {
+            CarveGuard.set(null);
+        }
         Perf.record(Perf.CARVE, System.nanoTime() - t0);
+        if (step == GenerationStep.Carving.AIR) Caverns.apply(this, chunk, cs.datumY(cp.getMinBlockX() + 8, cp.getMinBlockZ() + 8));
+    }
+
+    // carvers that cannot run on Geoforge terrain (e.g. YUNG's Better Caves needs vanilla's noise aquifer and fixed y
+    // ranges; Geoforge provides its own datum-relative caves + deep caverns instead)
+    private static final java.util.Set<Object> BROKEN_CARVERS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private static boolean skipCarver(Holder<ConfiguredWorldCarver<?>> h) {
+        if (BROKEN_CARVERS.contains(h)) return true;
+        String ns = h.unwrapKey().map(k -> k.location().getNamespace()).orElse("");
+        if (ns.equals("bettercaves")) {
+            if (BROKEN_CARVERS.add(h)) com.geoforge.mod.Geoforge.LOG.info("Geoforge: carver {} disabled in Geoforge worlds (uses vanilla noise aquifers / absolute y; Geoforge supplies its own cave system)", h.unwrapKey().map(k -> k.location()).orElse(null));
+            return true;
+        }
+        return false;
+    }
+
+    private static void disableCarver(Holder<ConfiguredWorldCarver<?>> h, RuntimeException ex) {
+        if (BROKEN_CARVERS.add(h)) com.geoforge.mod.Geoforge.LOG.warn("Geoforge: carver {} failed on Geoforge terrain and is disabled for this session: {}",
+                h.unwrapKey().map(k -> k.location()).orElse(null), ex.toString());
     }
 
     private static final ThreadLocal<int[]> LAVA_LEVEL_TL = ThreadLocal.withInitial(() -> new int[]{-54});

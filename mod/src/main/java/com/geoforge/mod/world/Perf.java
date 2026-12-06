@@ -6,8 +6,8 @@ import java.util.concurrent.atomic.AtomicLongArray;
 public final class Perf {
     private Perf() {}
 
-    public static final int FILL = 0, SURFACE = 1, CARVE = 2, FEATURES = 3, GEOTHERMAL = 4, DH = 5;
-    public static final String[] NAMES = {"fill", "surface", "carvers", "features(+geothermal)", "geothermal", "dh-lod(64x64 cols)"};
+    public static final int FILL = 0, SURFACE = 1, CARVE = 2, FEATURES = 3, GEOTHERMAL = 4, DH = 5, CAVERNS = 6;
+    public static final String[] NAMES = {"fill", "surface", "carvers", "features(+geothermal)", "geothermal", "dh-lod(64x64 cols)", "deep caverns"};
     private static final AtomicLongArray SUM = new AtomicLongArray(NAMES.length);
     private static final AtomicLongArray COUNT = new AtomicLongArray(NAMES.length);
 

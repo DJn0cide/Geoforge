@@ -94,15 +94,73 @@ public final class BiomePicker {
             if (tr != null) return tr;
         }
         Holder<Biome> h = weighted(list, r, false, r.patchRand);
-        return h != null ? h : fallback;
+        if (h == null) return fallback;
+        return zonate(h, list, r);
+    }
+
+    // ------------------------------------------------------------------ landscape zonation
+    private final Map<Holder<Biome>, Boolean> forestCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Wooded biome (forest, taiga, jungle, groves...)? Tags first, then id keywords (works for modded biomes). */
+    public boolean isForest(Holder<Biome> h) {
+        return forestCache.computeIfAbsent(h, b -> {
+            if (b.is(net.minecraft.tags.BiomeTags.IS_FOREST) || b.is(net.minecraft.tags.BiomeTags.IS_TAIGA) || b.is(net.minecraft.tags.BiomeTags.IS_JUNGLE)) return true;
+            String id = b.unwrapKey().map(k -> k.location().getPath()).orElse("");
+            for (String k : new String[]{"forest", "wood", "taiga", "jungle", "grove", "rainforest", "pinewood", "redwood", "sugi", "aspen", "fir", "larch", "maple", "cypress", "orchard"})
+                if (id.contains(k)) return true;
+            return false;
+        });
+    }
+
+    private boolean isOpenGrass(Holder<Biome> h) {
+        if (isForest(h)) return false;
+        String id = h.unwrapKey().map(k -> k.location().getPath()).orElse("");
+        return id.contains("plain") || id.contains("meadow") || id.contains("savanna") || id.contains("field") || id.contains("prairie")
+                || id.contains("steppe") || id.contains("shrub") || id.contains("heath") || id.contains("grass") || id.contains("lavender");
+    }
+
+    /**
+     * Terrain-driven variety inside a patch: smooth hill/ridge tops of wooded patches become open summit biomes
+     * (e.g. meadows above Vosges-like forests), open grassland gets forest stands, and forests get clearings.
+     */
+    private Holder<Biome> zonate(Holder<Biome> h, List<Candidate> list, BiomeClassifier.Result r) {
+        if (r.zone == BiomeClassifier.ZONE_NONE && r.forestN == 0 && r.clearN == 0) return h;
+        boolean forest = isForest(h);
+        if (forest && (r.zone == BiomeClassifier.ZONE_SUMMIT || r.clearN > 0.42)) {
+            Holder<Biome> open = closest(list, r.temp - (r.zone == BiomeClassifier.ZONE_SUMMIT ? 2.5 : 0), r.hum - 0.08, false);
+            if (open != null) return open;
+        } else if (!forest && isOpenGrass(h) && r.zone != BiomeClassifier.ZONE_SUMMIT && r.hum > 0.25 && r.temp > -6
+                && r.forestN > 0.36 - (r.zone == BiomeClassifier.ZONE_VALLEY ? 0.1 : 0)) {
+            Holder<Biome> f = closest(list, r.temp, r.hum + 0.15, true);
+            if (f != null) return f;
+        }
+        return h;
+    }
+
+    /** Closest-climate core/variant candidate that is (or is not) wooded. */
+    private Holder<Biome> closest(List<Candidate> list, double t, double hum, boolean wooded) {
+        double best = Double.MAX_VALUE;
+        Holder<Biome> pick = null;
+        for (Candidate c : list) {
+            BiomeTable.Role role = c.entry.role();
+            if (role == BiomeTable.Role.TRANSITION || role == BiomeTable.Role.CAVE || role == BiomeTable.Role.RARE) continue;
+            if (isForest(c.holder) != wooded) continue;
+            if (!wooded && !isOpenGrass(c.holder)) continue;
+            double d = dist2(c.entry, t, hum);
+            if (d < best) { best = d; pick = c.holder; }
+        }
+        return best < 3.0 ? pick : null;
     }
 
     private Holder<Biome> weighted(List<Candidate> list, BiomeClassifier.Result r, boolean transition, double rnd) {
-        double best = Double.MAX_VALUE;
+        double best = Double.MAX_VALUE, bestAny = Double.MAX_VALUE;
         for (Candidate c : list) {
             if ((c.entry.role() == BiomeTable.Role.TRANSITION) != transition) continue;
-            best = Math.min(best, dist2(c.entry, r.temp, r.hum));
+            double d = dist2(c.entry, r.temp, r.hum);
+            bestAny = Math.min(bestAny, d);
+            if (transition || c.entry.role() != BiomeTable.Role.RARE) best = Math.min(best, d); // climate anchor: core/variant
         }
+        if (best == Double.MAX_VALUE) best = bestAny;
         if (best == Double.MAX_VALUE || (transition && best > 1.5)) return null;
         double total = 0;
         double limit = best + 0.8;
@@ -110,7 +168,7 @@ public final class BiomePicker {
             if ((c.entry.role() == BiomeTable.Role.TRANSITION) != transition) continue;
             double d = dist2(c.entry, r.temp, r.hum);
             if (d > limit) continue;
-            total += c.entry.weight() * (transition ? 1 : roleMult(c.entry.role())) * Math.exp(-(d - best));
+            total += c.entry.weight() * (transition ? 1 : roleMult(c.entry.role())) * Math.exp(-Math.max(0, d - best));
         }
         if (total <= 0) return null;
         double x = rnd * total;
@@ -119,7 +177,7 @@ public final class BiomePicker {
             if ((c.entry.role() == BiomeTable.Role.TRANSITION) != transition) continue;
             double d = dist2(c.entry, r.temp, r.hum);
             if (d > limit) continue;
-            double wgt = c.entry.weight() * (transition ? 1 : roleMult(c.entry.role())) * Math.exp(-(d - best));
+            double wgt = c.entry.weight() * (transition ? 1 : roleMult(c.entry.role())) * Math.exp(-Math.max(0, d - best));
             last = c.holder;
             if ((x -= wgt) < 0) return c.holder;
         }

@@ -101,6 +101,8 @@ public final class GeoBiomeSource extends BiomeSource {
                                  BiomePicker p, int idx, int gx, int y, int gz) {
         int surf = cs.surfaceY[idx];
         cl.classify(gx, gz, surf, cs.kind[idx], r);
+        cl.riparian(gx, gz, surf, cs.riverDist[idx], cs.riverRise[idx], cs.riverWidth[idx], r);
+        cl.landscape(gx, gz, cs.topo[idx], cs.slope[idx], r);
         if (y < surf - 16) {
             int datum = cs.datumY(gx, gz);
             double temp = m.l0.seaTemperature(m.toMapX(gx), m.toMapZ(gz));
@@ -114,6 +116,8 @@ public final class GeoBiomeSource extends BiomeSource {
     public Holder<Biome> surface(WorldModel m, ColumnSampler cs, int idx, int gx, int gz) {
         Scratch s = scratch(m);
         s.classifier.classify(gx, gz, cs.surfaceY[idx], cs.kind[idx], s.result);
+        s.classifier.riparian(gx, gz, cs.surfaceY[idx], cs.riverDist[idx], cs.riverRise[idx], cs.riverWidth[idx], s.result);
+        s.classifier.landscape(gx, gz, cs.topo[idx], cs.slope[idx], s.result);
         return picker().pick(s.result);
     }
 

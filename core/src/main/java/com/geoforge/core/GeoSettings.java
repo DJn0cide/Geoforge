@@ -29,7 +29,7 @@ public record GeoSettings(
         int spawnZ
 ) {
     /** Bump whenever ANY algorithm change would alter generated output. Never reuse. */
-    public static final int WORLDGEN_VERSION = 1;
+    public static final int WORLDGEN_VERSION = 3;
 
     public static final int DEFAULT_WIDTH = 5_000_000;
     public static final int DEFAULT_HEIGHT = 2_500_000;

@@ -26,6 +26,18 @@ New worlds only. Pipeline: plates → terrain → hydrology → climate → biom
 - **L2 ColumnSampler** (per thread): bicubic L1 + detail/ridged noise, lake carving with shore containment, meandering
   river channels/valleys, levees, ocean, beaches. 0.035–0.07 ms per 16×16 grid.
 
+## Terrain detail (L2, worldgen v3)
+Geology fields (`core/model/Geology`: arc, craton age, rift, climate, hill regions, karst lithology, hardness, cliff and
+mesa tendencies) on a 5x5 lattice per sampled block. Shape = eroded hills (slope-damped noise) + massifs + three-scale
+dry-valley network (U in old/glaciated, V in young, flat-floored canyons in karst) + ridged mountains (soft crests).
+Then a slope-aligned **erosion filter** (phasor stripe noise along the downhill direction, 300/120/46/18-block
+octaves, gradient from the lattice) carves gullies and spurs. Karst tables and arid mesas are terraced; sea cliffs
+are placed by distance to the macro shoreline. Rivers: nodes jittered off the L1 grid, Catmull-Rom splines through
+up/downstream nodes with node-continuous meanders; terrain is never left below the nearest river's water outside its
+channel (fixes perched rivers); valley clipping fades before its reach. Mountain streams: lower discharge
+threshold on high, steep ground. Minor plates (~1.5x majors, additive-weighted cells inheriting parent type and
+motion) add more, moderate ranges. Dev tools: `TerrainAtlas`, `DetailProbe`, `LineProbe`.
+
 ## Local datum D(x,z)
 Min filter over ~20 km then 3×3 mean of L0 terrain, quantised to 4 blocks. A thread-local datum is set per stage
 (carvers per start chunk; features, structure starts per chunk). Mixins on `VerticalAnchor` map a virtual vanilla
@@ -37,8 +49,13 @@ altitude; structures/ores/caves use the datum. Biome temperature for snow/rain u
 order kept. Fill writes single-value stone/deepslate sections where possible; deepslate below D−63; bedrock gradient.
 Own surface builder (biome specs + table overrides; slope → stone, snow/ice by temperature, salt flats, badlands bands).
 Carvers from the registry with a disabled aquifer (lava below D−117). Static water, no fluid ticks.
-**Geothermal** post-pass: magma from ~350 blocks below datum to ~40 % by ~700, lava-filled cave air from ~500; scaled by
-strength × (0.5 + geothermal province). Sampled positions per layer (2.4 ms/chunk).
+**Geothermal** post-pass: hot rock from ~350 blocks below datum to ~40 % by ~700 (magma where it borders air/lava,
+mostly smooth basalt when buried: every magma block is a light source and 2512-tall chunks overloaded the light
+engine); lava pools on cave floors from ~500 down (deeper = deeper pools). **Caves**: vanilla/modded carvers are kept
+7–14 blocks below the surface except ~2.5 % of carver starts (cave mouths, open ravines); a deep cavern pass adds
+chambers from ~60 blocks down, halls a few hundred down and enormous caverns around mid-crust (35–40 % air at
+500–600 below datum). YUNG's Better Caves carvers are skipped in Geoforge worlds (they need vanilla's noise aquifer
+and absolute y); any carver that throws is disabled with one log line.
 
 ## Ores
 `OrePlacementMixin` wraps `PlacedFeature.placeWithBiomeCheck` in `ChunkGenerator.applyBiomeDecoration` for features
@@ -57,6 +74,14 @@ Unlisted biomes are auto-drafted from temperature/downfall/tags. `/geoforge dump
 `config/geoforge/biome_dump.json` for hand-correction. TerraBlender/Biolith climate ranges are not read; TerraBlender
 surface rules are not applied (own surface builder + per-biome override instead).
 
+## Biome zonation
+Within a patch: smooth hill/ridge tops of wooded biomes become open summit biomes (meadows above forested slopes),
+open grassland gets forest stands (~300–800 blocks), forests get clearings; river corridors get swamps on low flat
+ground along ~a quarter of their length and a modest humidity bonus on about half. Rare biomes never win just by being
+the closest climate (fixes ice-spike dominance). Curated tables for Nature's Spirit and BloomingNature
+(`data/geoforge/geoforge/biomes/*.json`); Meadow / Alpine Whispers / Missing Wilds / Geophilic work through biome
+features and need no entries. Not applied: TerraBlender surface rules (dune biomes have table surfaces).
+
 ## Structures
 - Spacing slider: mixins on `RandomSpreadStructurePlacement.getPotentialStructureChunk` and concentric rings.
   Unknown placement types are untouched.
@@ -67,7 +92,7 @@ surface rules are not applied (own surface builder + per-biome override instead)
   `villages` exists, an automatic group is made (vanilla village grid 34/8/10387312).
   Implementation: mixins on `getPotentialStructureChunk` + `isPlacementChunk` (no custom placement type needed), so
   frequency/exclusion zones still apply. `/locate` may report a site where another member of the group generated.
-- Monuments only where the sea floor is within 70 blocks of sea level. Strongholds: rings around game (0,0) = spawn;
+- Ocean structures spawn at any depth (no depth rule). Strongholds: rings around game (0,0) = spawn;
   the creation screen warns when the first ring has little land.
 
 ## Distant Horizons
@@ -77,11 +102,17 @@ rules (stone/filler/top, water/ice, biome-dependent leaf canopy), Y relative to 
 Multiplayer: DH generates server-side and streams LODs to DH clients, so no Geoforge client handshake/model is needed
 (DH does not run generator overrides for client-only levels). Structure silhouettes in LODs: not implemented.
 
+## In-game map
+Key 0 (rebindable, "Geoforge" category) or `/geoforgemap`: drag/zoom map with the same views as the creation screen;
+macro data when zoomed out, real terrain columns below 256 blocks/px; click to inspect, Teleport (op level 2) via a
+C2S payload. The server sends the world settings on join (S2C) so remote clients build the same model.
+
 ## Creation UI
 Mixin on `WorldCreationUiState.getPresetEditor` enables "Customize" for `geoforge:planet`. Screen: seed (click =
 reroll) and 14 sliders, live map (P-1 coarse while dragging, L0 when idle), 8 layers, Refine = full model with river
 and lake overlay + spawn-zone view (real L2 columns, 16 blocks/px, 4096 blocks), click = spawn, Auto spawn, hover
-map/game coords, validator (ocean spawn, small island, stronghold ring, cold spawn). Done replaces the overworld
+map/game coords, validator (ocean spawn, small island, stronghold ring, cold spawn). Views cycle on one button
+(incl. a grayscale heightmap: black = sea level, white = height limit, purple = clipped). Done replaces the overworld
 generator. Geoforge worlds are marked stable (no "experimental settings" warning).
 
 ## Determinism & versioning
@@ -109,7 +140,8 @@ fill 0.35 ms, surface 0.12 ms, carvers 0.46 ms, features 5.6 ms (geothermal 2.4 
 ## Tools & dev flags
 - CLI: `GeoCli seed cell outDir downscale`, `BlockView seed gx gz size step out.png [spawnX spawnZ]`, `FindFeatures seed`.
 - Commands: `/geoforge perf | perfreset | info | dumpbiomes`.
-- Gradle: `:mod:runServer -Pselftest=r[,x,z] [-Pores=off] [-Pstructures=r]`, `:mod:runClient [-PwithDH]`.
+- Gradle: `:mod:runServer -Pselftest=r[,x,z] [-Pores=off] [-Pstructures=r]`, `:mod:runClient [-PwithDH] [-PwithMods]`
+  (`-PwithMods` loads jars from `mod/libs/compat/`, not committed).
 
 ## Out of scope / known limitations
 Nether/End, river currents, upgrading existing worlds, plate-drift history, Still Life, hardcoded-y mods.

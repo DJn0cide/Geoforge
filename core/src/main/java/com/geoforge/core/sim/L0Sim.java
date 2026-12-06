@@ -37,6 +37,8 @@ public final class L0Sim {
     static final class Plate {
         double cx, cz, weight, vx, vz, age;
         boolean continental;
+        int parent = -1;     // minor plates: index of the major plate they sit on
+        double bias;         // additive distance bias (minor plates): smaller cells with hyperbolic, not circular, edges
         long area;
     }
 
@@ -102,6 +104,19 @@ public final class L0Sim {
             pl.age = rng.nextDouble();
             plates[p] = pl;
         }
+        // minor plates (microplates): small weighted cells that break up the majors with extra, moderate boundaries
+        int nMinor = Math.max(8, (int) Math.round(np * 1.5));
+        Plate[] all = java.util.Arrays.copyOf(plates, np + nMinor);
+        for (int q = 0; q < nMinor; q++) {
+            Plate pl = new Plate();
+            pl.cx = rng.range(0.02, 0.98) * W; pl.cz = rng.range(0.05, 0.95) * H;
+            pl.weight = 1.0;
+            pl.bias = rng.range(0.12, 0.3) * Math.sqrt(W * H / np);
+            pl.age = rng.nextDouble();
+            all[np + q] = pl;
+        }
+        majors = np;
+        plates = all;
         final double spacing = Math.sqrt(W * H / np);
         final double wl = 0.35 * spacing, wa = 0.12 * spacing;
         final long sw1 = Hash.hash(seed, 0xA1L), sw2 = Hash.hash(seed, 0xA2L);
@@ -119,7 +134,7 @@ public final class L0Sim {
                 for (int p = 0; p < plates.length; p++) {
                     Plate pl = plates[p];
                     double dx = wx - pl.cx, dz = wz - pl.cz;
-                    double d = Math.sqrt(dx * dx + dz * dz) / pl.weight;
+                    double d = Math.sqrt(dx * dx + dz * dz) / pl.weight + pl.bias;
                     if (d < d1) { d2 = d1; p2 = p1; d1 = d; p1 = p; }
                     else if (d < d2) { d2 = d; p2 = p; }
                 }
@@ -130,10 +145,23 @@ public final class L0Sim {
                 bdist[k] = (float) ((d2 - d1) * 0.5 * wavg);
             }
         });
+        for (int q = majors; q < plates.length; q++) {
+            Plate pl = plates[q];
+            double bd = Double.MAX_VALUE;
+            for (int p = 0; p < majors; p++) {
+                double dx = pl.cx - plates[p].cx, dz = pl.cz - plates[p].cz;
+                double d = Math.sqrt(dx * dx + dz * dz) / plates[p].weight;
+                if (d < bd) { bd = d; pl.parent = p; }
+            }
+            Plate par = plates[pl.parent];
+            double a = rng.nextDouble() * 2 * StrictMath.PI, sp = rng.range(0.25, 0.7);
+            pl.vx = par.vx + StrictMath.cos(a) * sp; pl.vz = par.vz + StrictMath.sin(a) * sp;
+        }
         for (int k = 0; k < n; k++) plates[plateId[k]].area++;
         // assign continental type until target area is reached (deterministic order by hash)
         Integer[] ord = new Integer[np];
         for (int p = 0; p < np; p++) ord[p] = p;
+        for (int q = np; q < plates.length; q++) plates[plates[q].parent].area += plates[q].area; // minors count for parent
         java.util.Arrays.sort(ord, (a, b) -> Long.compare(Hash.hash(seed ^ 0xC0L, a), Hash.hash(seed ^ 0xC0L, b)));
         double target = Math.min(0.9, s.landFraction() * 1.05 + 0.03) * n;
         long acc = 0;
@@ -142,8 +170,11 @@ public final class L0Sim {
             plates[p].continental = true;
             acc += plates[p].area;
         }
+        for (int q = np; q < plates.length; q++) plates[q].continental = plates[plates[q].parent].continental;
         this.nb = nbId;
     }
+
+    private int majors;
 
     private short[] nb;
 
@@ -154,7 +185,7 @@ public final class L0Sim {
         elev = new float[n];
         arcF = new float[n];
         riftF = new float[n];
-        final double spacing = Math.sqrt((double) s.mapWidth() * s.mapHeight() / plates.length);
+        final double spacing = Math.sqrt((double) s.mapWidth() * s.mapHeight() / majors);
         final long sc = Hash.hash(seed, 0xC1L), sseg = Hash.hash(seed, 0xC2L), srel = Hash.hash(seed, 0xC3L);
         final int polar = s.effectivePolarLayout();
         final double polarN = (polar == 1 || polar == 3) ? 1 : -1; // north cap: +1 land, -1 ocean
@@ -235,7 +266,7 @@ public final class L0Sim {
     private void hotspotsAndOldRanges() {
         geoF = new float[n];
         cratonF = new float[n];
-        final double spacing = Math.sqrt((double) s.mapWidth() * s.mapHeight() / plates.length);
+        final double spacing = Math.sqrt((double) s.mapWidth() * s.mapHeight() / majors);
         final long sk = Hash.hash(seed, 0xD1L), so = Hash.hash(seed, 0xD2L), sd = Hash.hash(seed, 0xD3L);
         final double mh = s.mountainHeight();
         par(h, j -> {
@@ -260,7 +291,7 @@ public final class L0Sim {
         });
         // hotspot chains (sequential: overlapping writes)
         Hash.Rng rng = new Hash.Rng(Hash.hash(seed, 0x407L));
-        int count = 3 + plates.length / 4;
+        int count = 3 + majors / 4;
         for (int hs = 0; hs < count; hs++) {
             double x0 = rng.range(0.03, 0.97) * s.mapWidth(), z0 = rng.range(0.08, 0.92) * s.mapHeight();
             int pi = Math.min(w - 1, (int) (x0 / cs)), pj = Math.min(h - 1, (int) (z0 / cs));

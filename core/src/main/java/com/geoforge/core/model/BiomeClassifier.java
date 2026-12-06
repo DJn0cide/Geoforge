@@ -23,12 +23,18 @@ public final class BiomeClassifier {
         public boolean border;
         public long borderPair;
         public double borderRand;
+        /** Terrain position: 0 none, SUMMIT, SLOPE, VALLEY. */
+        public int zone;
+        /** Patchiness noises for forest patches inside open biomes and clearings inside forests (~[-1,1]). */
+        public double forestN, clearN;
     }
+
+    public static final int ZONE_NONE = 0, ZONE_SUMMIT = 1, ZONE_SLOPE = 2, ZONE_VALLEY = 3;
 
     private final WorldModel m;
     private final MacroL0 l0;
     private final double patch;
-    private final long sPatch, sWarpX, sWarpZ;
+    private final long sPatch, sWarpX, sWarpZ, sSwamp, sLush, sForest, sClear;
 
     public BiomeClassifier(WorldModel m) {
         this.m = m;
@@ -38,6 +44,10 @@ public final class BiomeClassifier {
         this.sPatch = Hash.hash(seed, 0xB10E1L);
         this.sWarpX = Hash.hash(seed, 0xB10E2L);
         this.sWarpZ = Hash.hash(seed, 0xB10E3L);
+        this.sSwamp = Hash.hash(seed, 0xB10E4L);
+        this.sLush = Hash.hash(seed, 0xB10E5L);
+        this.sForest = Hash.hash(seed, 0xB10E6L);
+        this.sClear = Hash.hash(seed, 0xB10E7L);
     }
 
     public static int classOf(String name) {
@@ -121,6 +131,46 @@ public final class BiomeClassifier {
             r.hum = (t == RIVER || t == COAST || t <= SHELF) ? hCol : hSite;
             if (t <= SHELF || t == COAST || t == RIVER) r.temp = tCol - refE * MacroL0.LAPSE_PER_BLOCK;
         }
+    }
+
+    /**
+     * River corridors: low flat ground next to rivers turns to wetland (swamp) along roughly a quarter of their
+     * length, and about half of the corridors get a modest humidity bonus (riparian woods / lusher variants).
+     * Call after {@link #classify} with the sampler's nearest-river data for the column.
+     */
+    public void riparian(int gx, int gz, int surfaceY, double riverDist, double riverRise, double riverWidth, Result r) {
+        if (riverWidth <= 0 || (r.terrain != LOWLAND && r.terrain != UPLAND)) return;
+        double corridor = 60 + 2.5 * riverWidth + 150 * Noise.smoothstep(8, 80, riverWidth);
+        if (riverDist > corridor * 2.5) return;
+        double mx = m.toMapX(gx), mz = m.toMapZ(gz);
+        double f = Noise.clamp(1 - riverDist / corridor, 0, 1);
+        if (f > 0 && r.terrain == LOWLAND && riverRise < 2.5 + 4 * f && r.temp > 3 && surfaceY - ColumnSampler.SEA_Y < 90) {
+            double n = Noise.fbm(sSwamp, mx / 1400.0, mz / 1400.0, 2);
+            if (n > 0.2 - 0.3 * (r.hum - 0.5)) { r.terrain = WETLAND; return; }
+        }
+        double lush = Noise.fbm(sLush, mx / 2600.0, mz / 2600.0, 2);
+        if (lush > 0.0) {
+            double g = Noise.clamp(1 - riverDist / (corridor * 2.5), 0, 1);
+            r.hum = Math.min(1.0, r.hum + 0.16 * g * Noise.smoothstep(0.0, 0.25, lush));
+        }
+    }
+
+    /**
+     * Local landscape structure inside a biome patch: hill/ridge tops, slopes, valley floors (from the sampler's
+     * topographic position and slope), plus patch noises for forest stands and clearings. Call after classify().
+     */
+    public void landscape(int gx, int gz, double topo, double slope, Result r) {
+        r.zone = ZONE_NONE;
+        r.forestN = 0; r.clearN = 0;
+        if (r.terrain != LOWLAND && r.terrain != UPLAND && r.terrain != PLATEAU && r.terrain != MOUNTAIN) return;
+        double mx = m.toMapX(gx), mz = m.toMapZ(gz);
+        // jitter the zone boundaries so they wander instead of following contour lines
+        double j = 0.12 * Noise.fbm(sClear ^ 0x5L, mx / 180.0, mz / 180.0, 2);
+        if (topo + j > 0.42 && slope < 0.45) r.zone = ZONE_SUMMIT;
+        else if (topo + j < -0.35) r.zone = ZONE_VALLEY;
+        else if (slope > 0.12) r.zone = ZONE_SLOPE;
+        r.forestN = Noise.fbm(sForest, mx / 1100.0, mz / 1100.0, 3) + 0.25 * Noise.fbm(sForest ^ 0x3L, mx / 240.0, mz / 240.0, 2);
+        r.clearN = Noise.fbm(sClear, mx / 700.0, mz / 700.0, 3) + 0.25 * Noise.fbm(sClear ^ 0x3L, mx / 160.0, mz / 160.0, 2);
     }
 
     /** Large-scale relief (dimensionless slope) from the L0 elevation over ~1 km. */

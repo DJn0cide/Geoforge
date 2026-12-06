@@ -44,6 +44,8 @@ dependencies {
     implementation project(':core')
     compileOnly files(dhJar)
     if (project.hasProperty('withDH')) modLocalRuntime files(dhJar)
+    // -PwithMods: the user's biome/cave mods + their dependencies (copied from the server's mods folder, not committed)
+    if (project.hasProperty('withMods')) fileTree('libs/compat').include('*.jar').each { modLocalRuntime files(it) }
 }
 
 processResources {

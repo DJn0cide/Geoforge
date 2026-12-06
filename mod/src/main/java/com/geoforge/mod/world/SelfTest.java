@@ -29,11 +29,11 @@ public final class SelfTest {
         for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++) {
             ChunkAccess c = level.getChunk(cx0 + dx, cz0 + dz, ChunkStatus.FULL, true);
             for (net.minecraft.world.level.chunk.LevelChunkSection sec : c.getSections()) {
-                if (sec.hasOnlyAir() || !sec.maybeHas(st -> st.getBlock().getDescriptionId().endsWith("_ore"))) continue;
+                if (sec.hasOnlyAir() || !sec.maybeHas(st -> { String d = st.getBlock().getDescriptionId(); return d.endsWith("_ore") || d.endsWith("_log"); })) continue;
                 for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
                     BlockState st = sec.getBlockState(x, y, z);
                     String id = st.getBlock().getDescriptionId();
-                    if (id.endsWith("_ore")) counts.merge(id.substring(id.lastIndexOf('.') + 1), 1, Integer::sum);
+                    if (id.endsWith("_ore") || id.endsWith("_log")) counts.merge(id.substring(id.lastIndexOf('.') + 1), 1, Integer::sum);
                 }
             }
         }
@@ -47,6 +47,53 @@ public final class SelfTest {
         int n = 2 * r + 1;
         Geoforge.LOG.info("SELFTEST ores in {} chunks: {}", n * n, counts);
         Geoforge.LOG.info("SELFTEST ore multipliers at centre: {}", sb);
+    }
+
+    /** Air fraction per 100-block depth band below the datum, and surface breaches, over the inner chunks. */
+    private static void caveReport(ServerLevel level, int cx0, int cz0, int r) {
+        if (r < 0 || !(level.getChunkSource().getGenerator() instanceof GeoChunkGenerator gen)) return;
+        int bands = 12;
+        long[] air = new long[bands], tot = new long[bands];
+        int openings = 0, cols = 0;
+        for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++) {
+            ChunkAccess c = level.getChunk(cx0 + dx, cz0 + dz, ChunkStatus.FULL, true);
+            int datum = gen.datumAt(c.getPos().getMinBlockX() + 8, c.getPos().getMinBlockZ() + 8);
+            BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+            for (int z = 0; z < 16; z += 2) for (int x = 0; x < 16; x += 2) {
+                int top = c.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
+                cols++;
+                // opening: air within 6 blocks under the terrain surface line of the original column
+                for (int y = GeoChunkGenerator.MIN_Y + 5; y < top; y++) {
+                    p.set(c.getPos().getMinBlockX() + x, y, c.getPos().getMinBlockZ() + z);
+                    BlockState st = c.getBlockState(p);
+                    int b = (datum - y) / 100;
+                    if (b >= 0 && b < bands) { tot[b]++; if (st.isAir()) air[b]++; }
+                }
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int b = 0; b < bands; b++) if (tot[b] > 0) sb.append(String.format("%d-%d:%.1f%% ", b * 100, b * 100 + 99, 100.0 * air[b] / tot[b]));
+        Geoforge.LOG.info("SELFTEST cave air by depth below datum: {}", sb);
+    }
+
+    /** Surface biome histogram over the whole map (land only) plus a local 250 km square. */
+    private static void biomeCensus(ServerLevel level, int cx0, int cz0) {
+        if (!(level.getChunkSource().getGenerator() instanceof GeoChunkGenerator gen)) return;
+        var m = gen.model();
+        Map<String, Integer> h = new TreeMap<>();
+        int n = 0;
+        for (int j = 0; j < 64; j++) for (int i = 0; i < 128; i++) {
+            double mx = (i + 0.5) * m.settings.mapWidth() / 128.0, mz = (j + 0.5) * m.settings.mapHeight() / 64.0;
+            if (m.l0.elevation(mx, mz) <= 0) continue;
+            var b = GeoChunkGenerator.surfaceBiomeAt(m.toGameX(mx), m.toGameZ(mz));
+            if (b == null) return;
+            h.merge(b.unwrapKey().map(k -> k.location().getPath()).orElse("?"), 1, Integer::sum);
+            n++;
+        }
+        StringBuilder sb = new StringBuilder();
+        h.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue())
+                .forEach(e -> sb.append(e.getKey()).append('=').append(e.getValue()).append(' '));
+        Geoforge.LOG.info("SELFTEST world land biome census ({} samples): {}", n, sb);
     }
 
     /** Counts structure starts (STRUCTURE_STARTS status only, cheap) in a (2r+1)^2 chunk square. */
@@ -118,6 +165,9 @@ public final class SelfTest {
             Geoforge.LOG.error("SELFTEST image failed", e);
         }
         oreReport(level, cx0, cz0, Math.min(4, r - 1));
+        caveReport(level, cx0, cz0, Math.min(4, r - 1));
+        biomeCensus(level, cx0, cz0);
+        server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "geoforge dumpbiomes");
         int sr = Integer.getInteger("geoforge.selftest.structures", 0);
         if (sr > 0) structureReport(level, cx0, cz0, sr);
         if (!Boolean.getBoolean("geoforge.selftest.keep")) server.halt(false);

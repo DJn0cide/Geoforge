@@ -14,8 +14,8 @@
     "BiomeTemperatureMixin",
     "OrePlacementMixin",
     "RandomSpreadGroupMixin",
-    "OceanMonumentDepthMixin",
-    "WorldDimensionsStabilityMixin"
+    "WorldDimensionsStabilityMixin",
+    "CarverSurfaceGuardMixin"
   ],
   "injectors": {
     "defaultRequire": 1

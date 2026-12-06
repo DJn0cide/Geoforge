@@ -41,7 +41,7 @@ public final class BlockView {
                     else if (cs.kind[k] == ColumnSampler.BEACH) c = 0xFFE8D9A0;
                     else {
                         int e = cs.surfaceY[k] - 63;
-                        c = e < 40 ? 0xFF6FA556 : e < 150 ? 0xFF9BB060 : e < 350 ? 0xFFAA8A5A : e < 700 ? 0xFF8C7C70 : 0xFFF0F0F0;
+                        c = MapRender.hypso(Math.max(1, e));
                     }
                     img[o] = c;
                 }
@@ -51,7 +51,7 @@ public final class BlockView {
         System.out.printf("%d sampler chunks in %.1f ms (%.3f ms/chunk)%n", chunks, ms, ms / chunks);
         for (int z = 1; z < px; z++) for (int x = 1; x < px; x++) {
             int o = z * px + x;
-            double sh = 1.0 + ((hgt[o - 1] - hgt[o]) + (hgt[o - px] - hgt[o])) * 0.06 / step;
+            double sh = 1.0 + ((hgt[o - 1] - hgt[o]) + (hgt[o - px] - hgt[o])) * 0.18 / step;
             sh = Math.max(0.6, Math.min(1.4, sh));
             int c = img[o];
             int r = Math.min(255, (int) (((c >> 16) & 255) * sh)), g = Math.min(255, (int) (((c >> 8) & 255) * sh)), b = Math.min(255, (int) ((c & 255) * sh));

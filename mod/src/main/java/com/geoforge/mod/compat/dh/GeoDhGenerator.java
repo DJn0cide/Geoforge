@@ -42,8 +42,7 @@ public final class GeoDhGenerator implements IDhApiWorldGenerator {
     private final GeoChunkGenerator gen;
     private final Map<BlockState, IDhApiBlockStateWrapper> blockCache = new ConcurrentHashMap<>();
     private final Map<Holder<Biome>, IDhApiBiomeWrapper> biomeCache = new ConcurrentHashMap<>();
-    private final Map<Holder<Biome>, BlockState> canopyCache = new ConcurrentHashMap<>();
-    private static final BlockState NONE = Blocks.AIR.defaultBlockState();
+    private final LodTrees trees = new LodTrees();
     private final IDhApiBlockStateWrapper air;
 
     private static final class Scratch {
@@ -52,6 +51,7 @@ public final class GeoDhGenerator implements IDhApiWorldGenerator {
         final byte[] kind = new byte[W * W];
         final BlockState[] mat = new BlockState[2];
         final List<DhApiTerrainDataPoint> col = new ArrayList<>(8);
+        final LodTrees.Column tree = new LodTrees.Column();
     }
     private final ThreadLocal<Scratch> scratch = ThreadLocal.withInitial(Scratch::new);
 
@@ -64,7 +64,7 @@ public final class GeoDhGenerator implements IDhApiWorldGenerator {
     @Override public byte getSmallestDataDetailLevel() { return 0; }
     @Override public byte getLargestDataDetailLevel() { return 12; }
     @Override public EDhApiWorldGeneratorReturnType getReturnType() { return EDhApiWorldGeneratorReturnType.API_DATA_SOURCES; }
-    @Override public boolean runApiValidation() { return false; }
+    @Override public boolean runApiValidation() { return true; } // DH checks columns are ordered and gap-free
     @Override public void preGeneratorTaskStart() {}
     @Override public void close() {}
 
@@ -92,105 +92,75 @@ public final class GeoDhGenerator implements IDhApiWorldGenerator {
         if (s.model != m) { s.model = m; s.cs = new ColumnSampler(m, GeoChunkGenerator.MIN_Y, GeoChunkGenerator.MIN_Y + GeoChunkGenerator.HEIGHT); }
         ColumnSampler cs = s.cs;
         int half = step >> 1;
-        // sample at column centres, 16x16 blocks of columns at a time
+        // pass 1: heights for slopes across block borders
         for (int bz = 0; bz < w; bz += 16) for (int bx = 0; bx < w; bx += 16) {
             cs.prepare(x0 + bx * step + half, z0 + bz * step + half, 16, step);
-            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-                int k = z * 16 + x, o = (bz + z) * w + bx + x;
-                s.surf[o] = cs.surfaceY[k]; s.water[o] = cs.waterY[k]; s.kind[o] = cs.kind[k];
-            }
+            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) s.surf[(bz + z) * w + bx + x] = cs.surfaceY[z * 16 + x];
         }
         BiomePicker picker = gen.geoBiomes().picker();
         long seed = m.settings.seed();
         int minY = GeoChunkGenerator.MIN_Y, top = GeoChunkGenerator.HEIGHT;
         List<DhApiTerrainDataPoint> col = s.col;
-        for (int z = 0; z < w; z++) for (int x = 0; x < w; x++) {
-            int o = z * w + x;
-            int gx = x0 + x * step + half, gz = z0 + z * step + half;
-            int y = s.surf[o];
-            int slope = 0;
-            if (x > 0) slope = Math.max(slope, Math.abs(y - s.surf[o - 1]));
-            if (x < w - 1) slope = Math.max(slope, Math.abs(y - s.surf[o + 1]));
-            if (z > 0) slope = Math.max(slope, Math.abs(y - s.surf[o - w]));
-            if (z < w - 1) slope = Math.max(slope, Math.abs(y - s.surf[o + w]));
-            slope = slope / step;
-            // biome via a one-column prepare (cheap) so the classifier sees the exact column
-            cs.prepare(gx, gz, 1, 1);
-            Holder<Biome> biome = gen.geoBiomes().surface(m, cs, 0, gx, gz);
-            SurfaceBuilder.Spec spec = SurfaceBuilder.spec(biome, picker);
-            int depth = Math.abs(SurfaceBuilder.column(m, spec, cs, 0, gx, gz, slope, s.mat, seed));
-            IDhApiBiomeWrapper bw = biome(biome);
-            int ry = y - minY + 1;               // first air/water layer (relative)
-            int fillerBottom = Math.max(1, ry - 1 - depth);
-            col.clear();
-            col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 0, 0, fillerBottom, block(Blocks.STONE.defaultBlockState()), bw));
-            if (ry - 1 > fillerBottom) col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 0, fillerBottom, ry - 1, block(s.mat[1]), bw));
-            col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 0, ry - 1, ry, block(s.mat[0]), bw));
-            int cursor = ry;
-            int wy = s.water[o];
-            if (wy != ColumnSampler.NO_WATER && wy > y) {
-                int rw = wy - minY + 1;
-                BlockState water = wy - y <= 1 && temperatureBelowFreezing(m, gx, gz, wy) ? Blocks.ICE.defaultBlockState() : Blocks.WATER.defaultBlockState();
-                col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 15, cursor, rw, block(water), bw));
-                cursor = rw;
-            } else {
-                BlockState leaves = canopy(biome);
-                if (leaves != NONE && ((slope < 3 && s.mat[0].is(Blocks.GRASS_BLOCK)) || s.mat[0].is(Blocks.PODZOL))) {
-                    long h = Hash.hash(seed ^ 0xC4F0L, gx, gz);
-                    double density = density(biome, leaves);
-                    if (Hash.unit(h) < density) {
-                        int th = 4 + (int) (h >>> 61) + (leaves.is(Blocks.JUNGLE_LEAVES) ? 8 : 0) + (leaves.is(Blocks.SPRUCE_LEAVES) ? 3 : 0);
-                        col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 0, cursor, cursor + th - 3, block(trunk(leaves)), bw));
-                        col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 15, cursor + th - 3, cursor + th, block(leaves), bw));
-                        cursor += th;
+        LodTrees.Column tc = s.tree;
+        // pass 2: per 16x16 block of columns, materials + biome + trees straight from the prepared sampler
+        for (int bz = 0; bz < w; bz += 16) for (int bx = 0; bx < w; bx += 16) {
+            cs.prepare(x0 + bx * step + half, z0 + bz * step + half, 16, step);
+            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                int k = z * 16 + x;
+                int ox = bx + x, oz = bz + z, o = oz * w + ox;
+                int gx = x0 + ox * step + half, gz = z0 + oz * step + half;
+                int y = cs.surfaceY[k];
+                int slope = 0;
+                if (ox > 0) slope = Math.max(slope, Math.abs(y - s.surf[o - 1]));
+                if (ox < w - 1) slope = Math.max(slope, Math.abs(y - s.surf[o + 1]));
+                if (oz > 0) slope = Math.max(slope, Math.abs(y - s.surf[o - w]));
+                if (oz < w - 1) slope = Math.max(slope, Math.abs(y - s.surf[o + w]));
+                slope = slope / step;
+                Holder<Biome> biome = gen.geoBiomes().surface(m, cs, k, gx, gz);
+                SurfaceBuilder.Spec spec = SurfaceBuilder.spec(biome, picker);
+                int depth = Math.abs(SurfaceBuilder.column(m, spec, cs, k, gx, gz, slope, s.mat, seed));
+                IDhApiBiomeWrapper bw = biome(biome);
+                int ry = y - minY + 1;               // first layer above the surface block (relative)
+                int fillerBottom = Math.max(1, ry - 1 - depth);
+                col.clear();
+                col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 0, 0, fillerBottom, block(Blocks.STONE.defaultBlockState()), bw));
+                if (ry - 1 > fillerBottom) col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 0, fillerBottom, ry - 1, block(s.mat[1]), bw));
+                col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 0, ry - 1, ry, block(s.mat[0]), bw));
+                int cursor = ry;
+                int wy = cs.waterY[k];
+                if (wy != ColumnSampler.NO_WATER && wy > y) {
+                    int rw = wy - minY + 1;
+                    BlockState water = wy - y <= 1 && temperatureBelowFreezing(m, gx, gz, wy) ? Blocks.ICE.defaultBlockState() : Blocks.WATER.defaultBlockState();
+                    col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 15, cursor, rw, block(water), bw));
+                    cursor = rw;
+                } else if (slope < 3 && (s.mat[0].is(Blocks.GRASS_BLOCK) || s.mat[0].is(Blocks.PODZOL) || s.mat[0].is(Blocks.MYCELIUM)
+                        || s.mat[0].is(Blocks.DIRT) || s.mat[0].is(Blocks.COARSE_DIRT) || s.mat[0].is(Blocks.MUD) || s.mat[0].is(Blocks.SNOW_BLOCK))) {
+                    LodTrees.query(trees.cover(biome), seed, gx, gz, step, tc);
+                    if (tc.leafTop > 0 || tc.trunkTop > 0) {
+                        int c0 = cursor;
+                        int trunkH = Math.max(0, tc.trunkTop);
+                        int leafB = tc.leafTop > 0 ? tc.leafBottom - 1 : -1;   // offsets from c0
+                        int leafT = tc.leafTop > 0 ? tc.leafTop : -1;
+                        if (leafB >= 0) trunkH = Math.min(trunkH, leafB);
+                        int at = c0;
+                        if (trunkH > 0) { col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 0, at, c0 + trunkH, block(tc.species.log()), bw)); at = c0 + trunkH; }
+                        if (leafB >= 0 && leafT > leafB) {
+                            if (c0 + leafB > at) col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 15, at, c0 + leafB, air, bw));
+                            col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 15, c0 + leafB, c0 + leafT, block(tc.species.leaves()), bw));
+                            at = c0 + leafT;
+                        }
+                        cursor = at;
                     }
                 }
+                col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 15, cursor, top, air, bw));
+                out.setApiDataPointColumn(ox, oz, col);
             }
-            col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 15, cursor, top, air, bw));
-            out.setApiDataPointColumn(x, z, col);
         }
         Perf.record(Perf.DH, System.nanoTime() - t0);
     }
 
     private static boolean temperatureBelowFreezing(WorldModel m, int gx, int gz, int y) {
         return m.l0.temperature(m.toMapX(gx), m.toMapZ(gz), y - GeoChunkGenerator.SEA) < -2;
-    }
-
-    private BlockState canopy(Holder<Biome> b) {
-        return canopyCache.computeIfAbsent(b, h -> {
-            String id = h.unwrapKey().map(k -> k.location().getPath()).orElse("");
-            if (h.is(BiomeTags.IS_JUNGLE)) return Blocks.JUNGLE_LEAVES.defaultBlockState();
-            if (id.contains("cherry")) return Blocks.CHERRY_LEAVES.defaultBlockState();
-            if (id.contains("birch")) return Blocks.BIRCH_LEAVES.defaultBlockState();
-            if (id.contains("dark_forest")) return Blocks.DARK_OAK_LEAVES.defaultBlockState();
-            if (id.contains("mangrove")) return Blocks.MANGROVE_LEAVES.defaultBlockState();
-            if (h.is(BiomeTags.IS_TAIGA) || id.contains("grove") || id.contains("snowy_taiga")) return Blocks.SPRUCE_LEAVES.defaultBlockState();
-            if (h.is(BiomeTags.IS_FOREST) || id.contains("forest") || id.contains("swamp") || id.contains("woodland")) return Blocks.OAK_LEAVES.defaultBlockState();
-            if (h.is(BiomeTags.IS_SAVANNA)) return Blocks.ACACIA_LEAVES.defaultBlockState();
-            return NONE;
-        });
-    }
-
-    /** Fraction of columns under canopy: matches the look of each biome's real tree cover. */
-    private static double density(Holder<Biome> b, BlockState leaves) {
-        String id = b.unwrapKey().map(k -> k.location().getPath()).orElse("");
-        if (leaves.is(Blocks.JUNGLE_LEAVES) || id.contains("dark_forest")) return 0.8;
-        if (leaves.is(Blocks.ACACIA_LEAVES)) return 0.08;
-        if (id.contains("cherry")) return 0.3;
-        if (id.contains("sparse") || id.contains("swamp") || id.contains("grove") || id.contains("meadow")) return 0.2;
-        if (leaves.is(Blocks.SPRUCE_LEAVES)) return 0.5;
-        return 0.45;
-    }
-
-    private static BlockState trunk(BlockState leaves) {
-        if (leaves.is(Blocks.SPRUCE_LEAVES)) return Blocks.SPRUCE_LOG.defaultBlockState();
-        if (leaves.is(Blocks.BIRCH_LEAVES)) return Blocks.BIRCH_LOG.defaultBlockState();
-        if (leaves.is(Blocks.JUNGLE_LEAVES)) return Blocks.JUNGLE_LOG.defaultBlockState();
-        if (leaves.is(Blocks.DARK_OAK_LEAVES)) return Blocks.DARK_OAK_LOG.defaultBlockState();
-        if (leaves.is(Blocks.ACACIA_LEAVES)) return Blocks.ACACIA_LOG.defaultBlockState();
-        if (leaves.is(Blocks.CHERRY_LEAVES)) return Blocks.CHERRY_LOG.defaultBlockState();
-        if (leaves.is(Blocks.MANGROVE_LEAVES)) return Blocks.MANGROVE_LOG.defaultBlockState();
-        return Blocks.OAK_LOG.defaultBlockState();
     }
 
     private IDhApiBlockStateWrapper block(BlockState st) {

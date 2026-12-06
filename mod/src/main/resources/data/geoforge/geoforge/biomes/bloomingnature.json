@@ -1,0 +1,173 @@
+{
+ "biomes": [
+  {
+   "id": "bloomingnature:aspen_forest",
+   "temperature": 8,
+   "humidity": 0.6,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "bloomingnature:baobab_savanna",
+   "temperature": 25,
+   "humidity": 0.25,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "bloomingnature:brushland",
+   "temperature": 20,
+   "humidity": 0.3,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "transition",
+   "weight": 1.0
+  },
+  {
+   "id": "bloomingnature:cold_grassland",
+   "temperature": 2,
+   "humidity": 0.5,
+   "terrain": [
+    "lowland",
+    "upland",
+    "lake"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "bloomingnature:cold_river",
+   "temperature": -2,
+   "humidity": 0.6,
+   "terrain": [
+    "river"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "bloomingnature:cypress_fields",
+   "temperature": 17,
+   "humidity": 0.55,
+   "terrain": [
+    "lowland"
+   ],
+   "role": "variant",
+   "weight": 1.0
+  },
+  {
+   "id": "bloomingnature:desert_oasis",
+   "temperature": 25,
+   "humidity": 0.6,
+   "terrain": [
+    "lowland"
+   ],
+   "role": "rare",
+   "weight": 1.0
+  },
+  {
+   "id": "bloomingnature:desert_river",
+   "temperature": 26,
+   "humidity": 0.1,
+   "terrain": [
+    "river"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "bloomingnature:fen",
+   "temperature": 6,
+   "humidity": 0.8,
+   "terrain": [
+    "wetland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "bloomingnature:flower_glade",
+   "temperature": 13,
+   "humidity": 0.65,
+   "terrain": [
+    "lowland"
+   ],
+   "role": "variant",
+   "weight": 1.0
+  },
+  {
+   "id": "bloomingnature:forest_edge",
+   "temperature": 12,
+   "humidity": 0.6,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "transition",
+   "weight": 1.0
+  },
+  {
+   "id": "bloomingnature:golden_glade",
+   "temperature": 12,
+   "humidity": 0.55,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "variant",
+   "weight": 1.0
+  },
+  {
+   "id": "bloomingnature:highland_woods",
+   "temperature": 4,
+   "humidity": 0.6,
+   "terrain": [
+    "upland",
+    "plateau"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "bloomingnature:jungle_river",
+   "temperature": 24,
+   "humidity": 0.8,
+   "terrain": [
+    "river"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "bloomingnature:larch_forest",
+   "temperature": 2,
+   "humidity": 0.6,
+   "terrain": [
+    "lowland",
+    "upland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  },
+  {
+   "id": "bloomingnature:marshland",
+   "temperature": 14,
+   "humidity": 0.85,
+   "terrain": [
+    "wetland"
+   ],
+   "role": "core",
+   "weight": 1.0
+  }
+ ]
+}

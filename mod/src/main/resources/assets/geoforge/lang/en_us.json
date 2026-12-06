@@ -1,4 +1,6 @@
 {
   "generator.geoforge.planet": "Geoforge Planet",
-  "geoforge.screen.title": "Geoforge Planet - Customize"
+  "geoforge.screen.title": "Geoforge Planet - Customize",
+  "key.geoforge.map": "Open world map",
+  "key.categories.geoforge": "Geoforge"
 }
