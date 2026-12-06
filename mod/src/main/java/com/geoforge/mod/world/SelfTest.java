@@ -22,6 +22,33 @@ import java.util.TreeMap;
 public final class SelfTest {
     private SelfTest() {}
 
+    /** Counts ore blocks in the fully decorated inner chunks and logs them next to the province multipliers. */
+    private static void oreReport(ServerLevel level, int cx0, int cz0, int r) {
+        if (r < 0 || !(level.getChunkSource().getGenerator() instanceof GeoChunkGenerator gen)) return;
+        Map<String, Integer> counts = new TreeMap<>();
+        for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++) {
+            ChunkAccess c = level.getChunk(cx0 + dx, cz0 + dz, ChunkStatus.FULL, true);
+            for (net.minecraft.world.level.chunk.LevelChunkSection sec : c.getSections()) {
+                if (sec.hasOnlyAir() || !sec.maybeHas(st -> st.getBlock().getDescriptionId().endsWith("_ore"))) continue;
+                for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                    BlockState st = sec.getBlockState(x, y, z);
+                    String id = st.getBlock().getDescriptionId();
+                    if (id.endsWith("_ore")) counts.merge(id.substring(id.lastIndexOf('.') + 1), 1, Integer::sum);
+                }
+            }
+        }
+        com.geoforge.core.model.WorldModel m = gen.model();
+        StringBuilder sb = new StringBuilder();
+        double mx = m.toMapX(cx0 * 16 + 8), mz = m.toMapZ(cz0 * 16 + 8);
+        for (com.geoforge.core.ore.OreProvinces.Category cat : com.geoforge.core.ore.OreProvinces.Category.values()) {
+            sb.append(String.format("%s=%.2f ", cat.name().toLowerCase(),
+                    com.geoforge.core.ore.OreProvinces.richness(m.l0, cat, mx, mz, m.settings.oreStrength())));
+        }
+        int n = 2 * r + 1;
+        Geoforge.LOG.info("SELFTEST ores in {} chunks: {}", n * n, counts);
+        Geoforge.LOG.info("SELFTEST ore multipliers at centre: {}", sb);
+    }
+
     public static void run(MinecraftServer server) {
         String prop = System.getProperty("geoforge.selftest");
         if (prop == null || prop.isEmpty()) return;
@@ -69,6 +96,7 @@ public final class SelfTest {
         } catch (Exception e) {
             Geoforge.LOG.error("SELFTEST image failed", e);
         }
+        oreReport(level, cx0, cz0, Math.min(4, r - 1));
         if (!Boolean.getBoolean("geoforge.selftest.keep")) server.halt(false);
     }
 }

@@ -20,6 +20,7 @@ loom {
     runs {
         server {
             vmArgs '-Xmx6G'
+            if (project.hasProperty('ores')) vmArg "-Dgeoforge.ores=${project.property('ores')}"
             if (project.hasProperty('selftest')) {
                 vmArg "-Dgeoforge.selftest=${project.property('selftest')}"
             }

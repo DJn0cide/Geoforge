@@ -12,6 +12,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Per-thread decoration context so the ore wrapper knows which chunk/model it is decorating. */
 public final class OreContext {
+    /** Dev switch -Dgeoforge.ores=off: vanilla ore counts (for comparison runs). */
+    public static final boolean DISABLED = "off".equals(System.getProperty("geoforge.ores"));
     private static final ThreadLocal<OreContext> CURRENT = new ThreadLocal<>();
     private static final Map<PlacedFeature, Object> CATEGORY = new ConcurrentHashMap<>();
     private static final Object NOT_ORE = new Object();

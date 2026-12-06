@@ -23,7 +23,7 @@ public abstract class OrePlacementMixin {
             target = "Lnet/minecraft/world/level/levelgen/placement/PlacedFeature;placeWithBiomeCheck(Lnet/minecraft/world/level/WorldGenLevel;Lnet/minecraft/world/level/chunk/ChunkGenerator;Lnet/minecraft/util/RandomSource;Lnet/minecraft/core/BlockPos;)Z"))
     private boolean geoforge$ores(PlacedFeature pf, WorldGenLevel level, ChunkGenerator gen, RandomSource rand, BlockPos pos, Operation<Boolean> op) {
         OreContext ctx = OreContext.get();
-        if (ctx == null) return op.call(pf, level, gen, rand, pos);
+        if (ctx == null || OreContext.DISABLED) return op.call(pf, level, gen, rand, pos);
         OreProvinces.Category c = OreContext.categoryOf(pf);
         if (c == null) return op.call(pf, level, gen, rand, pos);
         double m = ctx.multiplier(c);
