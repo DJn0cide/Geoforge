@@ -23,7 +23,7 @@ public abstract class RandomSpreadPlacementMixin {
 
     @Inject(method = "getPotentialStructureChunk", at = @At("HEAD"), cancellable = true)
     private void geoforge$spacing(long seed, int cx, int cz, CallbackInfoReturnable<ChunkPos> cir) {
-        double m = GeoState.structureSpacing;
+        double m = GeoState.structureSpacing * com.geoforge.mod.structure.StructureRarity.mul((RandomSpreadStructurePlacement) (Object) this);
         if (m == 1.0) return;
         int sp = Math.max(2, (int) Math.round(this.spacing * m));
         int se = Math.max(0, Math.min(sp - 1, (int) Math.round(this.separation * m)));

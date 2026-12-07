@@ -11,3 +11,5 @@ core/out-png/
 core/core/out-png/
 *.log
 mod/libs/compat/
+mod/libs/perf/
+mod/libs/perf-orig/

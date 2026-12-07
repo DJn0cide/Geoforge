@@ -16,7 +16,8 @@ public abstract class RandomSpreadGroupMixin {
     @Inject(method = "getPotentialStructureChunk", at = @At("HEAD"), cancellable = true)
     private void geoforge$groupGrid(long seed, int cx, int cz, CallbackInfoReturnable<ChunkPos> cir) {
         if (StructureGroups.isMember((RandomSpreadStructurePlacement) (Object) this))
-            cir.setReturnValue(StructureGroups.candidate((RandomSpreadStructurePlacement) (Object) this, seed, cx, cz, GeoState.structureSpacing));
+            cir.setReturnValue(StructureGroups.candidate((RandomSpreadStructurePlacement) (Object) this, seed, cx, cz,
+                    GeoState.structureSpacing * com.geoforge.mod.structure.StructureRarity.mul((RandomSpreadStructurePlacement) (Object) this)));
     }
 
     @Inject(method = "isPlacementChunk", at = @At("HEAD"), cancellable = true)
@@ -24,7 +25,7 @@ public abstract class RandomSpreadGroupMixin {
         RandomSpreadStructurePlacement self = (RandomSpreadStructurePlacement) (Object) this;
         if (!StructureGroups.isMember(self)) return;
         long seed = state.getLevelSeed();
-        ChunkPos c = StructureGroups.candidate(self, seed, cx, cz, GeoState.structureSpacing);
+        ChunkPos c = StructureGroups.candidate(self, seed, cx, cz, GeoState.structureSpacing * com.geoforge.mod.structure.StructureRarity.mul(self));
         cir.setReturnValue(c.x == cx && c.z == cz && StructureGroups.pickedHere(self, seed, cx, cz));
     }
 }

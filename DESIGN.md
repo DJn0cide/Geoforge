@@ -208,3 +208,31 @@ absolute/datum opt-out list, separate spacing sliders per structure category.
   - Where the direction field turns quickly (crests, troughs), the pattern fades to a flat trunk floor (converging) or isotropic aretes (diverging).
   - Massif heights are modulated so a few groups dominate.
 - **River valleys in mountains.** Graded rivers get U-troughs (parabolic walls, shoulders above a trimline at 0.7 of the cut) or V-valleys; gorge ledges stay on plateaus only.
+
+## Worldgen v8: lakes, caves, structures, rock surfaces
+
+- **Lake budget** (`Hydrology`): a closed depression only fills until evaporation balances inflow (endorheic basins
+  keep a salt lake or a salt pan in their lowest part, the rest is dry basin floor where streams sink). Exorheic
+  lakes larger than a climate cap (log-normal, median ~2 L1 cells dry -> ~80 wet, max 500, seeded from the basin's
+  deepest cell) are **breached**: the outlet path is carved down to the level that leaves the capped area and the
+  priority flood is re-run (up to 4 rounds). A lake exists only if its hollow is >= 6 blocks deep but covers every
+  connected cell below its level. Seed 12345: lake cover 11.4% -> ~0.35% of land at L1, largest ~240 cells.
+- **Lake shores** (`ColumnSampler`): each lake in a 4x4 cell window is evaluated separately; shoreline = contour, at
+  the lake level, of the L1 bicubic surface with all non-lake nodes lifted to level+3 (cannot leak over the rim into
+  lower country), plus clipped local relief and multi-scale shore noise; dry ground next to the water is held above
+  the level. The river floodplain fill no longer touches lakes.
+- **Small lakes** below L1 resolution (`gatherPonds`): 15-115 blocks, on a 300-block grid, likely in wet and cool
+  humid (formerly glaciated) country, never on slopes/near rivers; level = lowest macro surface on the rim.
+- **Salt pans**: contour-shaped, dead flat calcite crust with patches of 1-block-deep water.
+- **Caves**: carved caverns use `minecraft:air` (environment_scan features only start in air - lush caves were
+  bare). `DeepDecoration` re-runs cave-only biome features with the virtual vanilla column stacked every 384 blocks
+  below the datum (until the magma zone); heavy whole-slab features only where their biome fills >= 20% of the slab.
+- **Structures**: `JigsawStartHeightMixin` - projected starts keep their vanilla offset (the datum shift lifted
+  villages etc. by datum-63 on high ground); fixed-height starts are re-anchored (64..189 -> on the ground, >= 190 ->
+  same height above ground as over vanilla land, <= 63 -> datum-relative but below the surface).
+  `StructureRarity`: per-category spacing multipliers (settlements 3, surface 3, underground 2, water 2.5, sky 4)
+  and per-set overrides in config/geoforge/structures.json; editor screen from world creation and the map; map
+  "Sites" preview (singleplayer) lists biome-checked placement sites.
+- **Rock surfaces**: exposed walls are painted with folded/tilted strata from a per-chunk rock province (limestone,
+  crystalline, schist, volcanic); scree aprons below walls; `TreelineMixin` thins trees over the last 4 C above the
+  climatic treeline and keeps them off walls.

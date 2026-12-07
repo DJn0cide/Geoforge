@@ -146,6 +146,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         WorldModel model;
         ColumnSampler sampler;
         final BlockState[] mat = new BlockState[2];
+        final double[] geo = new double[com.geoforge.core.model.Geology.NF];
     }
 
     private final ThreadLocal<Scratch> scratch = ThreadLocal.withInitial(Scratch::new);
@@ -309,6 +310,11 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         long seed = m.settings.seed();
         BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
         float[] snowScores = new float[256], snowTmp = new float[1];
+        // rock province of this chunk (lithology varies over tens of km)
+        double[] gf = scratch.get().geo;
+        new com.geoforge.core.model.Geology(m.l0).sample(m.toMapX(bx + 8), m.toMapZ(bz + 8), gf, 0);
+        int province = SurfaceBuilder.rockProvince(gf[com.geoforge.core.model.Geology.F_LITH], gf[com.geoforge.core.model.Geology.F_HARD],
+                gf[com.geoforge.core.model.Geology.F_ARC]);
         for (int z = 0; z < 16; z++) {
             for (int x = 0; x < 16; x++) {
                 int k = z * 16 + x;
@@ -329,6 +335,31 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
                 snowScores[k] = snowTmp[0];
                 boolean banded = depth < 0;
                 if (banded) depth = -depth;
+                // exposed rock: a wall is visible from the top of this column down to its lowest neighbour (mirrored at
+                // the chunk edge); paint it with the bedrock strata instead of uniform stone
+                int lowN = y;
+                lowN = Math.min(lowN, x > 0 ? cs.surfaceY[k - 1] : 2 * y - cs.surfaceY[k + 1]);
+                lowN = Math.min(lowN, x < 15 ? cs.surfaceY[k + 1] : 2 * y - cs.surfaceY[k - 1]);
+                lowN = Math.min(lowN, z > 0 ? cs.surfaceY[k - 16] : 2 * y - cs.surfaceY[k + 16]);
+                lowN = Math.min(lowN, z < 15 ? cs.surfaceY[k + 16] : 2 * y - cs.surfaceY[k - 16]);
+                int exposed = Math.min(96, y - lowN);
+                boolean rocky = !banded && mat[0] != SurfaceBuilder.SAND && mat[0] != SurfaceBuilder.RED_SAND
+                        && cs.waterY[k] == ColumnSampler.NO_WATER && cs.kind[k] != ColumnSampler.LAVA;
+                if (rocky && mat[0] == SurfaceBuilder.STONE) mat[0] = SurfaceBuilder.rock(province, bx + x, y, bz + z, seed);
+                if (rocky && mat[1] == SurfaceBuilder.STONE) mat[1] = mat[0];
+                // talus: scree aprons at the foot of rock walls (higher ground close by, moderate slope)
+                if (rocky && slopeF < 1.3 && (mat[0] == SurfaceBuilder.GRASS || mat[0] == SurfaceBuilder.DIRT
+                        || mat[0] == SurfaceBuilder.GRAVEL || mat[0] == SurfaceBuilder.COARSE || mat[0] == SurfaceBuilder.PODZOL)) {
+                    int hiN = y;
+                    for (int dz = -3; dz <= 3; dz++) for (int dx = -3; dx <= 3; dx++) {
+                        int xx = x + dx, zz = z + dz;
+                        if (xx < 0 || zz < 0 || xx > 15 || zz > 15) continue;
+                        hiN = Math.max(hiN, cs.surfaceY[zz * 16 + xx] - (Math.abs(dx) + Math.abs(dz)));
+                    }
+                    long hh = Hash.hash(seed ^ 0x7A1L, bx + x, bz + z);
+                    double p = com.geoforge.core.math.Noise.smoothstep(6, 16, hiN - y);
+                    if (p > 0 && ((hh >>> 40) & 1023) / 1023.0 < p) { mat[0] = SurfaceBuilder.scree(province, hh); mat[1] = SurfaceBuilder.GRAVEL; }
+                }
                 for (int d = 0; d < depth; d++) {
                     int yy = y - d;
                     if (yy <= MIN_Y + 5) break;
@@ -337,6 +368,14 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
                     if (!cur.is(Blocks.STONE) && !cur.is(Blocks.DEEPSLATE)) break;
                     BlockState st = d == 0 ? mat[0] : (banded && d > 1 ? SurfaceBuilder.band(yy, seed) : mat[1]);
                     chunk.setBlockState(mp, st, false);
+                }
+                if (rocky && exposed >= 3) {
+                    for (int yy = y - Math.max(1, depth); yy > y - exposed - 1 && yy > MIN_Y + 5; yy--) {
+                        mp.set(bx + x, yy, bz + z);
+                        BlockState cur = chunk.getBlockState(mp);
+                        if (!cur.is(Blocks.STONE) && !cur.is(Blocks.DEEPSLATE)) continue;
+                        chunk.setBlockState(mp, SurfaceBuilder.rock(province, bx + x, yy, bz + z, seed), false);
+                    }
                 }
                 // frozen water surface
                 int wy = cs.waterY[k];
@@ -463,6 +502,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         OreContext.set(model(), cp.getMinBlockX() + 8, cp.getMinBlockZ() + 8);
         try {
             super.applyBiomeDecoration(level, chunk, sm);
+            DeepDecoration.apply(this, level, chunk, datum);
         } finally {
             SnowModel.drop(cp.x, cp.z);
             OreContext.clear();

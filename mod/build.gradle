@@ -48,6 +48,8 @@ dependencies {
     if (project.hasProperty('withDH')) modLocalRuntime files(dhJar)
     // -PwithMods: the user's biome/cave mods + their dependencies (copied from the server's mods folder, not committed)
     if (project.hasProperty('withMods')) fileTree('libs/compat').include('*.jar').each { modLocalRuntime files(it) }
+    // -PwithPerf: Sodium, Iris and the optimisation mods from the user's modpack (copied, not committed)
+    if (project.hasProperty('withPerf')) fileTree('libs/perf').include('*.jar', 'nested/*.jar').each { modLocalRuntime files(it) }
 }
 
 processResources {

@@ -132,6 +132,7 @@ public final class ColumnSampler {
         buildLattice(mx0, mz0, (size - 1) * ms);
         gatherRivers(mx0, mz0, mx1, mz1);
         gatherVolcanoes(mx0, mz0, mx1, mz1);
+        gatherPonds(mx0, mz0, mx1, mz1);
         for (int zz = 0; zz < size; zz++) {
             for (int xx = 0; xx < size; xx++) {
                 column(zz * size + xx, mx0 + xx * ms, mz0 + zz * ms);
@@ -217,7 +218,29 @@ public final class ColumnSampler {
     }
 
     private double node(int i, int j) {
-        return nodes[(j - nj0) * nw + (i - ni0)];
+        int a = i - ni0, b = j - nj0;
+        if (a < 0 || b < 0 || a >= nw || b >= nh) return TerrainFunctions.l1Elevation(l0, seed, i, j); // outside the cache
+        return nodes[b * nw + a];
+    }
+
+    /** L1 surface with nodes outside lake {@code id} raised to at least {@code floor}. */
+    private double l1BicubicLake(double mx, double mz, int id, double floor) {
+        int cs = l1cell;
+        double gx = mx / cs - 0.5, gz = mz / cs - 0.5;
+        int i = Noise.fastFloor(gx), j = Noise.fastFloor(gz);
+        double tx = gx - i, tz = gz - j;
+        double[] r = lakeRow;
+        for (int q = 0; q < 4; q++) {
+            int jj = j - 1 + q;
+            r[q] = Noise.cubic(lakeNode(i - 1, jj, id, floor), lakeNode(i, jj, id, floor), lakeNode(i + 1, jj, id, floor),
+                    lakeNode(i + 2, jj, id, floor), tx);
+        }
+        return Noise.cubic(r[0], r[1], r[2], r[3], tz);
+    }
+
+    private double lakeNode(int i, int j, int id, double floor) {
+        double v = node(i, j);
+        return hy.lake(i, j) == id ? v : Math.max(v, floor);
     }
 
     private double l1Bicubic(double mx, double mz) {
@@ -358,6 +381,75 @@ public final class ColumnSampler {
         segVA[segCount] = va[4]; segVB[segCount] = vb[4];
         segKA[segCount] = cutA; segKB[segCount] = cutB;
         segCount++;
+    }
+
+    // ------------------------------------------------------------------ small lakes
+    // Lakes below the L1 resolution (ponds, kettle lakes, small lakes 15-110 blocks across): many in wet and formerly
+    // glaciated country, few in dry country, none on steep ground. Each sits in a gently flattened hollow; its level is
+    // just below the lowest point of the smooth macro surface around it, so it can never spill.
+    private int pCount;
+    private final double[] pX = new double[64], pZ = new double[64], pR = new double[64], pW = new double[64],
+            pCos = new double[64], pSin = new double[64], pEl = new double[64], pDepth = new double[64];
+    private final long[] pSeed = new long[64];
+    private static final double P_CELL = 300, P_MAXR = 115;   // blocks
+
+    /** Per-sampler cache of evaluated pond cells: {cx, cz, R, W, cos, sin, el, depth, seed} or an empty array. */
+    private final java.util.HashMap<Long, double[]> pondCache = new java.util.HashMap<>();
+
+    private void gatherPonds(double mx0, double mz0, double mx1, double mz1) {
+        pCount = 0;
+        if (pondCache.size() > 8192) pondCache.clear();
+        double dens = model.settings.lakeDensity();
+        if (dens <= 0) return;
+        double cell = P_CELL * hs, pad = P_MAXR * 1.7 * hs;
+        int i0 = Noise.fastFloor((mx0 - pad) / cell), i1 = Noise.fastFloor((mx1 + pad) / cell);
+        int j0 = Noise.fastFloor((mz0 - pad) / cell), j1 = Noise.fastFloor((mz1 + pad) / cell);
+        for (int j = j0; j <= j1 && pCount < 64; j++) for (int i = i0; i <= i1 && pCount < 64; i++) {
+            long ck = ((long) i << 32) ^ (j & 0xFFFFFFFFL);
+            double[] site = pondCache.get(ck);
+            if (site == null) { site = pondSite(i, j, cell, dens); pondCache.put(ck, site); }
+            if (site.length == 0) continue;
+            pX[pCount] = site[0]; pZ[pCount] = site[1]; pR[pCount] = site[2]; pW[pCount] = site[3];
+            pCos[pCount] = site[4]; pSin[pCount] = site[5]; pEl[pCount] = site[6]; pDepth[pCount] = site[7];
+            pSeed[pCount] = (long) site[8];
+            pCount++;
+        }
+    }
+
+    private static final double[] NO_SITE = new double[0];
+
+    private double[] pondSite(int i, int j, double cell, double dens) {
+        {
+            long h = Hash.hash(sLake ^ 0x90DL, i, j);
+            double cx = (i + 0.1 + 0.8 * Hash.unit(h)) * cell, cz = (j + 0.1 + 0.8 * Hash.unit(Hash.mix(h))) * cell;
+            double hum = l0.humidity(cx, cz), t = l0.seaTemperature(cx, cz);
+            // wet climates, and the cool humid belt that was ice-sheet country (Finland, Canada: lake districts)
+            double p = 0.5 * Noise.smoothstep(0.3, 0.85, hum) + 0.45 * Noise.smoothstep(14, 4, t) * Noise.smoothstep(0.35, 0.6, hum);
+            p = Math.min(0.9, p * dens);
+            if (Hash.unit(Hash.mix(h ^ 0x1L)) >= p) return NO_SITE;
+            double baseC = coastBase(cx, cz);
+            if (baseC < 3 || l0.temperature(cx, cz, baseC) < -6) return NO_SITE;     // sea, or frozen country
+            int ci = Noise.fastFloor(cx / l1cell), cj = Noise.fastFloor(cz / l1cell);
+            boolean near = false;
+            for (int dj = -1; dj <= 1 && !near; dj++) for (int di = -1; di <= 1; di++)
+                if (hy.river(ci + di, cj + dj) != 0 || hy.lake(ci + di, cj + dj) >= 0) { near = true; break; }
+            if (near) return NO_SITE;
+            double u = Hash.unit(Hash.mix(h ^ 0x2L));
+            double R = 15 + (P_MAXR - 15) * u * u * u;                         // mostly small
+            double el = 1 + 0.8 * Hash.unit(Hash.mix(h ^ 0x3L));
+            double ang = Math.PI * Hash.unit(Hash.mix(h ^ 0x4L));
+            // level: lowest smooth macro surface on the rim; reject sloping sites (the hollow would become a pit)
+            double lo = 1e9, hi = -1e9;
+            for (int q = 0; q < 12; q++) {
+                double a = q * Math.PI / 6;
+                double rr = R * hs * (q % 2 == 0 ? 1.0 : 1.2) * (1 + (el - 1) * Math.abs(Math.cos(a)));
+                double b = coastBase(cx + Math.cos(a + ang) * rr, cz + Math.sin(a + ang) * rr);
+                lo = Math.min(lo, b); hi = Math.max(hi, b);
+            }
+            if (hi - lo > 3 + 0.04 * R) return NO_SITE;
+            return new double[]{cx, cz, R, Math.floor(lo - 0.6), Math.cos(ang), Math.sin(ang), el,
+                    2 + R * (0.06 + 0.08 * Hash.unit(Hash.mix(h ^ 0x5L))), (double) (Hash.mix(h ^ 0x6L) >>> 11)};
+        }
     }
 
     // ------------------------------------------------------------------ volcanoes
@@ -505,33 +597,83 @@ public final class ColumnSampler {
         double gx = mx / cs - 0.5, gz = mz / cs - 0.5;
         int i = Noise.fastFloor(gx), j = Noise.fastFloor(gz);
         double tx = gx - i, tz = gz - j;
-        int l00 = hy.lake(i, j), l10 = hy.lake(i + 1, j), l01 = hy.lake(i, j + 1), l11 = hy.lake(i + 1, j + 1);
-        if (l00 >= 0 || l10 >= 0 || l01 >= 0 || l11 >= 0) {
-            int lake = Math.max(Math.max(l00, l10), Math.max(l01, l11));
-            double wgt = 0;
-            if (l00 == lake) wgt += (1 - tx) * (1 - tz);
-            if (l10 == lake) wgt += tx * (1 - tz);
-            if (l01 == lake) wgt += (1 - tx) * tz;
-            if (l11 == lake) wgt += tx * tz;
-            if (lake >= 0) {
-                double wob = 0.12 * Noise.fbm(sLake, mx * invWs / (90.0 * cdet), mz * invWs / (90.0 * cdet), 3);
-                double lk = wgt + wob;
-                double lvl = hy.lakeLevel[lake];
-                byte flags = hy.lakeFlags[lake];
-                if (lk > 0.5) {
-                    if (flags == HydroL1.FLAG_SALT_FLAT) {
-                        e = lvl;
-                        k = SALT_FLAT;
-                    } else {
-                        double depth = 1 + (lk - 0.5) * 2 * Math.min(40, Math.max(3, hy.lakeDepth[lake]));
-                        e = Math.min(e, lvl - depth);
-                        water = (int) lvl;
-                        k = flags == HydroL1.FLAG_SALT_LAKE ? SALT_LAKE : LAKE;
-                    }
-                } else {
-                    double target = lvl + 1 + (0.5 - lk) * 4;
-                    if (e < target) e = Noise.lerp(e, target, Noise.smoothstep(0.0, 0.3, lk));
+        // L1 lakes, each nearby lake evaluated on its own (4x4 cell window): an inner bilinear weight bounds the water,
+        // a wider 2-cell tent keeps the dry ground next to it above the level. Shoreline = contour, at the lake level,
+        // of the L1 surface with every cell not in that lake lifted above the level: it follows the landform between
+        // lake and shore cells but cannot leak past the rim into lower country (which drains elsewhere).
+        int nIds = 0;
+        int[] ids = lakeIds;
+        for (int dj = -1; dj <= 2; dj++) for (int di = -1; di <= 2; di++) {
+            int id = hy.lake(i + di, j + dj);
+            if (id < 0) continue;
+            boolean seen = false;
+            for (int q = 0; q < nIds; q++) if (ids[q] == id) { seen = true; break; }
+            if (!seen && nIds < ids.length) ids[nIds++] = id;
+        }
+        double rimTarget = -1e9, rimF = 0;
+        for (int q = 0; q < nIds && k == LAND; q++) {
+            int lake = ids[q];
+            double wgt = 0, near = 0;
+            for (int dj = -1; dj <= 2; dj++) for (int di = -1; di <= 2; di++) {
+                if (hy.lake(i + di, j + dj) != lake) continue;
+                near += Math.max(0, 1 - Math.abs(tx - di) / 2) * Math.max(0, 1 - Math.abs(tz - dj) / 2);
+                if (di >= 0 && di <= 1 && dj >= 0 && dj <= 1) wgt += (di == 0 ? 1 - tx : tx) * (dj == 0 ? 1 - tz : tz);
+            }
+            double wob = 0.12 * Noise.fbm(sLake, mx * invWs / (90.0 * cdet), mz * invWs / (90.0 * cdet), 3);
+            double lk = wgt + wob * Noise.smoothstep(0.0, 0.25, wgt);
+            double lvl = hy.lakeLevel[lake];
+            byte flags = hy.lakeFlags[lake];
+            double clamped = l1BicubicLake(mx, mz, lake, lvl + 3);
+            // only a little of the local relief shapes the shore, plus bays and points on several scales (fading out
+            // towards the edge of the lake's cells, where the water must close)
+            double inner = Noise.smoothstep(0.0, 0.45, lk);
+            double shore = (7 * Noise.fbm(sLake ^ 0x5L, mx * invWs / (160.0 * cdet), mz * invWs / (160.0 * cdet), 3)
+                    + 3 * Noise.fbm(sLake ^ 0x6L, mx * invWs / (45.0 * cdet), mz * invWs / (45.0 * cdet), 2)) * inner;
+            double basin = clamped + Noise.clamp((e - base) * 0.3, -5, 5) + shore + 6 * (1 - Noise.smoothstep(0.0, 0.3, lk));
+            if (flags == HydroL1.FLAG_SALT_FLAT && lk > 0 && basin < lvl) {
+                // salt pan: a dead-flat white crust; in its lowest parts a sheet of water one block deep (the
+                // wet-season mirror), patchy towards the edges
+                e = lvl;
+                k = SALT_FLAT;
+                double sheet = Noise.fbm(sLake ^ 0x7L, mx * invWs / (260.0 * cdet), mz * invWs / (260.0 * cdet), 3)
+                        + 0.35 * Noise.fbm(sLake ^ 0x8L, mx * invWs / (40.0 * cdet), mz * invWs / (40.0 * cdet), 2);
+                if (sheet + 0.04 * (lvl - basin) > 0.25) water = (int) lvl + 1;
+            } else if (lk > 0 && basin < lvl) {
+                double depthMax = Math.min(40, Math.max(3, hy.lakeDepth[lake]));
+                e = Math.min(e, lvl - 1 - Math.min(depthMax, (lvl - basin) * 1.4));
+                water = (int) lvl;
+                k = flags == HydroL1.FLAG_SALT_LAKE ? SALT_LAKE : LAKE;
+            } else {
+                double f = Noise.smoothstep(lvl + 10, lvl + 1, basin) * Noise.smoothstep(0.0, 0.25, near);
+                if (f > rimF || (f > 0 && lvl > rimTarget)) { rimF = Math.max(rimF, f); rimTarget = Math.max(rimTarget, lvl + 1); }
+            }
+        }
+        // dry ground right next to a lake stays above its level (no leaks through the rim)
+        if (k == LAND && rimF > 0 && e < rimTarget) e = Noise.lerp(e, rimTarget, rimF);
+
+        // small lakes: flatten the hollow towards the smooth macro surface, carve a bowl below the level
+        if (pCount > 0 && k == LAND) {
+            for (int q = 0; q < pCount; q++) {
+                double dx = (mx - pX[q]) / hs, dz = (mz - pZ[q]) / hs;
+                double ax = dx * pCos[q] + dz * pSin[q], az = -dx * pSin[q] + dz * pCos[q];
+                double rr = Math.sqrt(ax * ax / (pEl[q] * pEl[q]) + az * az) / pR[q];
+                if (rr >= 1.7) continue;
+                double th = StrictMath.atan2(az, ax);
+                double wob = 1 + 0.18 * Noise.fbm(pSeed[q], StrictMath.cos(th) * 1.6, StrictMath.sin(th) * 1.6, 2);
+                double d = rr / wob;
+                if (d >= 1.7) continue;
+                double W = pW[q];
+                // hollow: local relief damped towards a surface just above the level
+                double floorE = Math.max(W + 1, Math.min(base, W + 1 + 6 * Noise.smoothstep(1.0, 1.7, d)));
+                double keepRel = Noise.smoothstep(0.95, 1.7, d);
+                e = floorE + (e - floorE) * keepRel;
+                if (d < 1) {
+                    double bowl = W - 0.5 - pDepth[q] * Math.sqrt(1 - d * d);
+                    e = Math.min(e, bowl);
+                    water = (int) W;
+                    k = LAKE;
                 }
+                break;
             }
         }
 
@@ -670,7 +812,7 @@ public final class ColumnSampler {
             }
             // no terrain below the nearest river's water outside its channel: dry hollows that dip lower are filled by
             // a gently rising floodplain (prevents rivers perched on embankments across valleys)
-            if (k != RIVER && bestD < 1e17 && base > 0.5) { // only on land: never fill the sea at river mouths
+            if (k != RIVER && k != LAKE && k != SALT_LAKE && bestD < 1e17 && base > 0.5) { // land only (not the sea at mouths, not lakes)
                 double floor = bestW + 1 + Math.max(0, bestSide) * 0.035;
                 floor = Math.min(floor, base + 30);
                 if (e < floor && bestSide < 260) e = Noise.lerp(floor, e, Noise.smoothstep(140, 260, bestSide));
@@ -917,7 +1059,8 @@ public final class ColumnSampler {
         return 0.5 * (2 * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) + 6 * t * (3.0 * (p1 - p2) + p3 - p0));
     }
 
-    private final double[] dtmp3 = new double[4], dtmp4 = new double[4];
+    private final double[] dtmp3 = new double[4], dtmp4 = new double[4], lakeRow = new double[4];
+    private final int[] lakeIds = new int[6];
 
     private static double cubicD(double p0, double p1, double p2, double p3, double t) {
         return 0.5 * ((p2 - p0) + 2 * t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) + 3 * t * t * (3.0 * (p1 - p2) + p3 - p0));

@@ -20,7 +20,10 @@
     "ReplaceBlobsScanMixin",
     "CountPlacementAccessor",
     "RarityFilterAccessor",
-    "NoiseThresholdCountAccessor"
+    "NoiseThresholdCountAccessor",
+    "JigsawStructureAccessor",
+    "JigsawStartHeightMixin",
+    "TreelineMixin"
   ],
   "injectors": {
     "defaultRequire": 1

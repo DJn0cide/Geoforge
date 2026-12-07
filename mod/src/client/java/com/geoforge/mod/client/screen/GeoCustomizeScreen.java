@@ -148,6 +148,9 @@ public final class GeoCustomizeScreen extends Screen {
             zoneVisible = false;
             validate();
         }).bounds(mapX + 3 * (bw + 4), by, bw, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Structures..."), b -> minecraft.setScreen(new StructuresScreen(this, settings.structureSpacing())))
+                .bounds(this.width - 268, this.height - 24, 98, 20)
+                .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Structure rarity per category (settlements, ruins, underground, ocean, sky)"))).build());
         addRenderableWidget(Button.builder(Component.literal("Done"), b -> done()).bounds(this.width - 166, this.height - 24, 80, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Cancel"), b -> onClose()).bounds(this.width - 84, this.height - 24, 78, 20).build());
         if (preview == null) { startPreview(4096, false); dirtyIdle = true; lastChange = System.currentTimeMillis(); }

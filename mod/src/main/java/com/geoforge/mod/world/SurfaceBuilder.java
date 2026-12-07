@@ -144,6 +144,49 @@ public final class SurfaceBuilder {
         return depth;
     }
 
+    // ------------------------------------------------------------------ rock exposures
+    static final BlockState ANDESITE = Blocks.ANDESITE.defaultBlockState(), DIORITE = Blocks.DIORITE.defaultBlockState(),
+            GRANITE = Blocks.GRANITE.defaultBlockState(), DEEPSLATE = Blocks.DEEPSLATE.defaultBlockState(),
+            COBBLE = Blocks.COBBLESTONE.defaultBlockState(), SMOOTH_STONE = Blocks.SMOOTH_STONE.defaultBlockState();
+    // palettes (weights): limestone (pale, white beds), crystalline (granite/gneiss), schist/flysch (dark), volcanic
+    private static final BlockState[][] ROCK = {
+            {STONE, STONE, STONE, SMOOTH_STONE, CALCITE, ANDESITE, STONE, DIORITE},
+            {STONE, STONE, ANDESITE, DIORITE, GRANITE, STONE, ANDESITE, TUFF},
+            {STONE, DEEPSLATE, TUFF, STONE, ANDESITE, DEEPSLATE, STONE, TUFF},
+            {TUFF, BASALT_B, STONE, BLACKSTONE, TUFF, ANDESITE, STONE, BASALT_B}};
+
+    /** Rock province of a chunk: 0 limestone, 1 crystalline, 2 schist, 3 volcanic. */
+    public static int rockProvince(double lith, double hard, double arc) {
+        if (arc > 0.55) return 3;
+        if (com.geoforge.core.model.Geology.karstOf(lith, arc) > 0.3 || lith > 0.62) return 0;
+        return hard > 0.55 ? 1 : 2;
+    }
+
+    /**
+     * Bedrock exposed on a cliff or steep wall at (gx, y, gz): folded and tilted beds 2-9 blocks thick, each bed one
+     * rock of the province's palette; thin beds of the minor rocks, thick beds of the main one.
+     */
+    public static BlockState rock(int province, int gx, int y, int gz, long seed) {
+        // regional tilt as a smooth surface (dips of a few degrees to ~20), then folds, then small wobble
+        double tilt = 420 * com.geoforge.core.math.Noise.fbm(Hash.hash(seed, 0x40C4L), gx / 5200.0, gz / 5200.0, 2);
+        double fold = 22 * com.geoforge.core.math.Noise.fbm(Hash.hash(seed, 0x40C5L), gx / 420.0, gz / 420.0, 2)
+                + 3 * com.geoforge.core.math.Noise.fbm(Hash.hash(seed, 0x40C6L), gx / 60.0, gz / 60.0, 2);
+        double yy = y + tilt + fold;
+        // variable bed thickness: index beds through an uneven staircase
+        int bed = (int) Math.floor(yy / 4.0);
+        long bh = Hash.hash(seed ^ 0x40C7L, bed, province);
+        BlockState[] pal = ROCK[province];
+        double u = Hash.unit(bh);
+        return u < 0.45 ? pal[0] : pal[1 + (int) (Hash.unit(Hash.mix(bh)) * (pal.length - 1))];
+    }
+
+    /** Talus/scree at the foot of rock walls. */
+    public static BlockState scree(int province, long h) {
+        int r = (int) ((h >>> 50) & 7);
+        if (province == 3) return r < 3 ? TUFF : r < 5 ? GRAVEL : BLACKSTONE;
+        return r < 4 ? GRAVEL : r < 6 ? COBBLE : (province == 2 ? TUFF : ANDESITE);
+    }
+
     public static BlockState band(int y, long seed) {
         int b = Math.floorMod((int) (Hash.hash(seed, 0xBA2D, y / 2, 0) & 15), BANDS.length);
         return BANDS[b];

@@ -81,7 +81,7 @@ public final class Caverns {
         }
         if (!any) return;
         LevelChunkSection[] secs = chunk.getSections();
-        BlockState air = Blocks.CAVE_AIR.defaultBlockState();
+        BlockState air = Blocks.AIR.defaultBlockState(); // plain air like vanilla noise caves: environment_scan features (lush caves, YUNG's) only start in minecraft:air
         for (int j = 0; j < ny - 1; j++) for (int k = 0; k < NX - 1; k++) for (int i = 0; i < NX - 1; i++) {
             float c000 = v[(j * NX + k) * NX + i], c100 = v[(j * NX + k) * NX + i + 1];
             float c010 = v[(j * NX + k + 1) * NX + i], c110 = v[(j * NX + k + 1) * NX + i + 1];

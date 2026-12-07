@@ -58,6 +58,11 @@ public final class GeoMapScreen extends Screen {
     private Double targetX, targetZ;              // selected point (map coords)
     private String targetInfo = "";
     private Button tpButton, viewButton;
+    private static boolean showSites = false;
+    private volatile java.util.List<com.geoforge.mod.structure.StructureRarity.Site> sites = java.util.List.of();
+    private String sitesFor;                      // view key the sites were fetched for
+    private volatile boolean sitesBusy;
+    private String sitesNote = "";
 
     public GeoMapScreen(GeoSettings settings) {
         super(Component.literal("World map"));
@@ -67,7 +72,7 @@ public final class GeoMapScreen extends Screen {
     @Override
     protected void init() {
         mx0 = 8; my0 = 24; mw = width - 16; mh = height - 24 - 52;
-        int by = height - 24, bw = Math.min(120, (width - 40) / 4);
+        int by = height - 24, bw = Math.min(110, (width - 40) / 6);
         viewButton = addRenderableWidget(Button.builder(Component.literal("View: " + GeoCustomizeScreen.LAYER_NAMES[layer]), b -> {
             layer = (layer + (hasShiftDown() ? GeoCustomizeScreen.LAYERS.length - 1 : 1)) % GeoCustomizeScreen.LAYERS.length;
             b.setMessage(Component.literal("View: " + GeoCustomizeScreen.LAYER_NAMES[layer]));
@@ -78,6 +83,14 @@ public final class GeoMapScreen extends Screen {
         tpButton = addRenderableWidget(Button.builder(Component.literal("Teleport"), b -> teleport()).bounds(16 + 2 * bw, by, bw, 20)
                 .tooltip(Tooltip.create(Component.literal("Teleport to the selected point (needs operator permission / cheats)"))).build());
         tpButton.active = targetX != null;
+        addRenderableWidget(Button.builder(Component.literal(showSites ? "Sites: on" : "Sites: off"), b -> {
+            showSites = !showSites;
+            b.setMessage(Component.literal(showSites ? "Sites: on" : "Sites: off"));
+            sitesFor = null;
+        }).bounds(20 + 3 * bw, by, bw, 20).tooltip(Tooltip.create(Component.literal(
+                "Show where structures spawn (singleplayer). Colors: settlements yellow, surface red, underground purple, water blue, sky white"))).build());
+        addRenderableWidget(Button.builder(Component.literal("Structures..."), b -> minecraft.setScreen(new StructuresScreen(this, settings.structureSpacing())))
+                .bounds(24 + 4 * bw, by, bw, 20).tooltip(Tooltip.create(Component.literal("Structure rarity per category"))).build());
         addRenderableWidget(Button.builder(Component.literal("Close"), b -> onClose()).bounds(width - 8 - bw, by, bw, 20).build());
         if (model == null && ModelCache.isReady(settings)) model = ModelCache.get(settings);
         if (model != null && texScale == 0) centerOnPlayer();
@@ -231,6 +244,7 @@ public final class GeoMapScreen extends Screen {
             int dy = (int) Math.round(my0 + mh / 2.0 + (texCz - cz) / scale - dh / 2.0);
             g.blit(TEX, dx, dy, dw, dh, 0, 0, texW, texH, texW, texH);
         }
+        if (showSites) drawSites(g, mouseX, mouseY);
         // markers: spawn (game 0,0) and player
         marker(g, model.toMapX(0), model.toMapZ(0), 0xFFFFFF00);
         var p = Minecraft.getInstance().player;
@@ -246,6 +260,38 @@ public final class GeoMapScreen extends Screen {
             g.drawString(font, String.format("cursor: x %d  z %d", model.toGameX(X), model.toGameZ(Z)), mx0 + 130, ty, 0xFFFFA0);
         }
         if (targetX != null) g.drawString(font, targetInfo, mx0, ty + 11, 0x80FFFF);
+        if (showSites && !sitesNote.isEmpty()) g.drawString(font, sitesNote, mx0 + mw - font.width(sitesNote), ty, 0xC0C0C0);
+    }
+
+    // ------------------------------------------------------------------ structure sites (singleplayer preview)
+    private void drawSites(GuiGraphics g, int mouseX, int mouseY) {
+        var server = Minecraft.getInstance().getSingleplayerServer();
+        if (server == null) { sitesNote = "Structure sites: singleplayer only"; return; }
+        double hw = mw / 2.0 * scale, hh = mh / 2.0 * scale;
+        int x0 = model.toGameX(cx - hw), x1 = model.toGameX(cx + hw), z0 = model.toGameZ(cz - hh), z1 = model.toGameZ(cz + hh);
+        if ((long) (x1 - x0) * (z1 - z0) > 60_000L * 60_000L) { sitesNote = "Zoom in to see structure sites"; sites = java.util.List.of(); sitesFor = null; return; }
+        String key = (x0 >> 9) + "," + (z0 >> 9) + "," + (x1 >> 9) + "," + (z1 >> 9);
+        if (!key.equals(sitesFor) && !sitesBusy && System.currentTimeMillis() - lastChange > 250) {
+            sitesFor = key;
+            sitesBusy = true;
+            sitesNote = "Finding structure sites...";
+            final int fx0 = x0, fx1 = x1, fz0 = z0, fz1 = z1;
+            server.execute(() -> {
+                try {
+                    sites = com.geoforge.mod.structure.StructureRarity.sites(server.overworld(), fx0, fz0, fx1, fz1, 4000);
+                    sitesNote = sites.size() + " structure sites in view" + (sites.size() >= 4000 ? " (capped)" : "");
+                } finally { sitesBusy = false; }
+            });
+        }
+        String hover = null;
+        for (var st : sites) {
+            int sx = (int) Math.round(mx0 + mw / 2.0 + (model.toMapX(st.x()) - cx) / scale);
+            int sy = (int) Math.round(my0 + mh / 2.0 + (model.toMapZ(st.z()) - cz) / scale);
+            g.fill(sx - 2, sy - 2, sx + 3, sy + 3, 0xFF000000);
+            g.fill(sx - 1, sy - 1, sx + 2, sy + 2, st.category().color);
+            if (Math.abs(mouseX - sx) <= 3 && Math.abs(mouseY - sy) <= 3) hover = st.id() + String.format("  (x %d, z %d)", st.x(), st.z());
+        }
+        if (hover != null) g.renderTooltip(font, Component.literal(hover), mouseX, mouseY);
     }
 
     private void marker(GuiGraphics g, double X, double Z, int col) {

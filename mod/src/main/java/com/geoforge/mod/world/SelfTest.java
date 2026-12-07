@@ -71,6 +71,51 @@ public final class SelfTest {
                 }
             }
         }
+        // cave decoration and chunk biomes actually stored underground (16+ blocks below the surface)
+        Map<String, Integer> decor = new TreeMap<>(), chunkCave = new TreeMap<>();
+        java.util.Set<String> decorIds = java.util.Set.of("moss_block", "moss_carpet", "pointed_dripstone", "dripstone_block", "sculk",
+                "sculk_vein", "glow_lichen", "cave_vines", "cave_vines_plant", "azalea", "flowering_azalea", "spore_blossom", "big_dripleaf",
+                "small_dripleaf", "rooted_dirt", "amethyst_block", "calcite", "smooth_basalt");
+        for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++) {
+            ChunkAccess c = level.getChunk(cx0 + dx, cz0 + dz, ChunkStatus.FULL, true);
+            int minTop = Integer.MAX_VALUE;
+            for (int z = 0; z < 16; z += 4) for (int x = 0; x < 16; x += 4) minTop = Math.min(minTop, c.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z));
+            var secs = c.getSections();
+            for (int si = 0; si < secs.length; si++) {
+                int y0 = c.getMinBuildHeight() + si * 16;
+                if (y0 + 15 > minTop - 16) break;
+                var sec = secs[si];
+                for (int qy = 0; qy < 4; qy++) for (int qz = 0; qz < 4; qz++) for (int qx = 0; qx < 4; qx++)
+                    chunkCave.merge(sec.getNoiseBiome(qx, qy, qz).unwrapKey().map(k -> k.location().toString()).orElse("?"), 1, Integer::sum);
+                if (sec.hasOnlyAir()) continue;
+                for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                    BlockState st = sec.getBlockState(x, y, z);
+                    if (st.isAir()) continue;
+                    var key = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock());
+                    if (!key.getNamespace().equals("minecraft") || decorIds.contains(key.getPath())) decor.merge(key.toString(), 1, Integer::sum);
+                }
+            }
+        }
+        // what lines the caves: block below / above air, 150+ blocks below the datum, by lush/other biome
+        Map<String, Integer> floor = new TreeMap<>();
+        for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++) {
+            ChunkAccess c = level.getChunk(cx0 + dx, cz0 + dz, ChunkStatus.FULL, true);
+            int datum = gen.datumAt(c.getPos().getMinBlockX() + 8, c.getPos().getMinBlockZ() + 8);
+            BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+            for (int z = 0; z < 16; z += 3) for (int x = 0; x < 16; x += 3) for (int y = c.getMinBuildHeight() + 6; y < datum - 150; y++) {
+                p.set(c.getPos().getMinBlockX() + x, y, c.getPos().getMinBlockZ() + z);
+                if (!c.getBlockState(p).isAir()) continue;
+                BlockState below = c.getBlockState(p.below()), above = c.getBlockState(p.above());
+                if (!below.isAir()) floor.merge("F:" + net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(below.getBlock()).getPath(), 1, Integer::sum);
+                if (!above.isAir()) floor.merge("C:" + net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(above.getBlock()).getPath(), 1, Integer::sum);
+                String b = c.getNoiseBiome(x >> 2, y >> 2, z >> 2).unwrapKey().map(k -> k.location().getPath()).orElse("?");
+                floor.merge("airIn:" + b, 1, Integer::sum);
+            }
+        }
+        Geoforge.LOG.info("SELFTEST deep cave linings: {}", floor);
+        Geoforge.LOG.info("SELFTEST cave decoration blocks (16+ below surface): {}", decor);
+        Geoforge.LOG.info("SELFTEST chunk biomes stored underground: {}", chunkCave);
+        Geoforge.LOG.info("SELFTEST deep decoration placements: {}", new TreeMap<>(DeepDecoration.STATS));
         StringBuilder sb = new StringBuilder();
         for (int b = 0; b < bands; b++) if (tot[b] > 0) sb.append(String.format("%d-%d:%.1f%% ", b * 100, b * 100 + 99, 100.0 * air[b] / tot[b]));
         Geoforge.LOG.info("SELFTEST cave air by depth below datum: {}", sb);
@@ -119,13 +164,20 @@ public final class SelfTest {
                 if (!e.getValue().isValid()) continue;
                 String id = String.valueOf(reg.getKey(e.getKey()));
                 counts.merge(id, 1, Integer::sum);
-                if (id.contains("village") || id.contains("outpost"))
-                    sites.add(id.substring(id.indexOf(':') + 1) + "@" + (cx0 + dx) * 16 + "," + e.getValue().getBoundingBox().minY() + "," + (cz0 + dz) * 16);
+                var bb = e.getValue().getBoundingBox();
+                int sx = (bb.minX() + bb.maxX()) / 2, sz = (bb.minZ() + bb.maxZ()) / 2;
+                int surf = level.getChunkSource().getGenerator().getBaseHeight(sx, sz, Heightmap.Types.WORLD_SURFACE_WG, level, level.getChunkSource().randomState());
+                if (!id.contains("mineshaft") && !id.contains("stronghold") && !id.contains("trial") && !id.contains("ancient_city"))
+                    sites.add(id.substring(id.indexOf(':') + 1) + "@" + sx + "," + sz + " y" + bb.minY() + ".." + bb.maxY() + " ground " + surf);
             }
         }
         int n = 2 * r + 1;
         Geoforge.LOG.info("SELFTEST structures in {} chunks ({} s): {}", n * n, String.format("%.1f", (System.nanoTime() - t0) / 1e9), counts);
-        Geoforge.LOG.info("SELFTEST settlement sites: {}", sites);
+        Geoforge.LOG.info("SELFTEST structure sites (id@x,z y-range, ground): {}", sites);
+        var pv = com.geoforge.mod.structure.StructureRarity.sites(level, (cx0 - r) * 16, (cz0 - r) * 16, (cx0 + r) * 16 + 15, (cz0 + r) * 16 + 15, 5000);
+        Map<String, Integer> pc = new TreeMap<>();
+        for (var st : pv) pc.merge(st.id(), 1, Integer::sum);
+        Geoforge.LOG.info("SELFTEST preview sites ({}): {}", pv.size(), pc);
     }
 
     public static void run(MinecraftServer server) {
@@ -169,7 +221,7 @@ public final class SelfTest {
         Geoforge.LOG.info("SELFTEST stage timings:\n{}", Perf.report());
         if (Perf.PROFILE_FEATURES) {
             var freg = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.PLACED_FEATURE);
-            Geoforge.LOG.info("SELFTEST slowest features (total):{}", Perf.topFeatures(15, o -> String.valueOf(freg.getKey((net.minecraft.world.level.levelgen.placement.PlacedFeature) o))));
+            Geoforge.LOG.info("SELFTEST slowest features (total):{}", Perf.topFeatures(25, o -> o instanceof String str ? str : String.valueOf(freg.getKey((net.minecraft.world.level.levelgen.placement.PlacedFeature) o))));
         }
         Geoforge.LOG.info("SELFTEST biomes (samples): {}", biomes);
         try {
