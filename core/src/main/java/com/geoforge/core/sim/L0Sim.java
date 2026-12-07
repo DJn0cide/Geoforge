@@ -191,7 +191,7 @@ public final class L0Sim {
         final double polarN = (polar == 1 || polar == 3) ? 1 : -1; // north cap: +1 land, -1 ocean
         final double polarS = (polar == 0 || polar == 3) ? 1 : -1;
         final double mh = s.mountainHeight();
-        final double widen = Math.sqrt(Math.max(1, s.worldScale()));
+        final long swid = Hash.hash(seed, 0xC4L);
         par(h, j -> {
             double z = cz(j);
             double lat = 90.0 - 180.0 * z / s.mapHeight();
@@ -210,7 +210,9 @@ public final class L0Sim {
                 double base = Noise.lerp(-560.0, 28.0, c);
                 base += c * 70.0 * Noise.fbm(srel, x / (0.18 * spacing), z / (0.18 * spacing), 5);
                 // boundary interaction
-                double dkm = bdist[k] * 0.008 / widen; // ranges widen with the world scale so they do not become walls
+                double dkm = bdist[k] * 0.008;
+                // orogen width along strike: narrow sharp ranges (Pyrenees) .. broad ones with internal valleys (Alps)
+                double wv = 0.6 + 0.8 * Noise.smoothstep(-0.45, 0.45, Noise.fbm(swid, x / (0.22 * spacing), z / (0.22 * spacing), 3));
                 double nx = p2.cx - p1.cx, nz = p2.cz - p1.cz;
                 double nl = Math.sqrt(nx * nx + nz * nz);
                 if (nl > 0) { nx /= nl; nz /= nl; }
@@ -224,14 +226,28 @@ public final class L0Sim {
                 if (conv > 0.05) {
                     double cv = Math.min(1.5, conv);
                     if (c1 && c2) {
-                        up = cv * seg * (1000.0 * Noise.gauss(dkm, 180) + 380.0 * Noise.gauss(dkm, 650));
-                        arc = 0.6 * cv * Noise.gauss(dkm, 300);
+                        // collision orogen (Alps, Himalaya): a high core with steep fronts (super-Gaussian, so the
+                        // range rises out of its foreland instead of a long taper), steeper on the older plate's side,
+                        // its width varying along strike; a low foreland apron (Swiss plateau, Prealps)
+                        boolean older = p1.age > p2.age;
+                        double side = older ? 0.8 : 1.2;
+                        double core = superGauss(dkm, 72 * wv * side);
+                        // longitudinal furrow splitting broad ranges into parallel chains (the Valais / Rhone-Rhine
+                        // trough between the Bernese and Pennine Alps); present along parts of the strike only
+                        if (older && wv > 0.9) {
+                            double fz = Noise.smoothstep(0.0, 0.35, Noise.fbm(swid ^ 0x5L, x / (0.15 * spacing), z / (0.15 * spacing), 2));
+                            core *= 1 - 0.42 * fz * Noise.smoothstep(0.9, 1.2, wv) * Noise.gauss(dkm - 30 * wv, 11 * wv);
+                        }
+                        up = cv * seg * (640.0 * core + 28.0 * Noise.gauss(dkm, 130 * wv));
+                        arc = 0.6 * cv * Noise.gauss(dkm, 220);
                     } else if (!c1 && c2) {
                         u = -cv * 650.0 * Noise.gauss(dkm, 45);
                         arc = 0.4 * cv * Noise.gauss(dkm, 120);
                     } else if (c1) {
-                        up = cv * seg * (880.0 * Noise.gauss(dkm - 150, 110) + 160.0 * Noise.gauss(dkm, 420));
-                        arc = cv * Noise.gauss(dkm - 160, 150);
+                        // Andean margin: a cordillera set back from the trench, steep towards the ocean
+                        double dd = dkm - 120;
+                        up = cv * seg * (600.0 * superGauss(dd, (dd < 0 ? 45 : 70) * wv) + 30.0 * Noise.gauss(dkm, 200));
+                        arc = cv * Noise.gauss(dkm - 130, 120);
                     } else {
                         boolean subducting = p1.age > p2.age;
                         if (subducting) u = -cv * 620.0 * Noise.gauss(dkm, 40);
@@ -255,6 +271,7 @@ public final class L0Sim {
                 // trench/ridge features belong on oceanic crust; uplift on continental-ish crust
                 up *= 0.25 + 0.75 * c;
                 if (u < 0 && conv > 0.05) u *= 1.0 - 0.8 * c;
+                if (u > 0) u *= 1.0 - 0.9 * c;  // mid-ocean ridge swell: oceanic crust only (was raising broad plateaus on land)
                 uplift[k] = (float) (up * mh);
                 elev[k] = (float) (base + u * Math.sqrt(mh) + up * mh);
                 arcF[k] = (float) Math.min(1, arc);
@@ -310,6 +327,12 @@ public final class L0Sim {
         }
     }
 
+    /** Flat-topped bell: ~1 across the core, then a steep front (exp(-|d/w|^3)). */
+    static double superGauss(double d, double w) {
+        double r = Math.abs(d) / w;
+        return StrictMath.exp(-r * r * r);
+    }
+
     private void stamp(double bx, double bz, double radius, double amp, double geo) {
         int r = (int) Math.ceil(radius * 2.5 / cs);
         int ci = (int) Math.floor(bx / cs), cj = (int) Math.floor(bz / cs);
@@ -319,8 +342,9 @@ public final class L0Sim {
                 double d = Math.sqrt(dx * dx + dz * dz);
                 double g = Noise.gauss(d, radius);
                 int k = j * w + i;
-                elev[k] += (float) (amp * g);
-                uplift[k] += (float) (amp * g * 0.5);
+                double a = amp * g * (1 - 0.6 * crustC[k]); // on continents a hotspot is a volcanic swell (Hoggar), not a range
+                elev[k] += (float) a;
+                uplift[k] += (float) (a * 0.5);
                 geoF[k] = (float) Math.min(1, geoF[k] + geo * g);
             }
         }
@@ -378,7 +402,9 @@ public final class L0Sim {
         sea = percentileLevel(elev, s.landFraction());
         for (int k = 0; k < n; k++) {
             float v = elev[k] - sea;
-            elev[k] = Math.max(-990f, Math.min(1480f, v));
+            // soft ceiling: the highest ranges approach ~1250 blocks smoothly (no clipped, flat-topped summits)
+            if (v > 650) v = (float) (650 + 600 * Math.tanh((v - 650) / 600.0));
+            elev[k] = Math.max(-990f, v);
         }
         // inland basins below sea level (not connected to the ocean) become low land
         boolean[] ocean = oceanMask(w, h, elev);

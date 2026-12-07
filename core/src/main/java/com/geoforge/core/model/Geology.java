@@ -50,6 +50,11 @@ public final class Geology {
         return Noise.smoothstep(0.6, 0.75, lith) * (1 - Noise.smoothstep(0.3, 0.6, arc));
     }
 
+    /** Mesa (cap-rock table) province, 0..1: distinct arid regions only. */
+    public static double mesaOf(double arid, double fMesa) {
+        return Noise.smoothstep(0.45, 0.8, arid) * Noise.smoothstep(0.2, 0.45, fMesa);
+    }
+
     public double karst(double mx, double mz) {
         return karstOf(0.5 + 0.5 * Noise.fbm(sLith, mx / 42000.0, mz / 42000.0, 3), l0.arc(mx, mz));
     }
@@ -67,7 +72,7 @@ public final class Geology {
         if (flank > 0.55) return RIFT_FLANK;
         if (arc > 0.5) return VOLCANIC;
         if (karstOf(tmp[F_LITH], arc) > 0.5 && e > 30) return KARST;
-        if (Noise.smoothstep(0.25, 0.65, arid) * Noise.smoothstep(0.0, 0.35, tmp[F_MESA]) > 0.5 && e > 20) return MESA;
+        if (mesaOf(arid, tmp[F_MESA]) > 0.5 && e > 20) return MESA;
         if (e < 40 && Noise.smoothstep(-0.05, 0.25, tmp[F_CLIFF]) > 0.6 && arc < 0.3) {
             // near a coast?
             if (l0.elevation(mx + 3000, mz) <= 0 || l0.elevation(mx - 3000, mz) <= 0 || l0.elevation(mx, mz + 3000) <= 0 || l0.elevation(mx, mz - 3000) <= 0)

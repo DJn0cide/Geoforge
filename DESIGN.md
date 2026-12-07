@@ -188,3 +188,23 @@ absolute/datum opt-out list, separate spacing sliders per structure category.
 - **LOD trees**: read from each biome's tree features (count/rarity/noise placement, random selectors, trunk
   height, foliage radius/height, leaf/log blocks, crown shape from the foliage placer); bushes ignored; guesses
   only when a biome's trees use custom feature types. Instant at startup (~10 ms for ~120 biomes).
+
+## Worldgen v7: mountains and terracing
+
+- **Terracing fix.** Arid "mesa" stepping used to cover ~14% of land with 9-17-block contour terraces, and karst plateaus were stepped too. Mesas are now a distinct province (~4% of land): flat pediment plains with one or two cap-rock tiers (cliff plus talus apron). Karst keeps its plateau form without steps.
+- **Collision ranges (L0).**
+  - Super-Gaussian cross-section (exp(-|d/w|^3)): a high core with steep fronts instead of a 25 km taper.
+  - Width varies along strike (0.6-1.4x); the older plate's side is steeper.
+  - Broad orogens get a longitudinal furrow (Valais-type trough).
+  - Soft ceiling (tanh above 650) replaces the hard 1480 clamp that flattened summits.
+  - Mid-ocean-ridge swell no longer lifts continental crust (it produced broad 300-block plateaus); continental hotspots are reduced swells.
+- **Drainage (L1).**
+  - Winding crease valleys are cut into mountain belts of the L1 surface, and mountain streams have a 90% lower discharge threshold.
+  - River long profiles are graded from the outlets upstream (slope ~0.9/sqrt(area)), bounded by regional relief (min over ±20 cells), so trunk rivers cut deep valleys into ranges.
+  - The snow-line test uses the graded level.
+- **Alpine valley system (L2, shapeDetail).**
+  - Phasor stripes aligned with the smooth L0 slope (differenced over ±260 blocks, since the stripes' lever arm is long), at 950 blocks plus 400-block side valleys.
+  - U-shaped with flat floors where glaciated, V-shaped where warm/dry.
+  - Where the direction field turns quickly (crests, troughs), the pattern fades to a flat trunk floor (converging) or isotropic aretes (diverging).
+  - Massif heights are modulated so a few groups dominate.
+- **River valleys in mountains.** Graded rivers get U-troughs (parabolic walls, shoulders above a trimline at 0.7 of the cut) or V-valleys; gorge ledges stay on plateaus only.

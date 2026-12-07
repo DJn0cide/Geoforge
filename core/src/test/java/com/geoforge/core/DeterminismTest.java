@@ -11,8 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * If an intentional algorithm change alters these hashes, bump GeoSettings.WORLDGEN_VERSION and update GOLDEN_*.
  */
 class DeterminismTest {
-    static final long GOLDEN_MODEL = 0x7da1ed1c674936c8L;   // worldgen v6
-    static final long GOLDEN_COLUMNS = 0x74ae935555a7e5ffL;  // worldgen v6
+    static final long GOLDEN_MODEL = 0x7fc110afffb5ae2dL;   // worldgen v7
+    static final long GOLDEN_COLUMNS = 0x635e93dd935e6f4cL;  // worldgen v7
 
     static GeoSettings small() {
         return GeoSettings.defaults(424242L).withMapSize(600_000, 300_000);

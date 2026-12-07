@@ -136,22 +136,82 @@ public final class Hydrology {
         // rivers (sequential, deterministic insertion order)
         progress.update("L1 rivers", 0.85);
         double threshold = 40.0 / Math.max(0.05, s.riverDensity());
-        IntIntMap rivers = new IntIntMap(Math.max(1024, n / 40));
+        final boolean[] isRiver = new boolean[n];
         for (int k = 0; k < n; k++) {
             // mountain streams: high, steep terrain shows smaller watercourses (lower discharge threshold)
-            double thr = threshold * (1 - 0.7 * Noise.smoothstep(120, 450, e1[k]));
+            double thr = threshold * (1 - 0.9 * Noise.smoothstep(110, 400, e1[k]));
             if (acc[k] < thr) continue;
-            byte dir = rdir[k];
-            if (dir >= PriorityFlood.NONE) continue;
+            if (rdir[k] >= PriorityFlood.NONE) continue;
             if (lakeMap.get(k, -1) >= 0) continue;
+            isRiver[k] = true;
+        }
+        // graded long profiles: from each outlet upstream a river may rise only as steeply as its discharge allows
+        // (slope ~ 1/sqrt(area), like real concave river profiles), so trunk rivers cut deep valleys into ranges
+        // instead of riding on the macro surface. The cut is bounded by the regional relief, so high flat plateaus
+        // keep moderate canyons while mountain belts get valleys almost down to their foreland.
+        progress.update("L1 graded profiles", 0.9);
+        final float[] lowE = localMin(e1, w, h, 20);
+        final float[] grade = new float[n];
+        final double cellBlocks = cs / (s.horizontalScale() * s.worldScale());
+        for (int o = 0; o < n; o++) {
+            int c = order[o];
+            double fl = fill[c] / 16.0;
+            int lc = lakeMap.get(c, -1);
+            if (lc >= 0) { grade[c] = lakeLevel[lc]; continue; }
+            int r = pf.receiver(c);
+            if (!isRiver[c] || r < 0) { grade[c] = (float) fl; continue; }
+            double dist = ((rdir[c] & 1) == 1 ? 1.41421356 : 1.0) * cellBlocks;
+            double slope = Noise.clamp(0.9 / Math.sqrt(Math.max(1e-3, acc[c])), 0.0025, 0.35);
+            double g = Math.min(fl, grade[r] + slope * dist);
+            double maxCut = 0.85 * Math.max(0, e1[c] - lowE[c]) + 0.1 * Math.max(0, fl - 40);
+            grade[c] = (float) Math.max(g, fl - maxCut);
+        }
+        IntIntMap rivers = new IntIntMap(Math.max(1024, n / 40));
+        for (int k = 0; k < n; k++) {
+            if (!isRiver[k]) continue;
             double x = (k % w + 0.5) * cs, z = (k / w + 0.5) * cs;
-            if (l0.temperature(x, z, e1[k]) < GLACIER_T) continue;
+            int level = (int) Math.floor(grade[k]);
+            if (l0.temperature(x, z, level) < GLACIER_T) continue;   // above the permanent snow line: ice, no river
             int width = (int) Math.max(3, Math.round(0.455 * Math.sqrt(acc[k])));
-            int level = Math.floorDiv(fill[k], 16);
-            rivers.put(k, HydroL1.pack(level, dir, width));
+            rivers.put(k, HydroL1.pack(level, rdir[k], width));
         }
         progress.update("L1 done", 1.0);
         return new HydroL1(cs, w, h, rivers, lakeMap, lakeLevel, lakeFlags, lakeDepth);
+    }
+
+    /** Minimum over a (2r+1)^2 window (separable, van Herk / Gil-Werman: O(n) per pass). */
+    static float[] localMin(short[] e, int w, int h, int r) {
+        float[] a = new float[w * h];
+        for (int k = 0; k < a.length; k++) a[k] = e[k];
+        float[] b = new float[w * h];
+        int win = 2 * r + 1;
+        IntStream.range(0, h).parallel().forEach(j -> minLine(a, b, j * w, 1, w, r, win));
+        IntStream.range(0, w).parallel().forEach(i -> minLine(b, a, i, w, h, r, win));
+        return a;
+    }
+
+    private static void minLine(float[] src, float[] dst, int off, int stride, int len, int r, int win) {
+        float[] pre = new float[len], suf = new float[len];
+        for (int i = 0; i < len; i++) {
+            float v = src[off + i * stride];
+            pre[i] = (i % win == 0) ? v : Math.min(pre[i - 1], v);
+        }
+        for (int i = len - 1; i >= 0; i--) {
+            float v = src[off + i * stride];
+            suf[i] = (i % win == win - 1 || i == len - 1) ? v : Math.min(suf[i + 1], v);
+        }
+        for (int i = 0; i < len; i++) {
+            int lo = Math.max(0, i - r), hi = Math.min(len - 1, i + r);
+            // [lo, hi] spans at most two blocks: suffix-min of lo's block part + prefix-min of hi's block part
+            float m = (lo / win == hi / win) ? rangeMin(src, off, stride, lo, hi) : Math.min(suf[lo], pre[hi]);
+            dst[off + i * stride] = m;
+        }
+    }
+
+    private static float rangeMin(float[] src, int off, int stride, int lo, int hi) {
+        float m = Float.MAX_VALUE;
+        for (int i = lo; i <= hi; i++) m = Math.min(m, src[off + i * stride]);
+        return m;
     }
 
     static double runoff(MacroL0 l0, double x, double z) {
