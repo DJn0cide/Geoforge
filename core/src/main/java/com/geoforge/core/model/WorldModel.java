@@ -12,6 +12,10 @@ public final class WorldModel {
     /** Spawn in map coordinates (game (0,0) == map (spawnX, spawnZ)). */
     public final int spawnX, spawnZ;
 
+    /** Where sand seas (dunes) may form: 0..1 at a map point. Set by the mod (sandy biomes); null = climate guess. */
+    public interface SandMask { double sand(double mx, double mz); }
+    public volatile SandMask sandMask;
+
     public WorldModel(GeoSettings settings, MacroL0 l0, HydroL1 hydro) {
         this.settings = settings;
         this.l0 = l0;

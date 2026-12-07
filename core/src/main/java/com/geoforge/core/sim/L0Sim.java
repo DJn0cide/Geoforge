@@ -191,6 +191,7 @@ public final class L0Sim {
         final double polarN = (polar == 1 || polar == 3) ? 1 : -1; // north cap: +1 land, -1 ocean
         final double polarS = (polar == 0 || polar == 3) ? 1 : -1;
         final double mh = s.mountainHeight();
+        final double widen = Math.sqrt(Math.max(1, s.worldScale()));
         par(h, j -> {
             double z = cz(j);
             double lat = 90.0 - 180.0 * z / s.mapHeight();
@@ -209,7 +210,7 @@ public final class L0Sim {
                 double base = Noise.lerp(-560.0, 28.0, c);
                 base += c * 70.0 * Noise.fbm(srel, x / (0.18 * spacing), z / (0.18 * spacing), 5);
                 // boundary interaction
-                double dkm = bdist[k] * 0.008;
+                double dkm = bdist[k] * 0.008 / widen; // ranges widen with the world scale so they do not become walls
                 double nx = p2.cx - p1.cx, nz = p2.cz - p1.cz;
                 double nl = Math.sqrt(nx * nx + nz * nz);
                 if (nl > 0) { nx /= nl; nz /= nl; }
@@ -269,13 +270,14 @@ public final class L0Sim {
         final double spacing = Math.sqrt((double) s.mapWidth() * s.mapHeight() / majors);
         final long sk = Hash.hash(seed, 0xD1L), so = Hash.hash(seed, 0xD2L), sd = Hash.hash(seed, 0xD3L);
         final double mh = s.mountainHeight();
+        final double widen = Math.sqrt(Math.max(1, s.worldScale()));
         par(h, j -> {
             double z = cz(j);
             for (int i = 0; i < w; i++) {
                 double x = cx(i);
                 int k = j * w + i;
                 double c = crustC[k];
-                double dkm = bdist[k] * 0.008;
+                double dkm = bdist[k] * 0.008 / widen; // ranges widen with the world scale so they do not become walls
                 double cr = c * Noise.smoothstep(0.05, 0.35, Noise.fbm(sk, x / (0.5 * spacing), z / (0.5 * spacing), 3))
                         * Noise.smoothstep(350, 900, dkm);
                 cratonF[k] = (float) cr;

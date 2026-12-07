@@ -86,11 +86,39 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
                 if (model == null) {
                     model = ModelCache.get(effectiveSettings());
                     GeoState.activeModel = model;
+                    installSandMask(model);
                 }
                 m = model;
             }
         }
         return m;
+    }
+
+    // ------------------------------------------------------------------ dune fields only in sandy biomes
+    private final java.util.Map<Long, Boolean> sandyPatch = new java.util.concurrent.ConcurrentHashMap<>();
+    private final ThreadLocal<Object[]> sandScratch = new ThreadLocal<>();
+
+    /** True for biomes whose surface is loose sand (vanilla desert, sandy modded deserts and dune biomes). */
+    public boolean isSandy(Holder<Biome> h) {
+        String id = h.unwrapKey().map(k -> k.location().getPath()).orElse("");
+        if (id.contains("badlands") || id.contains("mesa") || id.contains("stratified") || id.contains("beach") || id.contains("shore")) return false;
+        SurfaceBuilder.Spec spec = SurfaceBuilder.spec(h, geoBiomes.picker());
+        return !spec.banded() && (spec.top().is(Blocks.SAND) || spec.top().is(Blocks.RED_SAND));
+    }
+
+    private void installSandMask(WorldModel m) {
+        m.sandMask = (mx, mz) -> {
+            Object[] sc = sandScratch.get();
+            if (sc == null || sc[0] != m) {
+                sc = new Object[]{m, new BiomeClassifier(m), new BiomeClassifier.Result()};
+                sandScratch.set(sc);
+            }
+            BiomeClassifier cl = (BiomeClassifier) sc[1];
+            BiomeClassifier.Result r = (BiomeClassifier.Result) sc[2];
+            double border = cl.lowlandPatch(mx, mz, r);
+            boolean sandy = sandyPatch.computeIfAbsent(r.patchId, k -> isSandy(geoBiomes.picker().pick(r)));
+            return sandy ? com.geoforge.core.math.Noise.smoothstep(0, 300 * m.hScale(), border) : 0;
+        };
     }
 
     /** Called with the world seed before any generation; kicks off the model build. */
@@ -247,7 +275,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
                             else if (y < dsTop) st = ((Hash.hash(seed ^ 0xD5L, bx + x, y, bz + z) >>> 61) < (dsTop - y)) ? DEEPSLATE : STONE;
                             else st = STONE;
                         } else {
-                            st = WATER;
+                            st = cs.kind[k] == ColumnSampler.LAVA ? Blocks.LAVA.defaultBlockState() : WATER;
                         }
                         sec.setBlockState(x, y & 15, z, st, false);
                     }
@@ -339,7 +367,11 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         CarvingMask mask = ((ProtoChunk) chunk).getOrCreateCarvingMask(step);
         CarveGuard guard = new CarveGuard();
         guard.minX = cp.getMinBlockX(); guard.minZ = cp.getMinBlockZ(); guard.seed = seed;
-        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) guard.surf[z * 16 + x] = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
+        int minSurf = Integer.MAX_VALUE;
+        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+            guard.surf[z * 16 + x] = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
+            minSurf = Math.min(minSurf, guard.surf[z * 16 + x]);
+        }
         CarveGuard.set(guard);
         try {
         for (int dx = -8; dx <= 8; dx++) {
@@ -350,7 +382,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
                         this.biomeSource.getNoiseBiome(QuartPos.fromBlock(cp2.getMinBlockX()), 0, QuartPos.fromBlock(cp2.getMinBlockZ()), randomState.sampler())));
                 int datum = cs.datumY(cp2.getMinBlockX() + 8, cp2.getMinBlockZ() + 8);
                 int prev = Datum.set(datum);
-                LavaLevel.set(datum - 117);
+                LavaLevel.set(Math.min(datum - 117, minSurf - 40)); // carver lava never near the surface
                 try {
                     int idx = 0;
                     for (Holder<ConfiguredWorldCarver<?>> h : gs.getCarvers(step)) {

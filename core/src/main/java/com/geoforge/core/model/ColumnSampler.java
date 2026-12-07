@@ -13,7 +13,7 @@ import com.geoforge.core.sim.TerrainFunctions;
 public final class ColumnSampler {
     public static final int SEA_Y = 63;
     public static final int NO_WATER = Integer.MIN_VALUE;
-    public static final byte LAND = 0, OCEAN = 1, RIVER = 2, LAKE = 3, SALT_FLAT = 4, SALT_LAKE = 5, BEACH = 6;
+    public static final byte LAND = 0, OCEAN = 1, RIVER = 2, LAKE = 3, SALT_FLAT = 4, SALT_LAKE = 5, BEACH = 6, LAVA = 7;
     public static final int MAX = 16;
 
     private final WorldModel model;
@@ -40,7 +40,7 @@ public final class ColumnSampler {
     private final int minY, maxY;
     private final double erosion, hs, invWs, cdet;
     private final int l1cell;
-    private final long sSquig, sErg, sCoast;
+    private final long sSquig, sErg, sCoast, sVolc;
 
     // outputs (index = z * size + x)
     public final int[] surfaceY = new int[MAX * MAX];
@@ -58,6 +58,8 @@ public final class ColumnSampler {
     public final float[] slope = new float[MAX * MAX];
     /** Width (blocks) of that nearest river, 0 if none. */
     public final float[] riverWidth = new float[MAX * MAX];
+    /** Volcanic ground 0..1 (1 near a volcano's summit), for surface materials. */
+    public final float[] volcanic = new float[MAX * MAX];
     public int size, step, minX, minZ;
 
     // L1 node cache
@@ -105,6 +107,7 @@ public final class ColumnSampler {
         this.sSquig = Hash.hash(seed, 0x2E3L);
         this.sErg = Hash.hash(seed, 0x2E4L);
         this.sCoast = Hash.hash(seed, 0x2E5L);
+        this.sVolc = Hash.hash(seed, 0x2E6L);
         this.geo = new Geology(model.l0);
         this.minY = minY;
         this.maxY = maxY;
@@ -125,6 +128,7 @@ public final class ColumnSampler {
         cacheNodes(mx0 - cm, mz0 - cm, mx1 + cm, mz1 + cm);
         buildLattice(mx0, mz0, (size - 1) * ms);
         gatherRivers(mx0, mz0, mx1, mz1);
+        gatherVolcanoes(mx0, mz0, mx1, mz1);
         for (int zz = 0; zz < size; zz++) {
             for (int xx = 0; xx < size; xx++) {
                 column(zz * size + xx, mx0 + xx * ms, mz0 + zz * ms);
@@ -140,7 +144,9 @@ public final class ColumnSampler {
 
     /** Datum (game y) for a position, quantised to 4 blocks. */
     public int datumY(int gx, int gz) {
-        double d = l0.datum(model.toMapX(gx), model.toMapZ(gz));
+        double mx = model.toMapX(gx), mz = model.toMapZ(gz);
+        // the datum is a regional minimum; never let interpolation put it above the local macro surface
+        double d = Math.min(l0.datum(mx, mz), l0.elevation(mx, mz) - 10);
         return SEA_Y + 4 * (int) Math.round(Math.max(0, d) / 4.0);
     }
 
@@ -340,6 +346,58 @@ public final class ColumnSampler {
         segCount++;
     }
 
+    // ------------------------------------------------------------------ volcanoes
+    private int vCount;
+    private final double[] vX = new double[32], vZ = new double[32], vH = new double[32], vR = new double[32], vBase = new double[32], vCrater = new double[32];
+    private final int[] vType = new int[32];
+    private final boolean[] vActive = new boolean[32], vLake = new boolean[32];
+    private final long[] vSeed = new long[32];
+    private static final double V_CELL = 9000, V_MAXR = 3600;  // blocks
+
+    /** Volcanoes near the block being sampled: volcanic arcs (stratovolcanoes), hotspots (shields), rifts (cinder cones). */
+    private void gatherVolcanoes(double mx0, double mz0, double mx1, double mz1) {
+        vCount = 0;
+        double cell = V_CELL * hs, pad = V_MAXR * hs;
+        int i0 = Noise.fastFloor((mx0 - pad) / cell), i1 = Noise.fastFloor((mx1 + pad) / cell);
+        int j0 = Noise.fastFloor((mz0 - pad) / cell), j1 = Noise.fastFloor((mz1 + pad) / cell);
+        for (int j = j0; j <= j1 && vCount < 32; j++) for (int i = i0; i <= i1 && vCount < 32; i++) {
+            long h = Hash.hash(sVolc, i, j);
+            double cx = (i + 0.15 + 0.7 * Hash.unit(h)) * cell, cz = (j + 0.15 + 0.7 * Hash.unit(Hash.mix(h))) * cell;
+            double arc = l0.arc(cx, cz), geo = l0.geothermal(cx, cz), rift = l0.rift(cx, cz);
+            double hot = Noise.smoothstep(0.55, 0.85, geo) * (1 - Noise.smoothstep(0.2, 0.5, arc));
+            double p = Math.min(0.85, 0.75 * Noise.smoothstep(0.3, 0.7, arc) + 0.5 * hot + 0.25 * Noise.smoothstep(0.4, 0.8, rift));
+            if (Hash.unit(Hash.mix(h ^ 0x1L)) >= p) continue;
+            double baseE = l0.elevation(cx, cz);
+            if (baseE < -160) continue;                                  // too deep: seamount, not a mountain
+            // keep clear of large rivers (they would cut the cone)
+            int ci = Noise.fastFloor(cx / l1cell), cj = Noise.fastFloor(cz / l1cell);
+            boolean river = false;
+            int rr = (int) Math.ceil(2600 * hs / l1cell);
+            for (int dj = -rr; dj <= rr && !river; dj++) for (int di = -rr; di <= rr; di++) {
+                int rp = hy.river(ci + di, cj + dj);
+                if (rp != 0) { river = true; break; }
+            }
+            if (river) continue;
+            double u = Hash.unit(Hash.mix(h ^ 0x2L));
+            int type = arc > 0.4 ? 0 : hot > 0.4 ? 1 : 2;
+            double H, R;
+            switch (type) {
+                case 0 -> { H = 200 + 260 * u; R = H * (4.2 + 1.5 * Hash.unit(Hash.mix(h ^ 0x3L))); }
+                case 1 -> { H = 110 + 170 * u; R = H * (11 + 4 * Hash.unit(Hash.mix(h ^ 0x3L))); }
+                default -> { H = 25 + 45 * u; R = H * 4.5; }
+            }
+            R = Math.min(R, V_MAXR);
+            vX[vCount] = cx; vZ[vCount] = cz; vH[vCount] = H; vR[vCount] = R;
+            vBase[vCount] = Math.max(-20, baseE);
+            vCrater[vCount] = type == 2 ? 0.28 : type == 1 ? 0.1 + 0.05 * u : 0.06 + 0.04 * Hash.unit(Hash.mix(h ^ 0x4L));
+            vType[vCount] = type;
+            vActive[vCount] = Hash.unit(Hash.mix(h ^ 0x5L)) < (type == 2 ? 0.1 : 0.3);
+            vLake[vCount] = !vActive[vCount] && baseE > 5 && l0.humidity(cx, cz) > 0.4;
+            vSeed[vCount] = Hash.mix(h ^ 0x6L);
+            vCount++;
+        }
+    }
+
     private boolean nearLake(int i, int j) {
         for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) if (hy.lake(i + di, j + dj) >= 0) return true;
         return false;
@@ -444,6 +502,54 @@ public final class ColumnSampler {
                 } else {
                     double target = lvl + 1 + (0.5 - lk) * 4;
                     if (e < target) e = Noise.lerp(e, target, Noise.smoothstep(0.0, 0.3, lk));
+                }
+            }
+        }
+
+        // volcanoes (before rivers; placement keeps them clear of large rivers)
+        volcanic[idx] = 0;
+        if (vCount > 0) {
+            double qx0 = mx * invWs, qz0 = mz * invWs;
+            for (int v = 0; v < vCount; v++) {
+                double dx = (mx - vX[v]) / hs, dz = (mz - vZ[v]) / hs;           // blocks
+                double r = Math.sqrt(dx * dx + dz * dz);
+                if (r >= vR[v] * 1.15) continue;
+                // irregular outline and radial ribs
+                double th = StrictMath.atan2(dz, dx);
+                double wob = 1 + 0.12 * Noise.fbm(vSeed[v], StrictMath.cos(th) * 2.5, StrictMath.sin(th) * 2.5, 3);
+                double d = r / (vR[v] * wob);
+                if (d >= 1) continue;
+                double H = vH[v], rc = vCrater[v], h;
+                switch (vType[v]) {
+                    case 0 -> { // stratovolcano: concave cone, summit crater
+                        h = d < rc ? H * StrictMath.pow(1 - rc, 1.7) - 0.07 * H * (1 - (d / rc) * (d / rc)) : H * StrictMath.pow(1 - d, 1.7);
+                    }
+                    case 1 -> { // shield: broad convex dome, caldera
+                        double dome = H * StrictMath.pow(1 - d * d, 1.3);
+                        h = d < rc ? H * StrictMath.pow(1 - rc * rc, 1.3) - 0.06 * H * (1 - (d / rc) * (d / rc)) : dome;
+                    }
+                    default -> { // cinder cone: straight sides, deep crater
+                        h = d < rc ? H * (1 - rc) - 0.35 * H * (1 - (d / rc) * (d / rc)) : H * (1 - d);
+                    }
+                }
+                // radial gullies on the flanks (stronger on steep cones)
+                if (d > rc * 1.3 && d < 0.95) {
+                    double ux = dx / Math.max(1, r), uz = dz / Math.max(1, r);
+                    double sl = vType[v] == 1 ? 0.15 : 0.5;
+                    h += gully(qx0, qz0, ux, uz, 40 * cdet, vSeed[v] ^ 0x77L, 0.6) * sl * 6 * Noise.smoothstep(rc, rc * 2.5, d) * (1 - d);
+                }
+                // rise from the local terrain towards the cone's own base level
+                double target = vBase[v] + h;
+                // the cone replaces the local hills (keeping a little of their texture), blending out at its foot
+                double blend = Noise.smoothstep(1.0, 0.55, d);
+                double local = e - base;                     // local relief on top of the macro surface
+                double cone = target + 0.15 * local;
+                e = d < rc ? target : e + (Math.max(cone, d > 0.7 ? e : cone) - e) * blend;
+                volcanic[idx] = (float) Math.max(volcanic[idx], Noise.smoothstep(0.75, 0.25, d));
+                if (d < rc * 0.85) {
+                    double rim = vBase[v] + (vType[v] == 0 ? H * StrictMath.pow(1 - rc, 1.7) : vType[v] == 1 ? H * StrictMath.pow(1 - rc * rc, 1.3) : H * (1 - rc));
+                    if (vActive[v]) { water = (int) Math.floor(rim - 0.08 * H); k = LAVA; }
+                    else if (vLake[v]) { water = (int) Math.floor(rim - 0.04 * H); k = LAKE; }
                 }
             }
         }
@@ -611,8 +717,11 @@ public final class ColumnSampler {
 
         // ---- 6b. sand seas: dunes from ripples to big ridges in hot, dry, flat country
         double seaT = gf[F_TEMP];
-        double erg = Noise.smoothstep(0.32, 0.1, oHum) * Noise.smoothstep(14, 22, seaT) * (1 - mtn) * (1 - 0.8 * karst) * (1 - mesa)
-                * Noise.smoothstep(-0.15, 0.25, Noise.fbm(sErg, mx / 60000.0, mz / 60000.0, 2)) * Noise.smoothstep(2, 12, base);
+        WorldModel.SandMask sm = model.sandMask;
+        double sandy = sm != null ? sm.sand(mx, mz)
+                : Noise.smoothstep(0.32, 0.1, oHum) * Noise.smoothstep(14, 22, seaT); // no biome info (tools): climate guess
+        double erg = sandy * (1 - mtn) * (1 - 0.8 * karst) * (1 - mesa) * Noise.smoothstep(2, 12, base)
+                * (0.35 + 0.65 * Noise.smoothstep(-0.2, 0.3, Noise.fbm(sErg, mx / 60000.0, mz / 60000.0, 2)));
         if (erg > 0.01) e += erg * dunes(qx, qz);
 
         // ---- 7. sea cliffs: the land rises abruptly within a few blocks of the shoreline
@@ -635,27 +744,51 @@ public final class ColumnSampler {
      * windward, steep slip face), crests broken into crescent segments; big ridges + medium dunes + ripples.
      */
     private double dunes(double qx, double qz) {
-        double ang = 0.9 * Noise.fbm(sErg ^ 0x1L, qx / 30000.0, qz / 30000.0, 2);           // wind turns slowly
+        // prevailing wind: one direction per large region (rotation about the region's own origin, so a direction
+        // change never smears far-away coordinates); local wandering of the dune lines comes from a domain warp
+        double R = 60000.0;
+        int ri = Noise.fastFloor(qx / R), rj = Noise.fastFloor(qz / R);
+        double ang = 2 * Math.PI * Hash.unit(Hash.hash(sErg ^ 0x1L, ri, rj));
+        double lx = (qx - ri * R) / cdet, lz = (qz - rj * R) / cdet;                         // game blocks in region
+        lx += 160 * Noise.fbm(sErg ^ 0x9L, qx / (2500.0 * cdet), qz / (2500.0 * cdet), 3);
+        lz += 160 * Noise.fbm(sErg ^ 0xAL, qx / (2500.0 * cdet), qz / (2500.0 * cdet), 3);
+        double wx = StrictMath.cos(ang), wz = StrictMath.sin(ang);
+        double u = lx * wx + lz * wz, v = -lx * wz + lz * wx;                                 // u = downwind
         double size = 0.5 + 0.5 * Noise.fbm(sErg ^ 0x2L, qx / 20000.0, qz / 20000.0, 2);  // small dunes .. big draa
+        double dens = 0.45 + 0.5 * Noise.smoothstep(-0.3, 0.3, Noise.fbm(sErg ^ 0x8L, qx / 9000.0, qz / 9000.0, 2));
         double h = 0;
-        h += (6 + 22 * size) * dune(qx, qz, ang, 420 * cdet, sErg ^ 0x3L);
-        h += (2.5 + 4 * size) * dune(qx, qz, ang + 0.25, 70 * cdet, sErg ^ 0x4L);
-        h += 0.35 * (4 + 10 * size) * dune(qx, qz, ang + 1.05, 260 * cdet, sErg ^ 0x6L);   // secondary set: crossing/star patterns
-        h += 0.9 * dune(qx, qz, ang, 13 * cdet, sErg ^ 0x5L);
+        // megadunes: broad soft-crested ridges across the wind
+        h += (4 + 14 * size) * Noise.ridgedSoft(sErg ^ 0x3L, u / 1400.0, v / 3200.0, 2, 0.25);
+        // crescent dunes (barchans; dense fields merge into barchanoid ridges), two sizes
+        h += crescents(u, v, 120 + 120 * size, 9 + 14 * size, dens, sErg ^ 0x4L);
+        h += crescents(u, v, 34, 2.5 + 1.5 * size, dens, sErg ^ 0x5L);
         return h;
     }
 
-    /** One dune set: curved, segmented crests with a gentle windward and a steep slip face. */
-    private static double dune(double qx, double qz, double ang, double lambda, long seed) {
-        double wx = StrictMath.cos(ang), wz = StrictMath.sin(ang);
-        double u = qx * wx + qz * wz, v = -qx * wz + qz * wx;
-        // bend crests (barchan horns, sinuous ridges) and let them wander
-        double bend = 0.9 * Noise.fbm(seed, u / (lambda * 2.5), v / (lambda * 1.4), 3);
-        double t = u / lambda + bend;
-        double f = t - Math.floor(t);
-        double prof = f < 0.75 ? Noise.smoothstep(0, 0.75, f) : 1 - Noise.smoothstep(0.75, 1.0, f);
-        double seg = Noise.smoothstep(-0.1, 0.4, Noise.fbm(seed ^ 0x7L, u / (lambda * 1.3), v / (lambda * 0.9), 2)); // gaps between crescents
-        return prof * (0.15 + 0.85 * seg);
+    /**
+     * Field of crescent dunes on a jittered grid (L = dune length along the wind, H = height): gentle windward
+     * back, crest, steep slip face, horns trailing downwind; the highest dune wins where they overlap.
+     */
+    private static double crescents(double u, double v, double L, double H, double dens, long seed) {
+        double cw = 1.35 * L;                      // across-wind spacing
+        int ci = Noise.fastFloor(u / L), cj = Noise.fastFloor(v / cw);
+        double best = 0;
+        for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) {
+            long hsh = Hash.hash(seed, ci + di, cj + dj);
+            if (Hash.unit(hsh) > dens) continue;
+            double s = 0.6 + 0.7 * Hash.unit(Hash.mix(hsh));
+            double cu = (ci + di + 0.5 + 0.6 * Hash.signed(Hash.mix(hsh ^ 1))) * L;
+            double cv = (cj + dj + 0.5 + 0.5 * Hash.signed(Hash.mix(hsh ^ 2))) * cw;
+            double a = (u - cu) / (L * s), b = (v - cv) / (0.75 * L * s);
+            if (Math.abs(b) >= 1) continue;
+            double crest = 0.45 * b * b;            // horns bend downwind
+            double hc = H * s * (1 - b * b);       // lower towards the horns
+            double h;
+            if (a < crest) { double t = (crest - a) / 0.95; h = t >= 1 ? 0 : hc * (1 - t) * (1 - t) * (1 + 2 * t); } // windward back
+            else { double t = (a - crest) / 0.2; h = t >= 1 ? 0 : hc * (1 - t * t); }                                  // slip face
+            if (h > best) best = h;
+        }
+        return best;
     }
 
     /**

@@ -176,6 +176,34 @@ public final class BiomeClassifier {
         r.clearN = Noise.fbm(sClear, qx / 700.0, qz / 700.0, 3) + 0.25 * Noise.fbm(sClear ^ 0x3L, qx / 160.0, qz / 160.0, 2);
     }
 
+    /**
+     * The biome patch at a map point as if its ground were ordinary lowland: fills patchId/patchRand and the
+     * lowland climate (r.terrain = LOWLAND); returns the distance (map units) to the patch border. Used to decide
+     * terrain that depends on the patch's biome (dune fields only in sandy biomes).
+     */
+    public double lowlandPatch(double mx, double mz, Result r) {
+        double wx = mx + 0.35 * patch * Noise.fbm(sWarpX, mx / (patch * 1.3), mz / (patch * 1.3), 4);
+        double wz = mz + 0.35 * patch * Noise.fbm(sWarpZ, mx / (patch * 1.3), mz / (patch * 1.3), 4);
+        int ci = Noise.fastFloor(wx / patch), cj = Noise.fastFloor(wz / patch);
+        double d1 = 1e30, d2 = 1e30, s1x = 0, s1z = 0;
+        long id1 = 0;
+        for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) {
+            int ii = ci + di, jj = cj + dj;
+            long hsh = Hash.hash(sPatch, ii, jj);
+            double sx = (ii + 0.15 + 0.7 * Hash.unit(hsh)) * patch, sz = (jj + 0.15 + 0.7 * Hash.unit(Hash.mix(hsh))) * patch;
+            double d = Math.hypot(wx - sx, wz - sz);
+            if (d < d1) { d2 = d1; d1 = d; id1 = hsh; s1x = sx; s1z = sz; } else if (d < d2) d2 = d;
+        }
+        r.patchId = id1;
+        r.patchRand = Hash.unit(Hash.hash(id1, 0x77L));
+        r.border = false; r.zone = ZONE_NONE; r.forestN = 0; r.clearN = 0;
+        r.terrain = LOWLAND;
+        double siteX = Noise.clamp(s1x, 0, m.settings.mapWidth()), siteZ = Noise.clamp(s1z, 0, m.settings.mapHeight());
+        r.temp = l0.seaTemperature(siteX, siteZ) - 50 * MacroL0.LAPSE_PER_BLOCK;
+        r.hum = l0.humidity(siteX, siteZ);
+        return (d2 - d1) * 0.5;
+    }
+
     /** Large-scale relief (dimensionless slope) from the L0 elevation over ~1 km. */
     public double relief(double mx, double mz) {
         double d = 768;

@@ -46,6 +46,10 @@ public final class Geothermal {
         long seed = m.settings.seed();
         LevelChunkSection[] secs = chunk.getSections();
         int cx = cp.x, cz = cp.z;
+        // never near the real surface (datum is regional; steep fronts and deep valleys can sit below it)
+        int[] surf = new int[256];
+        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+            surf[z * 16 + x] = chunk.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR_WG, x, z);
         // 1. lava pools on cave floors in the lava zone (deep caverns get lava lakes, not lava to the ceiling)
         int yLava = datum - lava;
         if (yLava > minY) {
@@ -65,6 +69,7 @@ public final class Geothermal {
                     for (int i = 0; i < 256; i++) {
                         int x = i & 15, z = i >> 4;
                         BlockState st = sec.getBlockState(x, ly, z);
+                        if (y > surf[i] - 40) { run[i] = -1; continue; }
                         if (st.isAir()) {
                             if (run[i] >= 0 && run[i] < pool) { sec.setBlockState(x, ly, z, LAVA, false); run[i]++; }
                             else if (run[i] >= 0) run[i] = Integer.MAX_VALUE / 2;
@@ -91,6 +96,7 @@ public final class Geothermal {
                 for (int i = 0; i < n; i++) {
                     int r = rng.nextInt(256);
                     int x = r & 15, z = r >> 4;
+                    if (y > surf[r] - 30) continue;
                     BlockState st = sec.getBlockState(x, ly, z);
                     if (!(st.is(Blocks.DEEPSLATE) || st.is(Blocks.STONE))) continue;
                     // magma glows (light 3): every block is a light source the light engine must enqueue. Buried hot rock

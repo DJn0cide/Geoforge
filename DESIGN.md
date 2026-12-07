@@ -168,3 +168,23 @@ fill 0.35 ms, surface 0.12 ms, carvers 0.46 ms, features 5.6 ms (geothermal 2.4 
 Nether/End, river currents, upgrading existing worlds, plate-drift history, Still Life, hardcoded-y mods.
 Not done: structure markers in the preview, structure silhouettes in DH LODs, ore deep bonus, per-structure
 absolute/datum opt-out list, separate spacing sliders per structure category.
+
+## Worldgen v5/v6 additions
+- **World scale** (`world_scale`, default 1:2, slider "World"): map units per block = compression x world scale.
+  Macro features (continents, climate, ranges, biome regions) shrink; local detail noise uses detail coordinates
+  (map / world scale) so hills/valleys keep their size in blocks; the L1 hydrology cell is 512 x world scale map
+  units (constant in blocks). Mountain belts in L0 widen by sqrt(world scale) so ranges don't become walls.
+- **Coasts**: near the shoreline the macro surface is sampled through a fractal domain warp of the global L0 field
+  (gulfs/headlands up to ~3 km on fjord/ria coasts, coves and inlets on rugged coasts, smooth elsewhere) plus islets.
+- **Rivers**: per-column squiggle warp (up to ~24 blocks for small streams); river geometry in blocks.
+- **Dunes**: only where the biome patch's lowland biome has a sand surface (`WorldModel.sandMask`, set by the mod;
+  badlands/stratified/beaches excluded). Crescent (barchan) fields on a jittered grid (crest, slip face, downwind
+  horns; dense fields merge into barchanoid ridges) + soft megadunes; one wind direction per 60k region + warp.
+- **Volcanoes**: 9000-block grid; stratovolcanoes in arcs, shields on hotspots, cinder cones in rifts; kept clear of
+  rivers; crater lakes (dormant, humid) or lava (active, `ColumnSampler.LAVA`); radial gullies; volcanic rock on
+  the upper slopes.
+- **Lava safety**: datum <= macro surface - 10; geothermal lava/magma and carver lava never within 30-40 blocks of
+  the column's surface.
+- **LOD trees**: read from each biome's tree features (count/rarity/noise placement, random selectors, trunk
+  height, foliage radius/height, leaf/log blocks, crown shape from the foliage placer); bushes ignored; guesses
+  only when a biome's trees use custom feature types. Instant at startup (~10 ms for ~120 biomes).

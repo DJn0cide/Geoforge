@@ -31,7 +31,8 @@ public final class SurfaceBuilder {
             SNOW_BLOCK = Blocks.SNOW_BLOCK.defaultBlockState(), PACKED_ICE = Blocks.PACKED_ICE.defaultBlockState(),
             PODZOL = Blocks.PODZOL.defaultBlockState(), MYCELIUM = Blocks.MYCELIUM.defaultBlockState(),
             MUD = Blocks.MUD.defaultBlockState(), CLAY = Blocks.CLAY.defaultBlockState(), CALCITE = Blocks.CALCITE.defaultBlockState(),
-            COARSE = Blocks.COARSE_DIRT.defaultBlockState(), SMOOTH_SANDSTONE = Blocks.SMOOTH_SANDSTONE.defaultBlockState();
+            COARSE = Blocks.COARSE_DIRT.defaultBlockState(), BLACKSTONE = Blocks.BLACKSTONE.defaultBlockState(),
+            TUFF = Blocks.TUFF.defaultBlockState(), BASALT_B = Blocks.BASALT.defaultBlockState(), SMOOTH_SANDSTONE = Blocks.SMOOTH_SANDSTONE.defaultBlockState();
 
     private static final ConcurrentHashMap<Holder<Biome>, Spec> CACHE = new ConcurrentHashMap<>();
     private static volatile BiomeTable cachedFor;
@@ -102,6 +103,7 @@ public final class SurfaceBuilder {
         if (kind == ColumnSampler.SALT_FLAT) {
             out[0] = CALCITE; out[1] = SMOOTH_SANDSTONE; return 2;
         }
+        if (kind == ColumnSampler.LAVA) { out[0] = BASALT_B; out[1] = BLACKSTONE; return 4; }
         if (wet) {
             int wd = cs.waterY[idx] - y;
             if (spec.underwater != null) top = spec.underwater;
@@ -118,6 +120,14 @@ public final class SurfaceBuilder {
         // snow from the snow model (slope, exposure, shade), not a height cut-off; biomes whose default top is snow
         // (peaks/slopes) get bare rock or scree where the model says the snow doesn't stay
         double snow = temp > 4 ? 0 : SnowModel.score(m, gx, gz, y, slopeF, curv, dhdz, seed);
+        // volcanic ground: fresh rock near the summit, ash/scoria lower down, ordinary soil on the lower flanks
+        float volc = cs.volcanic[idx];
+        if (volc > 0.15 && snow < SnowModel.FIELD) {
+            double v = volc + 0.25 * (((hsh >>> 17) & 1023) / 1023.0 - 0.5);
+            int pick = (int) ((hsh >>> 40) & 3);
+            if (v > 0.6) { top = pick == 0 ? BLACKSTONE : pick == 1 ? TUFF : BASALT_B; filler = TUFF; }
+            else if (v > 0.35) { top = pick == 0 ? COARSE : pick == 1 ? TUFF : GRAVEL; filler = TUFF; }
+        }
         if (snowOut != null) snowOut[0] = (float) snow;
         boolean defaultSnow = top == SNOW_BLOCK;
         if (snow >= SnowModel.GLACIER && slopeF < 0.6) { top = SNOW_BLOCK; filler = temp < -6 ? PACKED_ICE : SNOW_BLOCK; depth = 5; }

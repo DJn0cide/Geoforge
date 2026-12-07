@@ -47,45 +47,18 @@ final class LodTrees {
     }
 
     private final Map<Holder<Biome>, Cover> cache = new ConcurrentHashMap<>();
-    private final Map<Holder<Biome>, Integer> builtFrom = new ConcurrentHashMap<>();
 
-    /** Tree cover for a biome: from the tree atlas (measured real trees) when available, else built-in guesses. */
+    /** Tree cover for a biome, read from its own tree features (vanilla and modded); built-in guesses as fallback. */
     Cover cover(Holder<Biome> b) {
-        com.geoforge.mod.world.TreeAtlas.Profile p = com.geoforge.mod.world.TreeAtlas.profile(b);
-        if (p != null) {
-            Integer from = builtFrom.get(b);
-            if (from == null || p.chunks >= from * 2) { // (re)build as the profile matures
-                Cover c = fromProfile(p);
-                cache.put(b, c);
-                builtFrom.put(b, Math.max(1, p.chunks));
-                return c;
-            }
-            return cache.get(b);
-        }
-        return cache.computeIfAbsent(b, LodTrees::classify);
+        return cache.computeIfAbsent(b, h -> {
+            Cover c;
+            try { c = TreeFeatures.cover(h); } catch (RuntimeException e) { c = null; }
+            return c != null && (c != NONE || !hasGuess(h)) ? c : classify(h);
+        });
     }
 
-    private static Cover fromProfile(com.geoforge.mod.world.TreeAtlas.Profile p) {
-        double cov = p.coverage();
-        if (cov < 0.01) return NONE;
-        BlockState leaf = state(p.leaf(), Blocks.OAK_LEAVES.defaultBlockState());
-        BlockState log = state(p.log(), Blocks.OAK_LOG.defaultBlockState());
-        double n = Math.max(0.3, p.treesPerChunk());
-        double cell = Math.max(3, Math.min(24, 16 / Math.sqrt(n)));
-        double density = 0.9;
-        double r = Math.max(1, Math.min(6.5, Math.sqrt(cov * cell * cell / (Math.PI * density))));
-        double top = Math.max(3, p.topMean()), sd = p.topSd(), depth = Math.max(1, top - p.bottomMean());
-        String lid = p.leaf() == null ? "" : p.leaf();
-        Shape shape;
-        if (depth < 0.3 * top && r > 2.5) shape = Shape.FLAT;
-        else if (lid.contains("spruce") || lid.contains("pine") || lid.contains("fir") || lid.contains("larch") || lid.contains("cedar")
-                || (depth > 0.6 * top && r < 3)) shape = Shape.CONE;
-        else if (r > 3.5) shape = Shape.WIDE;
-        else shape = Shape.ROUND;
-        double off = shape == Shape.CONE ? 1 : (shape == Shape.FLAT ? 1 : 0.45 * r);
-        int hMin = (int) Math.max(3, Math.round(top - sd - off)), hMax = (int) Math.max(hMin, Math.round(top + sd - off));
-        return new Cover(density, cell, new Species[]{new Species(log, leaf, hMin, hMax, r, shape)}, new double[]{1});
-    }
+    /** Biomes the guesses consider wooded (used when the feature reader found nothing it understands). */
+    private static boolean hasGuess(Holder<Biome> h) { return classify(h) != NONE; }
 
     private static BlockState state(String id, BlockState def) {
         if (id == null) return def;

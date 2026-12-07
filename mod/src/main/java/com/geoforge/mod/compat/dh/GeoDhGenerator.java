@@ -74,7 +74,6 @@ public final class GeoDhGenerator implements IDhApiWorldGenerator {
                                                ExecutorService pool, Consumer<IDhApiFullDataSource> done) {
         return CompletableFuture.runAsync(() -> {
             try {
-                com.geoforge.mod.world.TreeAtlas.awaitSurvey(120); // first LODs wait for the real-tree atlas
                 fill(chunkMinX * 16, chunkMinZ * 16, detail, out);
                 done.accept(out);
             } catch (Throwable t) {
@@ -136,7 +135,8 @@ public final class GeoDhGenerator implements IDhApiWorldGenerator {
                 int wy = cs.waterY[k];
                 if (wy != ColumnSampler.NO_WATER && wy > y) {
                     int rw = wy - minY + 1;
-                    BlockState water = wy - y <= 1 && temperatureBelowFreezing(m, gx, gz, wy) ? Blocks.ICE.defaultBlockState() : Blocks.WATER.defaultBlockState();
+                    BlockState water = cs.kind[k] == ColumnSampler.LAVA ? Blocks.LAVA.defaultBlockState()
+                            : wy - y <= 1 && temperatureBelowFreezing(m, gx, gz, wy) ? Blocks.ICE.defaultBlockState() : Blocks.WATER.defaultBlockState();
                     col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 15, cursor, rw, block(water), bw));
                     cursor = rw;
                 } else if (slope < 3 && (s.mat[0].is(Blocks.GRASS_BLOCK) || s.mat[0].is(Blocks.PODZOL) || s.mat[0].is(Blocks.MYCELIUM)
