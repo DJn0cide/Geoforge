@@ -62,9 +62,9 @@ public final class GeoDhGenerator implements IDhApiWorldGenerator {
         this.air = level == null ? null : DhApi.Delayed.wrapperFactory.getAirBlockStateWrapper();
     }
 
-    // detail 0 (block columns) is never needed from us: within view distance DH builds LODs from the real chunks, and
-    // beyond it 2-block columns look identical but cost ~25x less per area
-    @Override public byte getSmallestDataDetailLevel() { return 1; }
+    // detail 0 must be offered: with N-sized generation off (DH's default) DH asks every generator for full detail and
+    // refuses generators that cannot provide it. Detail 0 is filled from 2-block samples (see fill), so it stays cheap.
+    @Override public byte getSmallestDataDetailLevel() { return 0; }
     @Override public byte getLargestDataDetailLevel() { return 12; }
     @Override public EDhApiWorldGeneratorReturnType getReturnType() { return EDhApiWorldGeneratorReturnType.API_DATA_SOURCES; }
     @Override public boolean runApiValidation() { return true; } // DH checks columns are ordered and gap-free
@@ -99,12 +99,16 @@ public final class GeoDhGenerator implements IDhApiWorldGenerator {
         if (s.model != m) { s.model = m; s.cs = new ColumnSampler(m, GeoChunkGenerator.MIN_Y, GeoChunkGenerator.MIN_Y + GeoChunkGenerator.HEIGHT); }
         ColumnSampler cs = s.cs;
         int half = step >> 1;
-        // one sampling pass for the whole data source (shared region setup: rivers, drainage, lakes, volcanoes)
+        // one sampling pass for the whole data source (shared region setup: rivers, drainage, lakes, volcanoes).
+        // Detail 0 (block columns) is sampled every 2 blocks and each sample fills a 2x2 group: DH only shows these
+        // beyond the real chunks, where it looks the same, at ~1/4 of the cost.
         if (w > ColumnSampler.MAX) throw new IllegalStateException("LOD width " + w);
+        boolean up = detail == 0;
+        int sw = up ? (w + 1) / 2 : w, sstep = up ? 2 : step;
         long tp = System.nanoTime();
-        cs.prepare(x0 + half, z0 + half, w, step);
+        cs.prepare(x0 + half, z0 + half, sw, sstep);
         PREP_NS.addAndGet(System.nanoTime() - tp);
-        System.arraycopy(cs.surfaceY, 0, s.surf, 0, w * w);
+        System.arraycopy(cs.surfaceY, 0, s.surf, 0, sw * sw);
         BiomePicker picker = gen.geoBiomes().picker();
         long seed = m.settings.seed();
         int minY = GeoChunkGenerator.MIN_Y, top = GeoChunkGenerator.HEIGHT;
@@ -113,21 +117,23 @@ public final class GeoDhGenerator implements IDhApiWorldGenerator {
         // materials + biome + trees straight from the prepared sampler
         {
             for (int oz = 0; oz < w; oz++) for (int ox = 0; ox < w; ox++) {
-                int o = oz * w + ox, k = o;
+                int o = oz * w + ox;
+                int sx = up ? ox >> 1 : ox, sz = up ? oz >> 1 : oz;
+                int k = sz * sw + sx;                       // sample index (= o except for upsampled detail 0)
                 int gx = x0 + ox * step + half, gz = z0 + oz * step + half;
                 int y = cs.surfaceY[k];
                 int slope = 0;
-                if (ox > 0) slope = Math.max(slope, Math.abs(y - s.surf[o - 1]));
-                if (ox < w - 1) slope = Math.max(slope, Math.abs(y - s.surf[o + 1]));
-                if (oz > 0) slope = Math.max(slope, Math.abs(y - s.surf[o - w]));
-                if (oz < w - 1) slope = Math.max(slope, Math.abs(y - s.surf[o + w]));
-                slope = slope / step;
+                if (sx > 0) slope = Math.max(slope, Math.abs(y - s.surf[k - 1]));
+                if (sx < sw - 1) slope = Math.max(slope, Math.abs(y - s.surf[k + 1]));
+                if (sz > 0) slope = Math.max(slope, Math.abs(y - s.surf[k - sw]));
+                if (sz < sw - 1) slope = Math.max(slope, Math.abs(y - s.surf[k + sw]));
+                slope = slope / sstep;
                 Holder<Biome> biome = gen.geoBiomes().surface(m, cs, k, gx, gz);
                 SurfaceBuilder.Spec spec = SurfaceBuilder.spec(biome, picker);
-                int oxl = ox > 0 ? o - 1 : o, oxr = ox < w - 1 ? o + 1 : o, ozl = oz > 0 ? o - w : o, ozr = oz < w - 1 ? o + w : o;
-                double dhdx = (s.surf[oxr] - s.surf[oxl]) / (double) (Math.max(1, oxr - oxl) * step);
-                double dhdz = (s.surf[ozr] - s.surf[ozl]) / (double) (Math.max(1, (ozr - ozl) / w) * step);
-                double curv = (s.surf[oxl] + s.surf[oxr] + s.surf[ozl] + s.surf[ozr] - 4.0 * y) / ((double) step * step);
+                int oxl = sx > 0 ? k - 1 : k, oxr = sx < sw - 1 ? k + 1 : k, ozl = sz > 0 ? k - sw : k, ozr = sz < sw - 1 ? k + sw : k;
+                double dhdx = (s.surf[oxr] - s.surf[oxl]) / (double) (Math.max(1, oxr - oxl) * sstep);
+                double dhdz = (s.surf[ozr] - s.surf[ozl]) / (double) (Math.max(1, (ozr - ozl) / sw) * sstep);
+                double curv = (s.surf[oxl] + s.surf[oxr] + s.surf[ozl] + s.surf[ozr] - 4.0 * y) / ((double) sstep * sstep);
                 int depth = Math.abs(SurfaceBuilder.column(m, spec, cs, k, gx, gz, slope, s.mat, seed,
                         Math.max(Math.abs(dhdx), Math.abs(dhdz)), curv, dhdz, null));
                 IDhApiBiomeWrapper bw = biome(biome);

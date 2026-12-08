@@ -270,6 +270,8 @@ public final class SelfTest {
             Object g = Class.forName("com.geoforge.mod.compat.dh.GeoDhGenerator").getConstructor(
                     Class.forName("com.seibel.distanthorizons.api.interfaces.world.IDhApiLevelWrapper"), GeoChunkGenerator.class).newInstance(null, gen);
             var m = g.getClass().getMethod("benchFill", int.class, int.class, int.class, int.class);
+            for (int i = 0; i < 24; i++) m.invoke(g, -60_000 + i * 128, 40_000, 1, 64);     // JIT warm-up, elsewhere
+            ((java.util.concurrent.atomic.AtomicLong) g.getClass().getField("PREP_NS").get(null)).set(0);
             for (int detail : new int[]{0, 1, 2, 3, 4, 6, 8}) {
                 int n = detail <= 2 ? 24 : 12;
                 long t0 = System.nanoTime();
