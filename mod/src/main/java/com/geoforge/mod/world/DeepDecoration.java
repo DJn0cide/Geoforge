@@ -90,6 +90,10 @@ public final class DeepDecoration {
         WorldgenRandom rnd = new WorldgenRandom(new XoroshiroRandomSource(RandomSupport.generateUniqueSeed()));
         LevelChunkSection[] secs = chunk.getSections();
         int minY = chunk.getMinBuildHeight();
+        // the lava zone (see Geothermal / createBiomes) keeps one biome per column and is not decorated
+        var wm = gen.model();
+        double geoF = wm.settings.geothermalStrength() * (0.5 + wm.l0.geothermal(wm.toMapX(cp.getMinBlockX() + 8), wm.toMapZ(cp.getMinBlockZ() + 8)));
+        int yLava = geoF > 0 ? datum - (int) (Geothermal.lavaCaves / geoF) : Integer.MIN_VALUE;
         // survey the slabs first: cave biomes present (with their share) and whether there is open space at all
         List<int[]> slabs = new ArrayList<>();                         // {k, d, total}
         List<Map<Holder<Biome>, int[]>> presents = new ArrayList<>();
@@ -99,6 +103,7 @@ public final class DeepDecoration {
             int lo = d - 127, hi = d + 256;
             if (hi < minY + 16) break;
             if (hi < datum - Geothermal.magmaFull) break;   // magma zone: almost no open caves left
+            if (lo + 192 < yLava) break;                     // mostly in the lava zone
             Map<Holder<Biome>, int[]> present = new IdentityHashMap<>();
             int quarts = 0;
             for (int si = Math.max(0, (lo - minY) >> 4); si <= Math.min(secs.length - 1, (hi - minY) >> 4); si++) {
@@ -158,7 +163,9 @@ public final class DeepDecoration {
                         try {
                             long t0 = Perf.PROFILE_FEATURES ? System.nanoTime() : 0;
                             boolean ok;
-                            FeatureBudget.set(fe.getKey().contains("sculk_patch") ? 0.5 : fe.getKey().contains("replace") ? 0.6 : 1.0);
+                            String key = fe.getKey();
+                            FeatureBudget.set(key.contains("sculk_patch") ? 0.25 : key.contains("lost_caves_surface_replace") ? 0.3
+                                    : key.contains("replace") ? 0.5 : key.contains("ceiling_patch") ? 0.5 : 1.0);
                             try { ok = f.placeWithBiomeCheck(level, gen, rnd, origin); } finally { FeatureBudget.set(1.0); }
                             if (Perf.PROFILE_FEATURES) Perf.feature("deep " + reg.getKey(f), System.nanoTime() - t0);
                             if (DEBUG) STATS.merge(String.valueOf(reg.getKey(f)) + (ok ? " ok" : " no"), 1, Integer::sum);

@@ -76,6 +76,8 @@ public final class ColumnSampler {
     public final byte[] special = new byte[MAX * MAX + 1];
     /** Tree cover factor 0..1 on top of the biome's own density: stand age, burns, windthrow, avalanche tracks. */
     public final float[] treeF = new float[MAX * MAX + 1];
+    /** Dev: blocks the river floodplain fill raised the column by. */
+    public final float[] fillUp = new float[MAX * MAX + 1];
     /** Set on samplers that build erosion tiles (no recursion). */
     public boolean noErosion;
     public int size, step, minX, minZ;
@@ -161,6 +163,7 @@ public final class ColumnSampler {
         if (size >= 4 && !NO_CONTAIN) containLakes(mx0, mz0, ms);
     }
 
+    static final boolean NO_TRIB_CAP = Boolean.getBoolean("geoforge.dev.noTribCap");   // dev comparison only
     static final boolean NO_CONTAIN = Boolean.getBoolean("geoforge.dev.noContain");   // dev comparison only
     private final int[] ringSurf = new int[4 * MAX + 4], ringWater = new int[4 * MAX + 4];
     private final byte[] ringKind = new byte[4 * MAX + 4];
@@ -685,23 +688,23 @@ public final class ColumnSampler {
             // wet climates, and the cool humid belt that was ice-sheet country (Finland, Canada: lake districts)
             // clustered into lake districts rather than sprinkled evenly
             double district = Noise.smoothstep(-0.1, 0.5, Noise.fbm(sLake ^ 0x91L, cx / (60000.0 * hs), cz / (60000.0 * hs), 2));
-            double p = (0.16 * Noise.smoothstep(0.3, 0.85, hum) + 0.5 * Noise.smoothstep(12, 3, t) * Noise.smoothstep(0.35, 0.6, hum)) * district;
+            double p = (0.09 * Noise.smoothstep(0.45, 0.9, hum) + 0.3 * Noise.smoothstep(12, 3, t) * Noise.smoothstep(0.45, 0.7, hum)) * district;
             // cirque tarns: in wet mountains just below the climatic snow line, glaciers scooped bowls into the slopes
             double eMac = l0.elevation(cx, cz);
             double tAlt = l0.temperature(cx, cz, Math.max(0, eMac));
             double tarn = Noise.smoothstep(150, 320, eMac) * Noise.smoothstep(-7, -3, tAlt) * Noise.smoothstep(4, 0, tAlt)
                     * Noise.smoothstep(0.3, 0.55, hum);
-            p = Math.max(p, 0.55 * tarn);
-            // hot springs in geothermal country (Yellowstone, Iceland, Pamukkale)
+            p = Math.max(p, 0.35 * tarn);
+            // hot springs in geothermal country (Yellowstone, Iceland, Pamukkale); rarer where there is little water
             double hot = Noise.smoothstep(0.55, 0.8, l0.geothermal(cx, cz));
-            p = Math.max(p, 0.45 * hot);
+            p = Math.max(p, 0.2 * hot * (0.3 + 0.7 * Noise.smoothstep(0.2, 0.5, hum)));
             // oases: springs where groundwater reaches the surface in hot deserts (few, far apart)
             double oasis = Noise.smoothstep(0.3, 0.15, hum) * Noise.smoothstep(15, 21, t);
-            p = Math.max(p, 0.07 * oasis);
+            p = Math.max(p, 0.012 * oasis);
             // thaw lakes: permafrost lowlands are dotted with shallow lakes, all elongated the same way (the Arctic
             // coastal plains of Alaska and Siberia)
             double thaw = Noise.smoothstep(-3, -7, t) * Noise.smoothstep(-20, -14, t) * Noise.smoothstep(0.2, 0.4, hum);
-            p = Math.max(p, 0.6 * thaw * Noise.smoothstep(150, 40, l0.elevation(cx, cz)));
+            p = Math.max(p, 0.25 * thaw * Noise.smoothstep(150, 40, l0.elevation(cx, cz)));
             p = Math.min(0.9, p * dens);
             if (Hash.unit(Hash.mix(h ^ 0x1L)) >= p) return NO_SITE;
             double baseC = coastBase(cx, cz);
@@ -715,7 +718,7 @@ public final class ColumnSampler {
             double R = tarn > 0.3 ? 14 + 40 * u : 15 + (P_MAXR - 15) * u * u * u;   // mostly small
             double el = 1 + 0.8 * Hash.unit(Hash.mix(h ^ 0x3L));
             double ang = Math.PI * Hash.unit(Hash.mix(h ^ 0x4L));
-            boolean isThaw = thaw > 0.3 && tarn < 0.3, isOasis = !isThaw && oasis > 0.3 && hot < 0.3 && p < 0.1;
+            boolean isThaw = thaw > 0.3 && tarn < 0.3, isOasis = !isThaw && oasis > 0.3 && hot < 0.3 && p < 0.02;
             if (isThaw) {                     // oriented across the prevailing wind of the whole region
                 el = 1.7 + 0.6 * Hash.unit(Hash.mix(h ^ 0x3L));
                 ang = Math.PI * Hash.unit(Hash.hash(sLake ^ 0x7A3L, Noise.fastFloor(cx / (40000.0 * hs)), Noise.fastFloor(cz / (40000.0 * hs))))
@@ -887,6 +890,7 @@ public final class ColumnSampler {
     private void column(int idx, double mx, double mz) {
         special[idx] = 0;
         treeF[idx] = 1;
+        fillUp[idx] = 0;
         flowSp = 0;
         double base = coastBase(mx, mz);   // macro elevation with fractal, regionally rugged shorelines
         macroElev[idx] = (float) base;
@@ -1012,6 +1016,23 @@ public final class ColumnSampler {
             }
         }
 
+        // near the L1 rivers, side valleys bottom out a few blocks under the river's level: a tributary valley cannot be
+        // cut deeper than the river it drains into (else the river ends up perched above filled-in valley floors)
+        if (carve > 0 && !NO_TRIB_CAP && hy.rivers.size() > 0) {
+            double gx2 = mx / l1cell - 0.5, gz2 = mz / l1cell - 0.5;
+            int i2 = Noise.fastFloor(gx2), j2 = Noise.fastFloor(gz2);
+            double tx2 = gx2 - i2, tz2 = gz2 - j2, near = 0, lvl = 1e9;
+            for (int dj = 0; dj <= 1; dj++) for (int di = 0; di <= 1; di++) {
+                int rp = hy.river(i2 + di, j2 + dj);
+                if (rp == 0) continue;
+                near += (di == 0 ? 1 - tx2 : tx2) * (dj == 0 ? 1 - tz2 : tz2);
+                lvl = Math.min(lvl, HydroL1.level(rp));
+            }
+            if (near > 0) {
+                double allowed = Math.max(0, e - (lvl - 4));
+                if (carve > allowed) carve -= (carve - allowed) * Noise.smoothstep(0, 0.5, near);
+            }
+        }
         if (carveKeep > 0) e += (ero - carve) * carveKeep;
 
         // volcanoes (before rivers; placement keeps them clear of large rivers)
@@ -1092,7 +1113,7 @@ public final class ColumnSampler {
             // squiggle warp (blocks): channels wander around the spline; strongest for small streams
             double sqx = Noise.fbm(sSquig, qx / (60.0 * cdet), qz / (60.0 * cdet), 3) + 0.4 * Noise.fbm(sSquig ^ 0x2L, qx / (24.0 * cdet), qz / (24.0 * cdet), 2);
             double sqz = Noise.fbm(sSquig ^ 0x1L, qx / (60.0 * cdet), qz / (60.0 * cdet), 3) + 0.4 * Noise.fbm(sSquig ^ 0x3L, qx / (24.0 * cdet), qz / (24.0 * cdet), 2);
-            double bestD = 1e18, bestW = 0, bestHw = 0, bestSide = 0, bestG = 0, bestFlood = 0;
+            double bestD = 1e18, bestW = 0, bestHw = 0, bestSide = 0, bestG = 0, bestFlood = 0, chanBed = 1e18;
             for (int s = 0; s < segCount; s++) {
                 if (mx < segMinX[s] || mx > segMaxX[s] || mz < segMinZ[s] || mz > segMaxZ[s]) continue;
                 double wsq = Math.min(segWA[s], segWB[s]);
@@ -1126,6 +1147,7 @@ public final class ColumnSampler {
                     // channel cross-section shoaling to nothing at the edge: natural banks, no 1-block step
                     double bed = wl - 0.2 - maxDepth * Math.pow(1 - r * r, 0.8) - fj;
                     e = Math.min(e, bed);
+                    chanBed = Math.min(chanBed, bed);
                     if (k == LAND || k == RIVER) {
                         int wy = (int) Math.floor(wl);
                         if (water == NO_WATER || wy > water) water = wy;
@@ -1186,12 +1208,15 @@ public final class ColumnSampler {
                     bestFlood = segFA[s] + (segFB[s] - segFA[s]) * tAt;
                 }
             }
+            // the channel's own cross-section is authoritative: where dendritic valleys or other detail cut below it, the
+            // bed is built back up (otherwise a narrow stream becomes a slot of water tens of blocks deep)
+            if (k == RIVER && chanBed < 1e17) e = chanBed;
             // no terrain below the nearest river's water outside its channel: dry hollows that dip lower are filled by
             // a gently rising floodplain (prevents rivers perched on embankments across valleys)
             if (k != RIVER && k != LAKE && k != SALT_LAKE && bestD < 1e17 && base > 0.5) { // land only (not the sea at mouths, not lakes)
                 double floor = bestW + 0.3 + Math.max(0, bestSide) * 0.035;
                 floor = Math.min(floor, base + 30);
-                if (e < floor && bestSide < 260) e = Noise.lerp(floor, e, Noise.smoothstep(140, 260, bestSide));
+                if (e < floor && bestSide < 260) { double e0 = e; e = Noise.lerp(floor, e, Noise.smoothstep(140, 260, bestSide)); fillUp[idx] = (float) (e - e0); }
             }
             // levee containment next to the nearest channel
             if (k != RIVER && k != LAKE && k != SALT_LAKE && base > 1.5 && bestD < 3 + bestHw * 0.5 && bestD >= 0) {
@@ -1216,7 +1241,7 @@ public final class ColumnSampler {
                 int ci = Noise.fastFloor(qx / cell), cj = Noise.fastFloor(qz / cell);
                 for (int dj = -1; dj <= 1 && k == LAND; dj++) for (int di = -1; di <= 1; di++) {
                     long hh = Hash.hash(sMeander ^ 0x0B0L, ci + di, cj + dj);
-                    if (Hash.unit(hh) > 0.45) continue;
+                    if (Hash.unit(hh) > 0.13 * (0.25 + 0.75 * Noise.smoothstep(0.3, 0.7, oHum))) continue;
                     double px = (ci + di + Hash.unit(Hash.mix(hh))) * cell, pz = (cj + dj + Hash.unit(Hash.mix(hh ^ 1))) * cell;
                     double rc = (16 + 0.9 * bestHw * Hash.unit(Hash.mix(hh ^ 2)) + 12) * cdet;
                     double wdt = (3 + 0.25 * bestHw) * cdet;

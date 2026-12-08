@@ -221,9 +221,20 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         int qx0 = QuartPos.fromBlock(bx), qz0 = QuartPos.fromBlock(bz);
         double temp = m.l0.seaTemperature(m.toMapX(bx + 8), m.toMapZ(bz + 8));
         double hum = m.l0.humidity(m.toMapX(bx + 8), m.toMapZ(bz + 8));
+        // below the top of the lava zone (geothermal: molten rock, lava lakes, almost no open caves) there is nothing
+        // for cave biomes to decorate: each column keeps the cave biome found at that depth, no per-cell lookups
+        double geoF = m.settings.geothermalStrength() * (0.5 + m.l0.geothermal(m.toMapX(bx + 8), m.toMapZ(bz + 8)));
+        int yDeep = geoF > 0 ? datum - (int) (Geothermal.lavaCaves / geoF) : Integer.MIN_VALUE;
+        @SuppressWarnings("unchecked") Holder<Biome>[] deep = new Holder[16];
+        if (yDeep > GeoChunkGenerator.MIN_Y) for (int k = 0; k < 16; k++) {
+            int y = Math.min(yDeep, surfY[k] - 20) & ~3;
+            Holder<Biome> cave = picker.cave(seed, bx + (k & 3) * 4, y, bz + (k >> 2) * 4, datum - y, temp, hum);
+            deep[k] = cave != null ? cave : surface[k];
+        }
         chunk.fillBiomesFromNoise((qx, qy, qz, sampler) -> {
             int k = ((qz - qz0) & 3) * 4 + ((qx - qx0) & 3);
             int y = qy << 2;
+            if (y < yDeep && deep[k] != null) return deep[k];
             if (y < surfY[k] - 16) {
                 Holder<Biome> cave = picker.cave(seed, qx << 2, y, qz << 2, datum - y, temp, hum);
                 if (cave != null) return cave;

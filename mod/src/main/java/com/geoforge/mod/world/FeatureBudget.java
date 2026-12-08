@@ -27,7 +27,7 @@ public final class FeatureBudget {
         c[0] = FACTORS.computeIfAbsent(pf, f -> {
             var key = level.registryAccess().registryOrThrow(Registries.PLACED_FEATURE).getKey(f);
             String id = key == null ? "" : key.toString();
-            if (id.startsWith("natures_spirit:") && id.contains("cliff")) return 0.6;   // nested counts: ~0.36 of the tries
+            if (id.startsWith("natures_spirit:") && id.contains("cliff")) return 0.45;  // nested counts: ~0.2 of the tries
             return 1.0;
         });
         return prev;

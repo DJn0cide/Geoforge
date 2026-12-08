@@ -338,3 +338,15 @@ surface rules, the tree mixin (`TreeMask`, per chunk from surface building to de
 
 Cost: terrain sampling +9% (1.04 -> 1.13 ms per chunk prepare, single thread); chunk generation at spawn 46.9 ms per
 chunk wall (was ~44). `LandformCensus` (core CLI) reports how common each landform is with example coordinates.
+
+### v10 fixes: river slots, lake counts, lava-zone biomes, decoration cost
+
+- River channels: the channel's cross-section is authoritative (raised as well as lowered). Dendritic side valleys cut
+  up to ~70 blocks below a river's level, leaving narrow streams as water-filled slots 60 blocks deep. Near L1 rivers
+  the side valleys are also limited to a few blocks below the river's level (-27% raised valley-floor fill).
+- Lakes: oxbows were most of the lake water (45% of floodplain cells, even in deserts): now ~13%, scaled down in dry
+  climates. Ponds: fewer in humid and cool country, oases 0.012 per cell, hot springs fewer where dry, thaw lakes
+  halved. Measured on a 19-plate, world-scale-1.5 world: lake water on dry land 0.14-0.55% -> 0-0.05%.
+- Below the top of the lava zone each column keeps one cave biome (no per-cell 3D lookups) and is not deep-decorated.
+- Deep sculk patches, YUNG lost-caves sandstone spheres and ceiling patches, and Nature's Spirit cliff outcrops run
+  fewer times. Spawn: 49.5 -> 36.9 ms per chunk (wall, C2ME).
