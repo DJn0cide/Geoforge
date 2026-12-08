@@ -286,3 +286,55 @@ absolute/datum opt-out list, separate spacing sliders per structure category.
   (`FeatureBudget` + `CountPlacementMixin`: Nature's Spirit cliff outcrops thinned, deep sculk/replace passes reduced,
   YUNG `*_replace_2` duplicates skipped in deep slabs); deep slabs without open caves skipped. Spawn 83 -> 44 ms and
   alpine 112 -> 64 ms per chunk (wall, with C2ME/Lithium).
+
+## Fast travel and server capacity
+
+Measured with `-Ptravel=speeds -Pradius=8` (simulated player flying in a straight line through fresh terrain, ticket
+loading like a real player, 12 GB heap, C2ME/Lithium, Ryzen 7 7800X3D, C2ME's default 7 worker threads):
+
+| speed (blocks/s) | chunks/s needed | holes in view (avg / max of 255) | next to player |
+|---|---|---|---|
+| 25 | 38 | 0 / 0 | 0 |
+| 50 | 64 | 0 / 0 | 0 |
+| 100 | 117 | 2.6 / 89 | 0 |
+| 150 | 171 | 34 / 125 | up to 6 |
+| 200 | 223 | 185 / 245 | up to 25 |
+
+With a 6 GB heap 200 blocks/s ran the server out of memory (in-flight 2512-block-tall proto-chunks pile up). Chunks
+are ~55 KB on disk and ~32 KB compressed on the wire (199 KB raw), so a player at 100 blocks/s pulls ~3.7 MB/s.
+
+`TravelGovernor` (config/geoforge/travel.json): caps players and their vehicles at `maxSpeed` (default 100), slows
+them in proportion when the chunks ~1.5 s ahead are not generated, holds them at the last safe spot rather than letting
+them enter an ungenerated chunk, and caps everyone at `lowMemorySpeed` (30) while the heap is over 85% full.
+
+## Worldgen v10: landforms, disturbance, wetlands, seas, underground water
+
+The sampler tags each column with a landform (`ColumnSampler.special`, SP_*) and a tree cover factor (`treeF`). The
+surface rules, the tree mixin (`TreeMask`, per chunk from surface building to decoration), the DH LODs (materials and
+`LodTrees` density) and the biome picker all read them, so chunks and LODs agree. Shapes are in `shapeForms` (inside
+`detail`), tags in `surfaceForms` (after rivers and lakes).
+
+- Mountains: avalanche tracks (treeless strips down the couloirs of snowy forested slopes, widening into fans),
+  landslide scars (scarp plus debris lobe on steep wet slopes), boulders on scree, slide debris and track fans.
+- Forests: stand age field (`BiomeClassifier.standAge`, young stands thinner, the oldest switch to an old-growth
+  variant when one exists), burn scars in dry-summer and boreal forests (charred snags, fallen trunks, survivors at the
+  edges, unburnt islands), windthrow patches (fallen trunks with root plates). Ecotones: within ~150 blocks of a biome
+  patch border the two patches interfinger in clumps of 4x4 biome cells, so neighbouring forests mix.
+- Wetlands: peat bogs on cool wet flat hollows (moss, mud, sunken pools), salt marsh and mangroves on sheltered low
+  coasts with dendritic tidal creeks; these force the wetland biome class. Pools use the new `POOL` kind: standing
+  water that keeps the land biome; neighbouring pools are levelled to the lowest one in `containLakes`.
+- Seas: fringing reefs and atolls (warm water) with coral and fans, seamounts, submarine canyons down the continental
+  slope, kelp forests on cool rocky shelves, seagrass meadows.
+- Deserts: wadi floors (axis of the main drainage valleys in arid land), desert pavement, oases (a pond type in hot
+  deserts, palms and reeds), yardangs aligned with the dune wind, inselbergs on old dry shields.
+- Tundra: patterned ground (5-block frost polygons), pingos, thaw lakes (oriented elliptic ponds in permafrost).
+- Volcanic: young lava flows (constant-width tongues running down active cones and shields, lobed fronts), obsidian
+  near strato vents, fumarole fields (sulphur, magma pits), geyser vents and bubbling pools at hot springs.
+- Underground water (`KarstRivers`, limestone chunks): rivers at the regional water table with dripstone, open where
+  the roof is thin and spilling out as springs on valley sides; cenotes in warm karst; springs at the foot of
+  limestone and chalk walls.
+- Rock: chalk province (white cliffs with flint bands), columnar basalt on volcanic cliffs and causeway steps on
+  volcanic shores, granite tors on old uplands.
+
+Cost: terrain sampling +9% (1.04 -> 1.13 ms per chunk prepare, single thread); chunk generation at spawn 46.9 ms per
+chunk wall (was ~44). `LandformCensus` (core CLI) reports how common each landform is with example coordinates.

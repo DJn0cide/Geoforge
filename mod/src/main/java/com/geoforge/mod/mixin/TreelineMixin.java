@@ -38,6 +38,7 @@ public abstract class TreelineMixin {
         int hx = Math.abs(level.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, p.getX() + 2, p.getZ()) - level.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, p.getX() - 2, p.getZ()));
         int hz = Math.abs(level.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, p.getX(), p.getZ() + 2) - level.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, p.getX(), p.getZ() - 2));
         keep *= Noise.smoothstep(7, 4, Math.max(hx, hz));      // > ~1.5 blocks rise per block: a wall
+        keep *= com.geoforge.mod.world.TreeMask.at(p.getX(), p.getZ());   // stand age, burns, windthrow, avalanche tracks
         if (keep >= 1) return;
         double u = Hash.unit(Hash.hash(m.settings.seed() ^ 0x7EEL, p.getX(), p.getY(), p.getZ()));
         if (u >= keep) cir.setReturnValue(false);

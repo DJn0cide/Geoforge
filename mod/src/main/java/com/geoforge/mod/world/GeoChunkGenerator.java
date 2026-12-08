@@ -211,6 +211,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
             cl.classify(gx, gz, cs.surfaceY[k], cs.kind[k], r);
             cl.riparian(gx, gz, cs.surfaceY[k], cs.riverDist[k], cs.riverRise[k], cs.riverWidth[k], r);
             cl.landscape(gx, gz, cs.topo[k], cs.slope[k], r);
+            BiomeClassifier.special(cs.special[k], r);
             r.aspect = cs.aspect[k];
             surface[k] = picker.pick(r);
             surfY[k] = cs.surfaceY[k];
@@ -322,6 +323,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         long seed = m.settings.seed();
         BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
         float[] snowScores = new float[256], snowTmp = new float[1];
+        boolean[] scree = new boolean[256];
         // rock province of this chunk (lithology varies over tens of km)
         double[] gf = scratch.get().geo;
         new com.geoforge.core.model.Geology(m.l0).sample(m.toMapX(bx + 8), m.toMapZ(bz + 8), gf, 0);
@@ -357,7 +359,8 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
                 int exposed = Math.min(96, y - lowN);
                 boolean rocky = !banded && mat[0] != SurfaceBuilder.SAND && mat[0] != SurfaceBuilder.RED_SAND
                         && cs.waterY[k] == ColumnSampler.NO_WATER && cs.kind[k] != ColumnSampler.LAVA;
-                if (rocky && mat[0] == SurfaceBuilder.STONE) mat[0] = SurfaceBuilder.rock(province, bx + x, y, bz + z, seed);
+                byte sp = cs.special[k];
+                if (rocky && mat[0] == SurfaceBuilder.STONE) mat[0] = SurfaceBuilder.wallRock(province, sp, bx + x, y, bz + z, seed, m);
                 if (rocky && mat[1] == SurfaceBuilder.STONE) mat[1] = mat[0];
                 // talus: scree aprons at the foot of rock walls (higher ground close by, moderate slope)
                 if (rocky && slopeF < 1.3 && (mat[0] == SurfaceBuilder.GRASS || mat[0] == SurfaceBuilder.DIRT
@@ -370,7 +373,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
                     }
                     long hh = Hash.hash(seed ^ 0x7A1L, bx + x, bz + z);
                     double p = com.geoforge.core.math.Noise.smoothstep(6, 16, hiN - y);
-                    if (p > 0 && ((hh >>> 40) & 1023) / 1023.0 < p) { mat[0] = SurfaceBuilder.scree(province, hh); mat[1] = SurfaceBuilder.GRAVEL; }
+                    if (p > 0 && ((hh >>> 40) & 1023) / 1023.0 < p) { mat[0] = SurfaceBuilder.scree(province, hh); mat[1] = SurfaceBuilder.GRAVEL; scree[k] = true; }
                 }
                 for (int d = 0; d < depth; d++) {
                     int yy = y - d;
@@ -386,7 +389,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
                         mp.set(bx + x, yy, bz + z);
                         BlockState cur = chunk.getBlockState(mp);
                         if (!cur.is(Blocks.STONE) && !cur.is(Blocks.DEEPSLATE)) continue;
-                        chunk.setBlockState(mp, SurfaceBuilder.rock(province, bx + x, yy, bz + z, seed), false);
+                        chunk.setBlockState(mp, SurfaceBuilder.wallRock(province, sp, bx + x, yy, bz + z, seed, m), false);
                     }
                 }
                 // frozen water surface
@@ -401,7 +404,9 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
             }
         }
         SnowModel.put(pos.x, pos.z, snowScores);
-        alpineFlowersAndFalls(chunk, cs, m, seed, snowScores);
+        TreeMask.put(pos.x, pos.z, java.util.Arrays.copyOf(cs.treeF, 256));
+        alpineFlowersAndFalls(chunk, cs, m, seed, snowScores, province);
+        SurfaceDetails.apply(chunk, cs, m, seed, province, scree, snowScores);
         Roads.paint(this, chunk, cs, seed);
         Perf.record(Perf.SURFACE, System.nanoTime() - t0);
     }
@@ -415,7 +420,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
      * Alpine meadows get flowers just below and above the treeline; and where a rock wall drops into a humid valley,
      * a spring at its lip feeds a waterfall down the face into a plunge pool.
      */
-    private void alpineFlowersAndFalls(ChunkAccess chunk, ColumnSampler cs, WorldModel m, long seed, float[] snow) {
+    private void alpineFlowersAndFalls(ChunkAccess chunk, ColumnSampler cs, WorldModel m, long seed, float[] snow, int province) {
         int bx = chunk.getPos().getMinBlockX(), bz = chunk.getPos().getMinBlockZ();
         BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
         int bestK = -1, bestDrop = 0, bestLow = 0;
@@ -439,14 +444,25 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
                 if (y - low > bestDrop) { bestDrop = y - low; bestK = k; bestLow = low; }
             }
         }
-        if (bestK < 0 || bestDrop < 14) return;
+        // limestone and chalk: rain sinks into the rock and comes out again as springs at the foot of the walls
+        boolean karst = province == 0 || province == 4;
+        if (bestK < 0 || bestDrop < (karst ? 7 : 14)) return;
         double hum = m.l0.humidity(m.toMapX(bx + 8), m.toMapZ(bz + 8));
-        if (hum < 0.4 || Hash.unit(Hash.hash(seed ^ 0xFA11L, chunk.getPos().x, chunk.getPos().z)) > 0.12 + 0.2 * (hum - 0.4)) return;
+        double roll = Hash.unit(Hash.hash(seed ^ 0xFA11L, chunk.getPos().x, chunk.getPos().z));
         int x = bestK & 15, z = bestK >> 4, top = cs.surfaceY[bestK];
         int[] nk = {bestK - 1, bestK + 1, bestK - 16, bestK + 16};
         int lk = nk[0];
         for (int q : nk) if (cs.surfaceY[q] < cs.surfaceY[lk]) lk = q;
         int lx = lk & 15, lz = lk >> 4;
+        if (karst && hum > 0.3 && roll < 0.22 + 0.3 * (hum - 0.3)) {
+            mp.set(bx + x, bestLow + 1, bz + z);                                       // the spring mouth in the wall
+            chunk.setBlockState(mp, Blocks.WATER.defaultBlockState(), false);
+            chunk.markPosForPostprocessing(mp);
+            mp.set(bx + x, bestLow + 2, bz + z);
+            if (!chunk.getBlockState(mp).isAir()) chunk.setBlockState(mp, Blocks.MOSSY_COBBLESTONE.defaultBlockState(), false);
+            return;
+        }
+        if (hum < 0.4 || roll > 0.12 + 0.2 * (hum - 0.4)) return;
         BlockState falling = Blocks.WATER.defaultBlockState().setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL, 8);
         mp.set(bx + x, top, bz + z);
         chunk.setBlockState(mp, Blocks.WATER.defaultBlockState(), false);              // spring at the lip
@@ -516,7 +532,9 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         }
         Perf.record(Perf.CARVE, System.nanoTime() - t0);
         if (step == GenerationStep.Carving.AIR) {
-            Caverns.apply(this, chunk, cs.datumY(cp.getMinBlockX() + 8, cp.getMinBlockZ() + 8));
+            int datum = cs.datumY(cp.getMinBlockX() + 8, cp.getMinBlockZ() + 8);
+            Caverns.apply(this, chunk, datum);
+            KarstRivers.apply(this, chunk, datum);
             LavaTubes.apply(this, chunk, cs);
         }
     }
@@ -575,6 +593,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
             DeepDecoration.apply(this, level, chunk, datum);
         } finally {
             SnowModel.drop(cp.x, cp.z);
+            TreeMask.drop(cp.x, cp.z);
             OreContext.clear();
             Datum.restore(prev);
         }

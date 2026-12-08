@@ -180,7 +180,121 @@ public final class SelfTest {
         Geoforge.LOG.info("SELFTEST preview sites ({}): {}", pv.size(), pc);
     }
 
+    /**
+     * Travel benchmark (-Dgeoforge.selftest.travel=speeds): a simulated player flies in a straight line at each speed
+     * (blocks/s, real time) for 25 s; every chunk entering the view radius is requested at once (FULL, lighting
+     * included), generated in parallel like real loading. Reports throughput and how far generation falls behind.
+     */
+    private static void travel(MinecraftServer server, String speeds, int radius) {
+        ServerLevel level = server.overworld();
+        var cache = level.getChunkSource();
+        int lane = 0;
+        for (String sp : speeds.split(":")) {
+            double v = Double.parseDouble(sp);
+            int z0 = 60_000 + 8_000 * lane++;                       // fresh terrain for every run
+            double x0 = -40_000;
+            java.util.Set<Long> seen = new java.util.HashSet<>();
+            long t0 = System.nanoTime();
+            int maxBacklog = 0, lagChunks = 0, loops = 0, samples = 0;
+            long busy = 0, sumMissing = 0;
+            double dur = 25;
+            net.minecraft.world.level.ChunkPos ticket = null;
+            int cx = 0, cz = z0 >> 4;
+            while (true) {
+                double t = (System.nanoTime() - t0) / 1e9;
+                if (t > dur) break;
+                cx = (int) Math.floor((x0 + v * t) / 16);
+                net.minecraft.world.level.ChunkPos here = new net.minecraft.world.level.ChunkPos(cx, cz);
+                if (!here.equals(ticket)) {                           // move the player's load ticket
+                    cache.addRegionTicket(net.minecraft.server.level.TicketType.FORCED, here, radius, here);
+                    if (ticket != null) cache.removeRegionTicket(net.minecraft.server.level.TicketType.FORCED, ticket, radius, ticket);
+                    ticket = here;
+                }
+                for (int dz = -radius; dz <= radius; dz++) for (int dx = -radius; dx <= radius; dx++)
+                    seen.add(((long) (cx + dx) << 32) ^ ((cz + dz) & 0xFFFFFFFFL));
+                long tick0 = System.nanoTime(), until = tick0 + 50_000_000L;
+                while (System.nanoTime() < until) {
+                    long b0 = System.nanoTime();
+                    if (cache.pollTask()) busy += System.nanoTime() - b0; else Thread.onSpinWait();
+                }
+                loops++;
+                if (t < 3) continue;                                    // warm-up
+                int missing = 0, missingNear = 0;
+                for (int dz = -radius; dz <= radius; dz++) for (int dx = -radius; dx <= radius - 2; dx++) {   // not the leading edge
+                    if (cache.getChunkNow(cx + dx, cz + dz) == null) {
+                        missing++;
+                        if (Math.abs(dx) <= 2 && Math.abs(dz) <= 2) missingNear++;
+                    }
+                }
+                maxBacklog = Math.max(maxBacklog, missing);
+                sumMissing += missing; samples++;
+                lagChunks = Math.max(lagChunks, missingNear);
+            }
+            double secs = (System.nanoTime() - t0) / 1e9;
+            int missingEnd = 0;
+            for (int dz = -radius; dz <= radius; dz++) for (int dx = -radius; dx <= radius; dx++) if (cache.getChunkNow(cx + dx, cz + dz) == null) missingEnd++;
+            Geoforge.LOG.info(String.format("SELFTEST travel %.0f blocks/s, view radius %d: %.1f chunks/s needed; holes in view behind the leading edge: "
+                            + "avg %.1f, max %d (of %d); missing next to the player: max %d; main thread busy %.0f%%",
+                    v, radius, seen.size() / secs, samples > 0 ? (double) sumMissing / samples : 0, maxBacklog, (2 * radius + 1) * (2 * radius - 1),
+                    lagChunks, 100.0 * busy / ((System.nanoTime() - t0) * 1.0)));
+            // size of what a client receives per chunk (chunk + light packet), raw and compressed
+            if (lane == 1) {
+                long raw = 0, comp = 0; int n = 0;
+                for (int dz = -2; dz <= 2; dz++) for (int dx = -6; dx <= -2; dx++) {
+                    var ch = cache.getChunkNow(cx + dx, cz + dz);
+                    if (ch == null) continue;
+                    var pkt = new net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket(ch, level.getLightEngine(), null, null);
+                    var buf = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), server.registryAccess());
+                    net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket.STREAM_CODEC.encode(buf, pkt);
+                    byte[] b = new byte[buf.readableBytes()];
+                    buf.readBytes(b);
+                    java.util.zip.Deflater d = new java.util.zip.Deflater();
+                    d.setInput(b); d.finish();
+                    byte[] out = new byte[b.length + 64];
+                    int c = 0; while (!d.finished()) c += d.deflate(out);
+                    d.end();
+                    raw += b.length; comp += c; n++;
+                }
+                if (n > 0) Geoforge.LOG.info(String.format("SELFTEST chunk packet: %d KB raw, %d KB compressed per chunk (avg of %d)", raw / n / 1024, comp / n / 1024, n));
+            }
+            if (ticket != null) cache.removeRegionTicket(net.minecraft.server.level.TicketType.FORCED, ticket, radius, ticket);
+            long until = System.nanoTime() + 10_000_000_000L;
+            while (System.nanoTime() < until) if (!cache.pollTask()) Thread.onSpinWait();
+        }
+    }
+
+    /** DH LOD benchmark (-Dgeoforge.selftest.dhbench=true): time the LOD computation per detail level. */
+    private static void dhBench(MinecraftServer server) {
+        if (!(server.overworld().getChunkSource().getGenerator() instanceof GeoChunkGenerator gen)) return;
+        try {
+            Object g = Class.forName("com.geoforge.mod.compat.dh.GeoDhGenerator").getConstructor(
+                    Class.forName("com.seibel.distanthorizons.api.interfaces.world.IDhApiLevelWrapper"), GeoChunkGenerator.class).newInstance(null, gen);
+            var m = g.getClass().getMethod("benchFill", int.class, int.class, int.class, int.class);
+            for (int detail : new int[]{0, 1, 2, 3, 4, 6, 8}) {
+                int n = detail <= 2 ? 24 : 12;
+                long t0 = System.nanoTime();
+                for (int i = 0; i < n; i++) {
+                    int span = 64 << detail;
+                    m.invoke(g, 30_000 + i * span, -20_000 + (detail * 7919) % 50_000, detail, 64);
+                }
+                var cls = g.getClass();
+                long prep = ((java.util.concurrent.atomic.AtomicLong) cls.getField("PREP_NS").get(null)).getAndSet(0);
+                Geoforge.LOG.info(String.format("SELFTEST dh-lod detail %d (%d blocks per column): %.1f ms per 64x64 LOD (terrain sampling %.1f)",
+                        detail, 1 << detail, (System.nanoTime() - t0) / 1e6 / n, prep / 1e6 / n));
+            }
+        } catch (Throwable t) {
+            Geoforge.LOG.error("dh bench failed", t);
+        }
+    }
+
     public static void run(MinecraftServer server) {
+        if (Boolean.getBoolean("geoforge.selftest.dhbench")) { dhBench(server); server.halt(false); return; }
+        String travelProp = System.getProperty("geoforge.selftest.travel");
+        if (travelProp != null && !travelProp.isEmpty()) {
+            travel(server, travelProp, Integer.getInteger("geoforge.selftest.radius", 8));
+            if (!Boolean.getBoolean("geoforge.selftest.keep")) server.halt(false);
+            return;
+        }
         String prop = System.getProperty("geoforge.selftest");
         if (prop == null || prop.isEmpty()) return;
         String[] parts = prop.split(",");

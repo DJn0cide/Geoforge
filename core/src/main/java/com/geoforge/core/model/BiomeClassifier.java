@@ -31,6 +31,21 @@ public final class BiomeClassifier {
         public int zone;
         /** Patchiness noises for forest patches inside open biomes and clearings inside forests (~[-1,1]). */
         public double forestN, clearN;
+        /** Forest stand age 0 (young regrowth) .. 1 (old growth). */
+        public double age;
+    }
+
+    /** Forest stand age at a game position, 0 (young) .. 1 (old growth); shared by the sampler and the biome picker. */
+    public static double standAge(long worldSeed, double gx, double gz) {
+        long s = Hash.hash(worldSeed, 0xA6E1L);
+        double n = Noise.fbm(s, gx / 900.0, gz / 900.0, 3) + 0.3 * Noise.fbm(s ^ 0x5L, gx / 210.0, gz / 210.0, 2);
+        return Noise.smoothstep(-0.5, 0.5, n);
+    }
+
+    /** Wetland landforms of the sampler (bogs, salt marsh, mangroves) take wetland biomes whatever the class. */
+    public static void special(byte sp, Result r) {
+        if ((sp == ColumnSampler.SP_BOG || sp == ColumnSampler.SP_MARSH || sp == ColumnSampler.SP_MANGROVE)
+                && (r.terrain == LOWLAND || r.terrain == COAST || r.terrain == UPLAND || r.terrain == WETLAND)) r.terrain = WETLAND;
     }
 
     public static final int ZONE_NONE = 0, ZONE_SUMMIT = 1, ZONE_SLOPE = 2, ZONE_VALLEY = 3;
@@ -90,7 +105,7 @@ public final class BiomeClassifier {
         int ci = Noise.fastFloor(wx / patch), cj = Noise.fastFloor(wz / patch);
         double d1 = 1e30, d2 = 1e30;
         long id1 = 0, id2 = 0;
-        double s1x = 0, s1z = 0;
+        double s1x = 0, s1z = 0, s2x = 0, s2z = 0;
         for (int dj = -1; dj <= 1; dj++) {
             for (int di = -1; di <= 1; di++) {
                 int ii = ci + di, jj = cj + dj;
@@ -99,8 +114,20 @@ public final class BiomeClassifier {
                 double sz = (jj + 0.15 + 0.7 * Hash.unit(Hash.mix(hsh))) * patch;
                 double dx = wx - sx, dz = wz - sz;
                 double d = Math.sqrt(dx * dx + dz * dz);
-                if (d < d1) { d2 = d1; id2 = id1; d1 = d; id1 = hsh; s1x = sx; s1z = sz; }
-                else if (d < d2) { d2 = d; id2 = hsh; }
+                if (d < d1) { d2 = d1; id2 = id1; s2x = s1x; s2z = s1z; d1 = d; id1 = hsh; s1x = sx; s1z = sz; }
+                else if (d < d2) { d2 = d; id2 = hsh; s2x = sx; s2z = sz; }
+            }
+        }
+        // ecotones: near a patch border the two neighbours interfinger in groves and outliers (per 4x4 biome cell,
+        // clumped), so forests of different species mix over ~100 blocks instead of meeting along a line
+        double eco = Math.min(600, 0.08 * patch), halfGap = (d2 - d1) * 0.5;
+        if (halfGap < eco) {
+            int qxB = gx >> 2, qzB = gz >> 2;
+            double clump = 0.5 + 0.5 * Noise.fbm(sPatch ^ 0xEC1L, qxB / 9.0, qzB / 9.0, 2);
+            double u = Hash.unit(Hash.hash(sPatch ^ 0xEC0L, qxB, qzB));
+            if (0.75 * clump + 0.25 * u < 0.5 * (1 - halfGap / eco)) {
+                long t = id1; id1 = id2; id2 = t;
+                double tx = s1x, tz = s1z; s1x = s2x; s1z = s2z; s2x = tx; s2z = tz;
             }
         }
         r.patchId = id1;
@@ -184,7 +211,7 @@ public final class BiomeClassifier {
      */
     public void landscape(int gx, int gz, double topo, double slope, Result r) {
         r.zone = ZONE_NONE;
-        r.forestN = 0; r.clearN = 0;
+        r.forestN = 0; r.clearN = 0; r.age = 0;
         r.slope = slope;
         r.aspect = 0;
         if (r.terrain != LOWLAND && r.terrain != UPLAND && r.terrain != PLATEAU && r.terrain != MOUNTAIN) return;
@@ -195,6 +222,7 @@ public final class BiomeClassifier {
         if (topo + j > 0.42 && slope < 0.45) r.zone = ZONE_SUMMIT;
         else if (topo + j < -0.35) r.zone = ZONE_VALLEY;
         else if (slope > 0.12) r.zone = ZONE_SLOPE;
+        r.age = standAge(m.settings.seed(), gx, gz);
         r.forestN = Noise.fbm(sForest, qx / 1100.0, qz / 1100.0, 3) + 0.25 * Noise.fbm(sForest ^ 0x3L, qx / 240.0, qz / 240.0, 2);
         r.clearN = Noise.fbm(sClear, qx / 700.0, qz / 700.0, 3) + 0.25 * Noise.fbm(sClear ^ 0x3L, qx / 160.0, qz / 160.0, 2);
     }

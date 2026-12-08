@@ -19,10 +19,14 @@ loom {
     accessWidenerPath = file('src/main/resources/geoforge.accesswidener')
     runs {
         server {
-            vmArgs '-Xmx6G'
+            // like the real server (ServeurMinecraft/start.bat): 12 GB, generational ZGC
+            vmArgs '-Xmx12G', '-XX:+UseZGC', '-XX:+ZGenerational'
             if (project.hasProperty('structures')) vmArg "-Dgeoforge.selftest.structures=${project.property('structures')}"
             if (project.hasProperty('survey')) vmArg "-Dgeoforge.selftest.survey=true"
             if (project.hasProperty('roads')) vmArg "-Dgeoforge.selftest.roads=true"
+            if (project.hasProperty('dhbench')) vmArg "-Dgeoforge.selftest.dhbench=true"
+            if (project.hasProperty('travel')) vmArg "-Dgeoforge.selftest.travel=${project.property('travel')}"
+            if (project.hasProperty('radius')) vmArg "-Dgeoforge.selftest.radius=${project.property('radius')}"
             if (project.hasProperty('profile')) vmArg "-Dgeoforge.profileFeatures=true"
             if (project.hasProperty('ores')) vmArg "-Dgeoforge.ores=${project.property('ores')}"
             if (project.hasProperty('selftest')) {

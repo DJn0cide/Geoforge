@@ -125,6 +125,15 @@ public final class SurfaceBuilder {
         if (kind == ColumnSampler.LAVA) { out[0] = BASALT_B; out[1] = BLACKSTONE; return 4; }
         if (wet) {
             int wd = cs.waterY[idx] - y;
+            int rr = (int) ((hsh >>> 36) & 15);
+            switch (sp) {
+                case ColumnSampler.SP_REEF -> { out[0] = rr < 11 ? CORALS[rr % CORALS.length] : rr < 14 ? SAND : GRAVEL; out[1] = SAND; return 3; }
+                case ColumnSampler.SP_KELP -> { out[0] = rr < 7 ? GRAVEL : rr < 11 ? STONE : rr < 13 ? Blocks.ANDESITE.defaultBlockState() : SAND; out[1] = GRAVEL; return 3; }
+                case ColumnSampler.SP_SEAGRASS -> { out[0] = rr < 13 ? SAND : GRAVEL; out[1] = SAND; return 3; }
+                case ColumnSampler.SP_BOG -> { out[0] = rr < 9 ? MUD : rr < 13 ? Blocks.MOSS_BLOCK.defaultBlockState() : DIRT; out[1] = MUD; return 4; }
+                case ColumnSampler.SP_MARSH, ColumnSampler.SP_MANGROVE -> { out[0] = rr < 10 ? MUD : rr < 13 ? CLAY : SAND; out[1] = MUD; return 4; }
+                default -> {}
+            }
             if (spec.underwater != null) top = spec.underwater;
             else if (kind == ColumnSampler.OCEAN) top = wd > 40 ? GRAVEL : SAND;
             else if (kind == ColumnSampler.RIVER) {
@@ -159,6 +168,31 @@ public final class SurfaceBuilder {
         }
         if (slope >= 4 && top != SAND && top != RED_SAND) { top = STONE; filler = STONE; }
         else if (slope >= 3 && y > 300 && top == GRASS) { top = ((hsh >>> 40) & 1) == 0 ? STONE : GRAVEL; filler = STONE; }
+        // landforms of the sampler
+        if (sp >= ColumnSampler.SP_AVALANCHE) {
+            int r = (int) ((hsh >>> 36) & 15);
+            double n = com.geoforge.core.math.Noise.fbm(seed ^ 0x5B1L, gx / 7.0, gz / 7.0, 2);
+            boolean soft = top != STONE || slope < 4;
+            switch (sp) {
+                case ColumnSampler.SP_AVALANCHE -> { if (soft) { top = n > 0.35 ? COARSE : n < -0.45 && slope >= 2 ? GRAVEL : GRASS; filler = DIRT; } }
+                case ColumnSampler.SP_SCAR -> { top = r < 5 ? COARSE : r < 9 ? GRAVEL : r < 12 ? DIRT : r < 14 ? Blocks.ROOTED_DIRT.defaultBlockState() : COBBLE; filler = r < 9 ? GRAVEL : DIRT; }
+                case ColumnSampler.SP_BURN -> { if (soft && top != SAND) { top = n > 0.15 ? COARSE : n > -0.2 ? (r < 6 ? PODZOL : COARSE) : GRASS; } }
+                case ColumnSampler.SP_BOG -> { if (soft) { top = n > 0.2 ? Blocks.MOSS_BLOCK.defaultBlockState() : n > -0.15 ? GRASS : r < 8 ? MUD : PODZOL; filler = MUD; depth = 4; } }
+                case ColumnSampler.SP_MARSH -> { top = n > 0.3 ? MUD : n > -0.4 ? GRASS : r < 10 ? COARSE : SAND; filler = MUD; depth = 4; }
+                case ColumnSampler.SP_MANGROVE -> { top = n > -0.1 ? MUD : r < 6 ? Blocks.MUDDY_MANGROVE_ROOTS.defaultBlockState() : GRASS; filler = MUD; depth = 4; }
+                case ColumnSampler.SP_PAVEMENT -> { if (soft) { top = r < 6 ? GRAVEL : r < 10 ? COARSE : r < 12 ? (temp > 20 ? RED_SAND : SAND) : r < 13 ? TUFF : (spec.top == RED_SAND ? RED_SAND : SAND); } }
+                case ColumnSampler.SP_WADI -> { top = r < 9 ? (spec.top == RED_SAND ? RED_SAND : SAND) : r < 14 ? GRAVEL : COARSE; filler = r < 9 ? SAND : GRAVEL; }
+                case ColumnSampler.SP_OASIS -> { if (soft) { top = r < 13 ? GRASS : COARSE; filler = DIRT; } }
+                case ColumnSampler.SP_YARDANG -> { top = r < 7 ? SMOOTH_SANDSTONE : r < 13 ? SANDSTONE : TERRACOTTA; filler = SANDSTONE; }
+                case ColumnSampler.SP_POLYGON -> { if (soft && top != SAND) { int pg = polygon(gx, gz, seed); top = pg == 0 ? (r < 9 ? GRAVEL : COARSE) : pg == 1 ? Blocks.MOSS_BLOCK.defaultBlockState() : r < 5 ? PODZOL : GRASS; } }
+                case ColumnSampler.SP_PINGO -> { if (soft) top = r < 4 ? Blocks.MOSS_BLOCK.defaultBlockState() : r < 6 ? COARSE : GRASS; }
+                case ColumnSampler.SP_LAVAFLOW -> { top = r < 6 ? BASALT_B : r < 11 ? BLACKSTONE : r < 13 ? TUFF : r < 15 ? Blocks.SMOOTH_BASALT.defaultBlockState() : GRAVEL; filler = BLACKSTONE; }
+                case ColumnSampler.SP_OBSIDIAN -> { top = r < 9 ? Blocks.OBSIDIAN.defaultBlockState() : BLACKSTONE; filler = BLACKSTONE; }
+                case ColumnSampler.SP_VENT -> { top = r < 5 ? Blocks.YELLOW_TERRACOTTA.defaultBlockState() : r < 8 ? CALCITE : r < 12 ? TUFF : r < 13 ? Blocks.MAGMA_BLOCK.defaultBlockState() : Blocks.WHITE_TERRACOTTA.defaultBlockState(); filler = TUFF; }
+                case ColumnSampler.SP_TOR, ColumnSampler.SP_INSELBERG -> { top = outcrop(sp, gx, gz, m, hsh); filler = top; }
+                default -> {}
+            }
+        }
         // snow from the snow model (slope, exposure, shade), not a height cut-off; biomes whose default top is snow
         // (peaks/slopes) get bare rock or scree where the model says the snow doesn't stay
         double snow = temp > 4 ? 0 : SnowModel.score(m, gx, gz, y, slopeF, curv, dhdz, seed);
@@ -168,7 +202,7 @@ public final class SurfaceBuilder {
             int pick = (int) ((hsh >>> 40) & 7);
             top = pick < 3 ? Blocks.MAGMA_BLOCK.defaultBlockState() : pick < 6 ? BLACKSTONE : TUFF;
             filler = BLACKSTONE;
-        } else if (volc > 0.15 && snow < SnowModel.FIELD) {
+        } else if (volc > 0.15 && snow < SnowModel.FIELD && sp != ColumnSampler.SP_LAVAFLOW && sp != ColumnSampler.SP_OBSIDIAN && sp != ColumnSampler.SP_VENT) {
             double v = volc + 0.25 * (((hsh >>> 17) & 1023) / 1023.0 - 0.5);
             int pick = (int) ((hsh >>> 40) & 3);
             if (v > 0.6) { top = pick == 0 ? BLACKSTONE : pick == 1 ? TUFF : BASALT_B; filler = TUFF; }
@@ -195,17 +229,58 @@ public final class SurfaceBuilder {
             GRANITE = Blocks.GRANITE.defaultBlockState(), DEEPSLATE = Blocks.DEEPSLATE.defaultBlockState(),
             COBBLE = Blocks.COBBLESTONE.defaultBlockState(), SMOOTH_STONE = Blocks.SMOOTH_STONE.defaultBlockState();
     // palettes (weights): limestone (pale, white beds), crystalline (granite/gneiss), schist/flysch (dark), volcanic
+    // (columnar basalt: the pillar texture of basalt reads as columns on a cliff), chalk (white, thin flint bands)
+    static final BlockState POLISHED_BASALT = Blocks.POLISHED_BASALT.defaultBlockState(), SMOOTH_BASALT = Blocks.SMOOTH_BASALT.defaultBlockState();
     private static final BlockState[][] ROCK = {
             {STONE, STONE, STONE, SMOOTH_STONE, CALCITE, ANDESITE, STONE, DIORITE},
             {STONE, STONE, ANDESITE, DIORITE, GRANITE, STONE, ANDESITE, TUFF},
             {STONE, DEEPSLATE, TUFF, STONE, ANDESITE, DEEPSLATE, STONE, TUFF},
-            {TUFF, BASALT_B, STONE, BLACKSTONE, TUFF, ANDESITE, STONE, BASALT_B}};
+            {BASALT_B, BASALT_B, POLISHED_BASALT, TUFF, BASALT_B, BLACKSTONE, SMOOTH_BASALT, TUFF},
+            {CALCITE, CALCITE, DIORITE, CALCITE, Blocks.WHITE_TERRACOTTA.defaultBlockState(), CALCITE, TUFF, SMOOTH_STONE}};
 
-    /** Rock province of a chunk: 0 limestone, 1 crystalline, 2 schist, 3 volcanic. */
+    static final BlockState[] CORALS = {Blocks.TUBE_CORAL_BLOCK.defaultBlockState(), Blocks.BRAIN_CORAL_BLOCK.defaultBlockState(),
+            Blocks.BUBBLE_CORAL_BLOCK.defaultBlockState(), Blocks.FIRE_CORAL_BLOCK.defaultBlockState(), Blocks.HORN_CORAL_BLOCK.defaultBlockState()};
+
+    /** Rock province of a chunk: 0 limestone, 1 crystalline, 2 schist, 3 volcanic (columnar basalt), 4 chalk. */
     public static int rockProvince(double lith, double hard, double arc) {
         if (arc > 0.55) return 3;
-        if (com.geoforge.core.model.Geology.karstOf(lith, arc) > 0.3 || lith > 0.62) return 0;
+        if (com.geoforge.core.model.Geology.karstOf(lith, arc) > 0.3 || lith > 0.62) return hard < 0.36 && arc < 0.3 ? 4 : 0;
         return hard > 0.55 ? 1 : 2;
+    }
+
+    /** Rock of granite tors and inselbergs (red arkose in deserts, grey granite elsewhere, lichen in wet country). */
+    static BlockState outcrop(byte sp, int gx, int gz, WorldModel m, long hsh) {
+        int r = (int) ((hsh >>> 44) & 15);
+        if (sp == ColumnSampler.SP_INSELBERG && m.l0.humidity(m.toMapX(gx), m.toMapZ(gz)) < 0.35)
+            return r < 6 ? Blocks.RED_SANDSTONE.defaultBlockState() : r < 10 ? Blocks.ORANGE_TERRACOTTA.defaultBlockState()
+                    : r < 13 ? TERRACOTTA : r < 15 ? GRANITE : Blocks.BROWN_TERRACOTTA.defaultBlockState();
+        return r < 7 ? GRANITE : r < 10 ? STONE : r < 12 ? ANDESITE : r < 14 && sp == ColumnSampler.SP_TOR ? Blocks.MOSSY_COBBLESTONE.defaultBlockState() : DIORITE;
+    }
+
+    /** Rock on an exposed wall: the landform's own rock where it has one, else the province's strata. */
+    public static BlockState wallRock(int province, byte sp, int gx, int y, int gz, long seed, WorldModel m) {
+        switch (sp) {
+            case ColumnSampler.SP_TOR, ColumnSampler.SP_INSELBERG -> { return outcrop(sp, gx, gz, m, Hash.hash(seed ^ 0x0C7L, gx, y, gz)); }
+            case ColumnSampler.SP_YARDANG -> { return ((y >> 1) & 3) == 0 ? TERRACOTTA : ((y >> 1) & 1) == 0 ? SANDSTONE : SMOOTH_SANDSTONE; }
+            case ColumnSampler.SP_LAVAFLOW, ColumnSampler.SP_OBSIDIAN -> { return ((Hash.hash(seed, gx, y, gz) >>> 62) == 0) ? TUFF : BLACKSTONE; }
+            default -> { return rock(province, gx, y, gz, seed); }
+        }
+    }
+
+    /** Frost-sorted polygons (~5 blocks): 0 = stony trough on the cell border, 1/2 = moss or grass centre. */
+    static int polygon(int gx, int gz, long seed) {
+        double cs = 5.0, px = gx / cs, pz = gz / cs;
+        int ci = (int) Math.floor(px), cj = (int) Math.floor(pz);
+        double d1 = 1e9, d2 = 1e9;
+        long id = 0;
+        for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) {
+            long h = Hash.hash(seed ^ 0x9071L, ci + di, cj + dj);
+            double sx = ci + di + 0.15 + 0.7 * Hash.unit(h), sz = cj + dj + 0.15 + 0.7 * Hash.unit(Hash.mix(h));
+            double d = Math.hypot(px - sx, pz - sz);
+            if (d < d1) { d2 = d1; d1 = d; id = h; } else if (d < d2) d2 = d;
+        }
+        if ((d2 - d1) * cs < 0.9) return 0;
+        return (Hash.mix(id) & 1) == 0 ? 1 : 2;
     }
 
     /**
@@ -230,6 +305,7 @@ public final class SurfaceBuilder {
     public static BlockState scree(int province, long h) {
         int r = (int) ((h >>> 50) & 7);
         if (province == 3) return r < 3 ? TUFF : r < 5 ? GRAVEL : BLACKSTONE;
+        if (province == 4) return r < 4 ? GRAVEL : r < 7 ? CALCITE : DIORITE;
         return r < 4 ? GRAVEL : r < 6 ? COBBLE : (province == 2 ? TUFF : ANDESITE);
     }
 

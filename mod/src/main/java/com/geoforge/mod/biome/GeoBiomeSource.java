@@ -104,6 +104,7 @@ public final class GeoBiomeSource extends BiomeSource {
         cl.classify(gx, gz, surf, cs.kind[idx], r);
         cl.riparian(gx, gz, surf, cs.riverDist[idx], cs.riverRise[idx], cs.riverWidth[idx], r);
         cl.landscape(gx, gz, cs.topo[idx], cs.slope[idx], r);
+        BiomeClassifier.special(cs.special[idx], r);
         r.aspect = cs.aspect[idx];
         if (y < surf - 16) {
             int datum = cs.datumY(gx, gz);
@@ -120,6 +121,7 @@ public final class GeoBiomeSource extends BiomeSource {
         s.classifier.classify(gx, gz, cs.surfaceY[idx], cs.kind[idx], s.result);
         s.classifier.riparian(gx, gz, cs.surfaceY[idx], cs.riverDist[idx], cs.riverRise[idx], cs.riverWidth[idx], s.result);
         s.classifier.landscape(gx, gz, cs.topo[idx], cs.slope[idx], s.result);
+        BiomeClassifier.special(cs.special[idx], s.result);
         s.result.aspect = cs.aspect[idx];
         return picker().pick(s.result);
     }

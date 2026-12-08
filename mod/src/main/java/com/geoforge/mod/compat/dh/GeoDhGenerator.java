@@ -38,6 +38,7 @@ import java.util.function.Consumer;
  */
 public final class GeoDhGenerator implements IDhApiWorldGenerator {
     private static final int W = 64;
+    public static final java.util.concurrent.atomic.AtomicLong PREP_NS = new java.util.concurrent.atomic.AtomicLong();
     private final IDhApiLevelWrapper level;
     private final GeoChunkGenerator gen;
     private final Map<BlockState, IDhApiBlockStateWrapper> blockCache = new ConcurrentHashMap<>();
@@ -58,10 +59,12 @@ public final class GeoDhGenerator implements IDhApiWorldGenerator {
     public GeoDhGenerator(IDhApiLevelWrapper level, GeoChunkGenerator gen) {
         this.level = level;
         this.gen = gen;
-        this.air = DhApi.Delayed.wrapperFactory.getAirBlockStateWrapper();
+        this.air = level == null ? null : DhApi.Delayed.wrapperFactory.getAirBlockStateWrapper();
     }
 
-    @Override public byte getSmallestDataDetailLevel() { return 0; }
+    // detail 0 (block columns) is never needed from us: within view distance DH builds LODs from the real chunks, and
+    // beyond it 2-block columns look identical but cost ~25x less per area
+    @Override public byte getSmallestDataDetailLevel() { return 1; }
     @Override public byte getLargestDataDetailLevel() { return 12; }
     @Override public EDhApiWorldGeneratorReturnType getReturnType() { return EDhApiWorldGeneratorReturnType.API_DATA_SOURCES; }
     @Override public boolean runApiValidation() { return true; } // DH checks columns are ordered and gap-free
@@ -83,31 +86,34 @@ public final class GeoDhGenerator implements IDhApiWorldGenerator {
         }, pool);
     }
 
-    private void fill(int x0, int z0, int detail, IDhApiFullDataSource out) {
+    /** Dev benchmark: run the LOD computation for one data source without handing it to DH. */
+    public void benchFill(int x0, int z0, int detail, int w) { fill(x0, z0, detail, null, w); }
+
+    private void fill(int x0, int z0, int detail, IDhApiFullDataSource out) { fill(x0, z0, detail, out, out.getWidthInDataColumns()); }
+
+    private void fill(int x0, int z0, int detail, IDhApiFullDataSource out, int w) {
         long t0 = System.nanoTime();
-        int w = out.getWidthInDataColumns();
         int step = 1 << detail;
         WorldModel m = gen.model();
         Scratch s = scratch.get();
         if (s.model != m) { s.model = m; s.cs = new ColumnSampler(m, GeoChunkGenerator.MIN_Y, GeoChunkGenerator.MIN_Y + GeoChunkGenerator.HEIGHT); }
         ColumnSampler cs = s.cs;
         int half = step >> 1;
-        // pass 1: heights for slopes across block borders
-        for (int bz = 0; bz < w; bz += 16) for (int bx = 0; bx < w; bx += 16) {
-            cs.prepare(x0 + bx * step + half, z0 + bz * step + half, 16, step);
-            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) s.surf[(bz + z) * w + bx + x] = cs.surfaceY[z * 16 + x];
-        }
+        // one sampling pass for the whole data source (shared region setup: rivers, drainage, lakes, volcanoes)
+        if (w > ColumnSampler.MAX) throw new IllegalStateException("LOD width " + w);
+        long tp = System.nanoTime();
+        cs.prepare(x0 + half, z0 + half, w, step);
+        PREP_NS.addAndGet(System.nanoTime() - tp);
+        System.arraycopy(cs.surfaceY, 0, s.surf, 0, w * w);
         BiomePicker picker = gen.geoBiomes().picker();
         long seed = m.settings.seed();
         int minY = GeoChunkGenerator.MIN_Y, top = GeoChunkGenerator.HEIGHT;
         List<DhApiTerrainDataPoint> col = s.col;
         LodTrees.Column tc = s.tree;
-        // pass 2: per 16x16 block of columns, materials + biome + trees straight from the prepared sampler
-        for (int bz = 0; bz < w; bz += 16) for (int bx = 0; bx < w; bx += 16) {
-            cs.prepare(x0 + bx * step + half, z0 + bz * step + half, 16, step);
-            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-                int k = z * 16 + x;
-                int ox = bx + x, oz = bz + z, o = oz * w + ox;
+        // materials + biome + trees straight from the prepared sampler
+        {
+            for (int oz = 0; oz < w; oz++) for (int ox = 0; ox < w; ox++) {
+                int o = oz * w + ox, k = o;
                 int gx = x0 + ox * step + half, gz = z0 + oz * step + half;
                 int y = cs.surfaceY[k];
                 int slope = 0;
@@ -128,20 +134,20 @@ public final class GeoDhGenerator implements IDhApiWorldGenerator {
                 int ry = y - minY + 1;               // first layer above the surface block (relative)
                 int fillerBottom = Math.max(1, ry - 1 - depth);
                 col.clear();
-                col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 15, 0, fillerBottom, block(Blocks.STONE.defaultBlockState()), bw));
-                if (ry - 1 > fillerBottom) col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 15, fillerBottom, ry - 1, block(s.mat[1]), bw));
-                col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 15, ry - 1, ry, block(s.mat[0]), bw));
+                pt(col, out, (byte) 0, 0, 15, 0, fillerBottom, block(Blocks.STONE.defaultBlockState()), bw);
+                if (ry - 1 > fillerBottom) pt(col, out, (byte) 0, 0, 15, fillerBottom, ry - 1, block(s.mat[1]), bw);
+                pt(col, out, (byte) 0, 0, 15, ry - 1, ry, block(s.mat[0]), bw);
                 int cursor = ry;
                 int wy = cs.waterY[k];
                 if (wy != ColumnSampler.NO_WATER && wy > y) {
                     int rw = wy - minY + 1;
                     BlockState water = cs.kind[k] == ColumnSampler.LAVA ? Blocks.LAVA.defaultBlockState()
                             : wy - y <= 1 && temperatureBelowFreezing(m, gx, gz, wy) ? Blocks.ICE.defaultBlockState() : Blocks.WATER.defaultBlockState();
-                    col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 15, cursor, rw, block(water), bw));
+                    pt(col, out, (byte) 0, 0, 15, cursor, rw, block(water), bw);
                     cursor = rw;
                 } else if (slope < 3 && (s.mat[0].is(Blocks.GRASS_BLOCK) || s.mat[0].is(Blocks.PODZOL) || s.mat[0].is(Blocks.MYCELIUM)
                         || s.mat[0].is(Blocks.DIRT) || s.mat[0].is(Blocks.COARSE_DIRT) || s.mat[0].is(Blocks.MUD) || s.mat[0].is(Blocks.SNOW_BLOCK))) {
-                    LodTrees.query(trees.cover(biome), seed, gx, gz, step, tc);
+                    LodTrees.query(trees.cover(biome), seed, gx, gz, step, cs.treeF[k], tc);
                     if (tc.leafTop > 0 || tc.trunkTop > 0) {
                         int c0 = cursor;
                         int trunkH = Math.max(0, tc.trunkTop);
@@ -149,17 +155,17 @@ public final class GeoDhGenerator implements IDhApiWorldGenerator {
                         int leafT = tc.leafTop > 0 ? tc.leafTop : -1;
                         if (leafB >= 0) trunkH = Math.min(trunkH, leafB);
                         int at = c0;
-                        if (trunkH > 0) { col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 15, at, c0 + trunkH, block(tc.species.log()), bw)); at = c0 + trunkH; }
+                        if (trunkH > 0) { pt(col, out, (byte) 0, 0, 15, at, c0 + trunkH, block(tc.species.log()), bw); at = c0 + trunkH; }
                         if (leafB >= 0 && leafT > leafB) {
-                            if (c0 + leafB > at) col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 15, at, c0 + leafB, air, bw));
-                            col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 15, c0 + leafB, c0 + leafT, block(tc.species.leaves()), bw));
+                            if (c0 + leafB > at) pt(col, out, (byte) 0, 0, 15, at, c0 + leafB, air, bw);
+                            pt(col, out, (byte) 0, 0, 15, c0 + leafB, c0 + leafT, block(tc.species.leaves()), bw);
                             at = c0 + leafT;
                         }
                         cursor = at;
                     }
                 }
-                col.add(DhApiTerrainDataPoint.create((byte) 0, 0, 15, cursor, top, air, bw));
-                out.setApiDataPointColumn(ox, oz, col);
+                pt(col, out, (byte) 0, 0, 15, cursor, top, air, bw);
+                if (out != null) out.setApiDataPointColumn(ox, oz, col);
             }
         }
         Perf.record(Perf.DH, System.nanoTime() - t0);
@@ -169,11 +175,18 @@ public final class GeoDhGenerator implements IDhApiWorldGenerator {
         return m.l0.temperature(m.toMapX(gx), m.toMapZ(gz), y - GeoChunkGenerator.SEA) < -2;
     }
 
+    private static void pt(List<DhApiTerrainDataPoint> col, IDhApiFullDataSource out, byte detail, int blockLight, int skyLight,
+                           int bottom, int top, IDhApiBlockStateWrapper b, IDhApiBiomeWrapper bw) {
+        if (out != null) col.add(DhApiTerrainDataPoint.create(detail, blockLight, skyLight, bottom, top, b, bw));
+    }
+
     private IDhApiBlockStateWrapper block(BlockState st) {
+        if (level == null) return null;
         return blockCache.computeIfAbsent(st, b -> DhApi.Delayed.wrapperFactory.getBlockStateWrapper(new Object[]{b}, level));
     }
 
     private IDhApiBiomeWrapper biome(Holder<Biome> b) {
+        if (level == null) return null;
         return biomeCache.computeIfAbsent(b, h -> DhApi.Delayed.wrapperFactory.getBiomeWrapper(new Object[]{h}, level));
     }
 }

@@ -158,7 +158,29 @@ public final class BiomePicker {
             Holder<Biome> f = closest(list, r.temp, r.hum + 0.15, true);
             if (f != null) return f;
         }
+        // old stands: where an old-growth variant of the forest exists (taiga, birch, modded), the oldest stands use it
+        if (forest && r.age > 0.78) {
+            Holder<Biome> old = closestOld(list, r.temp, r.hum);
+            if (old != null) return old;
+        }
         return h;
+    }
+
+    private final Map<Holder<Biome>, Boolean> oldCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private Holder<Biome> closestOld(List<Candidate> list, double t, double hum) {
+        double best = Double.MAX_VALUE;
+        Holder<Biome> pick = null;
+        for (Candidate c : list) {
+            if (c.entry.role() == BiomeTable.Role.CAVE || c.entry.role() == BiomeTable.Role.TRANSITION) continue;
+            if (!oldCache.computeIfAbsent(c.holder, b -> {
+                String id = b.unwrapKey().map(k -> k.location().getPath()).orElse("");
+                return isForest(b) && (id.contains("old_growth") || id.contains("ancient") || id.contains("primeval"));
+            })) continue;
+            double d = dist2(c.entry, t, hum);
+            if (d < best) { best = d; pick = c.holder; }
+        }
+        return best < 0.8 ? pick : null;
     }
 
     /** Closest-climate core/variant candidate that is (or is not) wooded. */
