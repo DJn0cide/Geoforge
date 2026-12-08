@@ -27,6 +27,16 @@ public final class OreContext {
     public static void clear() { CURRENT.remove(); }
     public static OreContext get() { return CURRENT.get(); }
 
+    private static final Map<PlacedFeature, Boolean> SURFACE_LAVA = new ConcurrentHashMap<>();
+
+    /** True for the vanilla (and look-alike) surface lava lake placed features. */
+    public static boolean isSurfaceLavaLake(PlacedFeature pf, net.minecraft.world.level.WorldGenLevel level) {
+        return SURFACE_LAVA.computeIfAbsent(pf, f -> {
+            var key = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.PLACED_FEATURE).getKey(f);
+            return key != null && key.getPath().contains("lava") && key.getPath().contains("surface");
+        });
+    }
+
     /** Ore category of a placed feature, or null when it is not an ore feature. */
     public static OreProvinces.Category categoryOf(PlacedFeature pf) {
         Object o = CATEGORY.computeIfAbsent(pf, OreContext::compute);

@@ -233,6 +233,8 @@ public final class SelfTest {
         }
         oreReport(level, cx0, cz0, Math.min(4, r - 1));
         caveReport(level, cx0, cz0, Math.min(4, r - 1));
+        if (level.getChunkSource().getGenerator() instanceof GeoChunkGenerator gr && Boolean.getBoolean("geoforge.selftest.roads"))
+            Geoforge.LOG.info("SELFTEST roads: {}", Roads.debugSummary(gr, gr.model().settings.seed(), cx0 * 16, cz0 * 16, 7));
         biomeCensus(level, cx0, cz0);
         server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "geoforge dumpbiomes");
         int sr = Integer.getInteger("geoforge.selftest.structures", 0);

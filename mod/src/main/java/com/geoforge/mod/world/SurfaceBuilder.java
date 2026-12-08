@@ -22,7 +22,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class SurfaceBuilder {
     private SurfaceBuilder() {}
 
-    public record Spec(BlockState top, BlockState filler, BlockState underwater, boolean banded) {}
+    /** cover: 0 open, 1 conifer forest, 2 broadleaf forest, 3 dry country (ground-cover patches). */
+    public record Spec(BlockState top, BlockState filler, BlockState underwater, boolean banded, int cover) {}
 
     static final BlockState GRASS = Blocks.GRASS_BLOCK.defaultBlockState(), DIRT = Blocks.DIRT.defaultBlockState(),
             SAND = Blocks.SAND.defaultBlockState(), SANDSTONE = Blocks.SANDSTONE.defaultBlockState(),
@@ -31,7 +32,7 @@ public final class SurfaceBuilder {
             SNOW_BLOCK = Blocks.SNOW_BLOCK.defaultBlockState(), PACKED_ICE = Blocks.PACKED_ICE.defaultBlockState(),
             PODZOL = Blocks.PODZOL.defaultBlockState(), MYCELIUM = Blocks.MYCELIUM.defaultBlockState(),
             MUD = Blocks.MUD.defaultBlockState(), CLAY = Blocks.CLAY.defaultBlockState(), CALCITE = Blocks.CALCITE.defaultBlockState(),
-            COARSE = Blocks.COARSE_DIRT.defaultBlockState(), BLACKSTONE = Blocks.BLACKSTONE.defaultBlockState(),
+            COARSE = Blocks.COARSE_DIRT.defaultBlockState(), COBBLE_RIVER = Blocks.COBBLESTONE.defaultBlockState(), BLACKSTONE = Blocks.BLACKSTONE.defaultBlockState(),
             TUFF = Blocks.TUFF.defaultBlockState(), BASALT_B = Blocks.BASALT.defaultBlockState(), SMOOTH_SANDSTONE = Blocks.SMOOTH_SANDSTONE.defaultBlockState();
 
     private static final ConcurrentHashMap<Holder<Biome>, Spec> CACHE = new ConcurrentHashMap<>();
@@ -70,7 +71,14 @@ public final class SurfaceBuilder {
             if (s.filler().isPresent()) filler = block(s.filler().get(), filler);
             if (s.underwater().isPresent()) under = block(s.underwater().get(), under == null ? SAND : under);
         }
-        return new Spec(top, filler, under, banded);
+        int cover = 0;
+        float down = h.value().climateSettings.downfall();
+        boolean conifer = h.is(BiomeTags.IS_TAIGA) || path.contains("spruce") || path.contains("pine") || path.contains("fir")
+                || path.contains("conifer") || path.contains("boreal") || path.contains("taiga") || path.contains("larch") || path.contains("redwood");
+        if (conifer) cover = 1;
+        else if (picker.isForest(h)) cover = 2;
+        else if (down < 0.3f) cover = 3;
+        return new Spec(top, filler, under, banded, cover);
     }
 
     static final BlockState[] BANDS = {
@@ -100,6 +108,17 @@ public final class SurfaceBuilder {
         int depth = 3 + (int) (hsh >>> 62);
         BlockState top = spec.top, filler = spec.filler;
         double temp = m.l0.temperature(m.toMapX(gx), m.toMapZ(gz), y - ColumnSampler.SEA_Y);
+        byte sp = cs.special[idx];
+        if (sp == 1) {   // hot spring pool: mineral mats (orange/yellow bacteria) and sinter on the bottom
+            int r = (int) ((hsh >>> 20) & 7);
+            out[0] = r < 3 ? CALCITE : r < 5 ? Blocks.ORANGE_TERRACOTTA.defaultBlockState() : r < 7 ? Blocks.YELLOW_TERRACOTTA.defaultBlockState() : Blocks.WHITE_TERRACOTTA.defaultBlockState();
+            out[1] = CALCITE; return 3;
+        }
+        if (sp == 2) {   // sinter terraces
+            int r = (int) ((hsh >>> 20) & 7);
+            out[0] = r < 5 ? CALCITE : r < 6 ? Blocks.YELLOW_TERRACOTTA.defaultBlockState() : Blocks.WHITE_TERRACOTTA.defaultBlockState();
+            out[1] = CALCITE; return 3;
+        }
         if (kind == ColumnSampler.SALT_FLAT) {
             out[0] = CALCITE; out[1] = SMOOTH_SANDSTONE; return 2;
         }
@@ -108,13 +127,36 @@ public final class SurfaceBuilder {
             int wd = cs.waterY[idx] - y;
             if (spec.underwater != null) top = spec.underwater;
             else if (kind == ColumnSampler.OCEAN) top = wd > 40 ? GRAVEL : SAND;
-            else if (kind == ColumnSampler.RIVER) top = ((hsh >>> 20) & 7) < 5 ? GRAVEL : SAND;
+            else if (kind == ColumnSampler.RIVER) {
+                // bed load: cobbles and gravel in small/steep streams, sand, silt and clay in big lowland rivers
+                double wdt = cs.riverWidth[idx];
+                int r = (int) ((hsh >>> 20) & 15);
+                if (wdt < 10) top = r < 7 ? GRAVEL : r < 10 ? COBBLE_RIVER : r < 13 ? SAND : DIRT;
+                else if (wdt < 40) top = r < 6 ? GRAVEL : r < 11 ? SAND : r < 13 ? CLAY : DIRT;
+                else top = r < 7 ? SAND : r < 10 ? CLAY : r < 13 ? (temp > 12 ? MUD : DIRT) : GRAVEL;
+            }
             else top = ((hsh >>> 20) & 7) < 2 ? CLAY : (((hsh >>> 24) & 3) == 0 ? GRAVEL : (temp > 15 ? SAND : DIRT));
             out[0] = top;
             out[1] = top == CLAY ? DIRT : (top == GRAVEL ? GRAVEL : (spec.filler == SANDSTONE ? SANDSTONE : (top == SAND ? SAND : DIRT)));
             return 3;
         }
         if (kind == ColumnSampler.BEACH && top == GRASS) { top = temp < 2 ? GRAVEL : SAND; filler = SAND; }
+        // ground cover: needle litter (podzol) under conifers, moss in wet broadleaf woods, bare stony soil in dry country
+        if (top == GRASS && slope < 3 && spec.cover != 0) {
+            double n = com.geoforge.core.math.Noise.fbm(seed ^ 0x6C0L, gx / 9.0, gz / 9.0, 2) + 0.5 * com.geoforge.core.math.Noise.fbm(seed ^ 0x6C1L, gx / 40.0, gz / 40.0, 2);
+            double hum = m.l0.humidity(m.toMapX(gx), m.toMapZ(gz));
+            if (spec.cover == 1 && n > 0.15) top = n > 0.55 ? COARSE : PODZOL;
+            else if (spec.cover == 2 && hum > 0.65 && n > 0.62) top = Blocks.MOSS_BLOCK.defaultBlockState();
+            else if (spec.cover == 2 && n > 0.75) top = COARSE;
+            else if (spec.cover == 3 && n > 0.3) top = COARSE;
+        }
+        // river banks: low ground at the water's edge gets gravel/sand bars and bare soil in patches, grass elsewhere
+        if (top == GRASS && cs.riverWidth[idx] > 0 && cs.riverDist[idx] < 2.5 + 0.08 * cs.riverWidth[idx] && cs.riverRise[idx] < 1.8) {
+            int r = (int) ((hsh >>> 44) & 15);
+            double patch = com.geoforge.core.math.Noise.fbm(seed ^ 0xBA5L, gx / 11.0, gz / 11.0, 2);
+            if (patch > 0.05) top = cs.riverWidth[idx] < 15 ? (r < 9 ? GRAVEL : r < 12 ? COARSE : SAND) : (r < 8 ? SAND : r < 11 ? GRAVEL : temp > 12 ? MUD : COARSE);
+            else if (patch > -0.15 && r < 5) top = COARSE;
+        }
         if (slope >= 4 && top != SAND && top != RED_SAND) { top = STONE; filler = STONE; }
         else if (slope >= 3 && y > 300 && top == GRASS) { top = ((hsh >>> 40) & 1) == 0 ? STONE : GRAVEL; filler = STONE; }
         // snow from the snow model (slope, exposure, shade), not a height cut-off; biomes whose default top is snow
@@ -122,7 +164,11 @@ public final class SurfaceBuilder {
         double snow = temp > 4 ? 0 : SnowModel.score(m, gx, gz, y, slopeF, curv, dhdz, seed);
         // volcanic ground: fresh rock near the summit, ash/scoria lower down, ordinary soil on the lower flanks
         float volc = cs.volcanic[idx];
-        if (volc > 0.15 && snow < SnowModel.FIELD) {
+        if (volc > 1.2) {   // dry crater floor: magma crust, blackstone, ash
+            int pick = (int) ((hsh >>> 40) & 7);
+            top = pick < 3 ? Blocks.MAGMA_BLOCK.defaultBlockState() : pick < 6 ? BLACKSTONE : TUFF;
+            filler = BLACKSTONE;
+        } else if (volc > 0.15 && snow < SnowModel.FIELD) {
             double v = volc + 0.25 * (((hsh >>> 17) & 1023) / 1023.0 - 0.5);
             int pick = (int) ((hsh >>> 40) & 3);
             if (v > 0.6) { top = pick == 0 ? BLACKSTONE : pick == 1 ? TUFF : BASALT_B; filler = TUFF; }

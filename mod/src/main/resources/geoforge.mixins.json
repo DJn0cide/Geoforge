@@ -23,7 +23,9 @@
     "NoiseThresholdCountAccessor",
     "JigsawStructureAccessor",
     "JigsawStartHeightMixin",
-    "TreelineMixin"
+    "TreelineMixin",
+    "OceanMonumentMixin",
+    "CountPlacementMixin"
   ],
   "injectors": {
     "defaultRequire": 1

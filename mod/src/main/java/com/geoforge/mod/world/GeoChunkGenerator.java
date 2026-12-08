@@ -164,11 +164,22 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
     public static volatile GeoChunkGenerator ACTIVE;
 
     /** Surface biome at a game position, or null if no Geoforge world is active. */
+    /** {elevation above sea, slope, kind, river distance} of a column, or null outside a Geoforge world. */
+    public static float[] siteTerrain(int gx, int gz) {
+        GeoChunkGenerator g = ACTIVE;
+        if (g == null) return null;
+        ColumnSampler cs = g.sampler();
+        cs.noErosion = true;   // site checks far from generated land: no erosion tiles
+        try { cs.prepare(gx, gz, 1, 1); } finally { cs.noErosion = false; }
+        return new float[]{cs.surfaceY[0] - SEA, cs.slope[0], cs.kind[0], cs.riverDist[0]};
+    }
+
     public static Holder<Biome> surfaceBiomeAt(int gx, int gz) {
         GeoChunkGenerator g = ACTIVE;
         if (g == null) return null;
         ColumnSampler cs = g.sampler();
-        cs.prepare(gx, gz, 1, 1);
+        cs.noErosion = true;
+        try { cs.prepare(gx, gz, 1, 1); } finally { cs.noErosion = false; }
         return g.geoBiomes.surface(g.model(), cs, 0, gx, gz);
     }
 
@@ -200,6 +211,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
             cl.classify(gx, gz, cs.surfaceY[k], cs.kind[k], r);
             cl.riparian(gx, gz, cs.surfaceY[k], cs.riverDist[k], cs.riverRise[k], cs.riverWidth[k], r);
             cl.landscape(gx, gz, cs.topo[k], cs.slope[k], r);
+            r.aspect = cs.aspect[k];
             surface[k] = picker.pick(r);
             surfY[k] = cs.surfaceY[k];
         }
@@ -389,7 +401,62 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
             }
         }
         SnowModel.put(pos.x, pos.z, snowScores);
+        alpineFlowersAndFalls(chunk, cs, m, seed, snowScores);
+        Roads.paint(this, chunk, cs, seed);
         Perf.record(Perf.SURFACE, System.nanoTime() - t0);
+    }
+
+
+    private static final BlockState[] ALPINE_FLOWERS = {Blocks.CORNFLOWER.defaultBlockState(), Blocks.ALLIUM.defaultBlockState(),
+            Blocks.AZURE_BLUET.defaultBlockState(), Blocks.OXEYE_DAISY.defaultBlockState(), Blocks.DANDELION.defaultBlockState(),
+            Blocks.SHORT_GRASS.defaultBlockState(), Blocks.SHORT_GRASS.defaultBlockState()};
+
+    /**
+     * Alpine meadows get flowers just below and above the treeline; and where a rock wall drops into a humid valley,
+     * a spring at its lip feeds a waterfall down the face into a plunge pool.
+     */
+    private void alpineFlowersAndFalls(ChunkAccess chunk, ColumnSampler cs, WorldModel m, long seed, float[] snow) {
+        int bx = chunk.getPos().getMinBlockX(), bz = chunk.getPos().getMinBlockZ();
+        BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+        int bestK = -1, bestDrop = 0, bestLow = 0;
+        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+            int k = z * 16 + x, y = cs.surfaceY[k];
+            if (cs.waterY[k] != ColumnSampler.NO_WATER) continue;
+            double t = m.l0.temperature(m.toMapX(bx + x), m.toMapZ(bz + z), y - SEA);
+            mp.set(bx + x, y, bz + z);
+            // flowers on meadow grass around the treeline
+            if (t > -2.5 && t < 4 && snow[k] < SnowModel.LAYER && chunk.getBlockState(mp).is(Blocks.GRASS_BLOCK)) {
+                double patch = com.geoforge.core.math.Noise.fbm(seed ^ 0xF10L, (bx + x) / 14.0, (bz + z) / 14.0, 2);
+                long h = Hash.hash(seed ^ 0xF11L, bx + x, bz + z);
+                if (patch > 0.1 && (h >>> 54) < 1024 * 0.22) {
+                    mp.setY(y + 1);
+                    if (chunk.getBlockState(mp).isAir()) chunk.setBlockState(mp, ALPINE_FLOWERS[(int) ((h >>> 30) % ALPINE_FLOWERS.length)], false);
+                }
+            }
+            // waterfall candidates: a high column next to a much lower one inside the chunk
+            if (x > 0 && x < 15 && z > 0 && z < 15 && t > 1 && snow[k] < SnowModel.LAYER) {
+                int low = Math.min(Math.min(cs.surfaceY[k - 1], cs.surfaceY[k + 1]), Math.min(cs.surfaceY[k - 16], cs.surfaceY[k + 16]));
+                if (y - low > bestDrop) { bestDrop = y - low; bestK = k; bestLow = low; }
+            }
+        }
+        if (bestK < 0 || bestDrop < 14) return;
+        double hum = m.l0.humidity(m.toMapX(bx + 8), m.toMapZ(bz + 8));
+        if (hum < 0.4 || Hash.unit(Hash.hash(seed ^ 0xFA11L, chunk.getPos().x, chunk.getPos().z)) > 0.12 + 0.2 * (hum - 0.4)) return;
+        int x = bestK & 15, z = bestK >> 4, top = cs.surfaceY[bestK];
+        int[] nk = {bestK - 1, bestK + 1, bestK - 16, bestK + 16};
+        int lk = nk[0];
+        for (int q : nk) if (cs.surfaceY[q] < cs.surfaceY[lk]) lk = q;
+        int lx = lk & 15, lz = lk >> 4;
+        BlockState falling = Blocks.WATER.defaultBlockState().setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL, 8);
+        mp.set(bx + x, top, bz + z);
+        chunk.setBlockState(mp, Blocks.WATER.defaultBlockState(), false);              // spring at the lip
+        for (int y = top; y > bestLow; y--) {                                           // the fall down the face
+            mp.set(bx + lx, y, bz + lz);
+            if (chunk.getBlockState(mp).isAir()) chunk.setBlockState(mp, falling, false);
+        }
+        mp.set(bx + lx, bestLow, bz + lz);                                              // plunge pool
+        chunk.setBlockState(mp, Blocks.WATER.defaultBlockState(), false);
+        chunk.markPosForPostprocessing(mp.set(bx + x, top, bz + z));
     }
 
     // ------------------------------------------------------------------ carvers (datum per start chunk)
@@ -448,7 +515,10 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
             CarveGuard.set(null);
         }
         Perf.record(Perf.CARVE, System.nanoTime() - t0);
-        if (step == GenerationStep.Carving.AIR) Caverns.apply(this, chunk, cs.datumY(cp.getMinBlockX() + 8, cp.getMinBlockZ() + 8));
+        if (step == GenerationStep.Carving.AIR) {
+            Caverns.apply(this, chunk, cs.datumY(cp.getMinBlockX() + 8, cp.getMinBlockZ() + 8));
+            LavaTubes.apply(this, chunk, cs);
+        }
     }
 
     // carvers that cannot run on Geoforge terrain (e.g. YUNG's Better Caves needs vanilla's noise aquifer and fixed y

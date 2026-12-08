@@ -22,6 +22,7 @@ loom {
             vmArgs '-Xmx6G'
             if (project.hasProperty('structures')) vmArg "-Dgeoforge.selftest.structures=${project.property('structures')}"
             if (project.hasProperty('survey')) vmArg "-Dgeoforge.selftest.survey=true"
+            if (project.hasProperty('roads')) vmArg "-Dgeoforge.selftest.roads=true"
             if (project.hasProperty('profile')) vmArg "-Dgeoforge.profileFeatures=true"
             if (project.hasProperty('ores')) vmArg "-Dgeoforge.ores=${project.property('ores')}"
             if (project.hasProperty('selftest')) {
@@ -29,7 +30,10 @@ loom {
             }
         }
         client {
-            vmArgs '-Xmx6G'
+            // 32 GB machine: 12 GB heap for the client + integrated server (124 mods, Distant Horizons, shaders) leaves
+            // ~20 GB for the OS, GPU driver and the Gradle daemon. Generational ZGC (Java 21 needs ZGenerational) as
+            // Distant Horizons recommends: short pauses instead of G1 stutters while LODs stream in.
+            vmArgs '-Xms4G', '-Xmx12G', '-XX:+UseZGC', '-XX:+ZGenerational'
         }
     }
 }

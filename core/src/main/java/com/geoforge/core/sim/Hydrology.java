@@ -34,6 +34,38 @@ public final class Hydrology {
                 e1[j * w + i] = (short) Math.round(e);
             }
         });
+        // ---- drainage incision: route water over the raw surface, then cut each cell down in proportion to the area
+        // draining through it and to its height above the regional base level. Interfluves keep their height, valleys
+        // branch and deepen downstream, plateaus and forelands are dissected, and valleys that reach the coast below sea
+        // level are drowned (rias) - the coastline follows the drainage instead of an unrelated outline.
+        progress.update("L1 drainage incision", 0.08);
+        final short[] incision = new short[n];
+        {
+            final boolean[] ocean0 = L0Sim.oceanMask(w, h, k -> key[k] <= 0);
+            PriorityFlood pf0 = PriorityFlood.run(w, h, key.clone(), (idx, kv) -> ocean0[idx], true);
+            float[] area = new float[n];
+            for (int k = 0; k < n; k++) area[k] = ocean0[k] ? 0f : 1f;
+            for (int o = n - 1; o >= 0; o--) {
+                int c = pf0.order[o];
+                int r = pf0.receiver(c);
+                if (r >= 0) area[r] += area[c];
+            }
+            final float[] base = localMin(e1, w, h, 6);              // regional base level (~50 km window)
+            final double strength = 0.72 * Math.min(1.5, s.erosion());
+            IntStream.range(0, h).parallel().forEach(j -> {
+                for (int i = 0; i < w; i++) {
+                    int k = j * w + i;
+                    if (ocean0[k] || area[k] < 2) continue;
+                    double relief = Math.max(0, e1[k] - Math.max(base[k], -40));
+                    double f = Noise.smoothstep(0.3, 2.6, Math.log10(area[k]));
+                    int d = (int) Math.round(strength * relief * f);
+                    if (d <= 0) continue;
+                    incision[k] = (short) d;
+                    e1[k] = (short) (e1[k] - d);
+                    key[k] -= d * 16;
+                }
+            });
+        }
         // ocean = connected to border below sea level
         progress.update("L1 ocean mask", 0.15);
         final boolean[] ocean = L0Sim.oceanMask(w, h, k -> key[k] <= 0);
@@ -98,7 +130,10 @@ public final class Hydrology {
         {
             progress.update("L1 priority flood (breached)", 0.5 + 0.05 * round);
             System.arraycopy(key0, 0, key, 0, n);
-            for (int k = 0; k < n; k++) e1[k] = (short) Math.min(e1[k], Math.floorDiv(key0[k], 16));
+            for (int k = 0; k < n; k++) {
+                int ne = Math.min(e1[k], Math.floorDiv(key0[k], 16));
+                if (ne < e1[k]) { incision[k] = (short) Math.min(Short.MAX_VALUE, incision[k] + (e1[k] - ne)); e1[k] = (short) ne; }
+            }
             pf = PriorityFlood.run(w, h, key, (idx, kv) -> ocean[idx], true);
             lk = findLakes(l0, pf, e1, w, h, cs, minDepthKey);
             java.util.Arrays.fill(acc, 0f);
@@ -186,6 +221,7 @@ public final class Hydrology {
         progress.update("L1 graded profiles", 0.9);
         final float[] lowE = localMin(e1, w, h, 20);
         final float[] grade = new float[n];
+        final byte[] fjord = new byte[n];     // cells of a drowned glacial trough (counted from the sea)
         final double cellBlocks = cs / (s.horizontalScale() * s.worldScale());
         for (int o = 0; o < n; o++) {
             int c = order[o];
@@ -194,11 +230,29 @@ public final class Hydrology {
             if (lc >= 0) { grade[c] = lakeLevel[lc]; continue; }
             int r = pf.receiver(c);
             if (!isRiver[c] || r < 0) { grade[c] = (float) fl; continue; }
+            // fjords: a cold mountain river that reaches the sea runs in a trough scoured below sea level - the sea
+            // reaches up the valley (its level stays 0) for up to ~12 cells
+            int rf = fjord[r];
+            boolean seaBelow = ocean[r] || (rf > 0 && rf < 12);
+            if (seaBelow && grade[r] <= 0.5 && e1[c] > 25) {
+                double x = (c % w + 0.5) * cs, z = (c / w + 0.5) * cs;
+                if (l0.seaTemperature(x, z) < 9 && l0.humidity(x, z) > 0.3) {
+                    fjord[c] = (byte) (rf + 1);
+                    grade[c] = 0;
+                    continue;
+                }
+            }
             double dist = ((rdir[c] & 1) == 1 ? 1.41421356 : 1.0) * cellBlocks;
             double slope = Noise.clamp(0.9 / Math.sqrt(Math.max(1e-3, acc[c])), 0.0025, 0.35);
             double g = Math.min(fl, grade[r] + slope * dist);
             double maxCut = 0.85 * Math.max(0, e1[c] - lowE[c]) + 0.1 * Math.max(0, fl - 40);
+            maxCut = Math.min(maxCut, 6 + 3.2 * Math.sqrt(Math.max(0, acc[c])));   // small streams cannot cut canyons
             grade[c] = (float) Math.max(g, fl - maxCut);
+        }
+        if (DBG) {
+            int fc = 0, ex = -1;
+            for (int k = 0; k < n; k++) if (fjord[k] > 0) { fc++; if (fjord[k] >= 6 && ex < 0) ex = k; }
+            System.out.printf("fjord cells %d, example map %d %d%n", fc, ex < 0 ? -1 : (ex % w) * cs, ex < 0 ? -1 : (ex / w) * cs);
         }
         IntIntMap rivers = new IntIntMap(Math.max(1024, n / 40));
         for (int k = 0; k < n; k++) {
@@ -210,7 +264,7 @@ public final class Hydrology {
             rivers.put(k, HydroL1.pack(level, rdir[k], width));
         }
         progress.update("L1 done", 1.0);
-        return new HydroL1(cs, w, h, rivers, lakeMap, lakeLevel, lakeFlags, lakeDepth);
+        return new HydroL1(cs, w, h, rivers, lakeMap, lakeLevel, lakeFlags, lakeDepth, incision);
     }
 
     /**

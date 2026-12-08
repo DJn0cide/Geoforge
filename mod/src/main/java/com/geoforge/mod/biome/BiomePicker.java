@@ -124,12 +124,36 @@ public final class BiomePicker {
      * (e.g. meadows above Vosges-like forests), open grassland gets forest stands, and forests get clearings.
      */
     private Holder<Biome> zonate(Holder<Biome> h, List<Candidate> list, BiomeClassifier.Result r) {
-        if (r.zone == BiomeClassifier.ZONE_NONE && r.forestN == 0 && r.clearN == 0) return h;
+        if (r.zone == BiomeClassifier.ZONE_NONE && r.forestN == 0 && r.clearN == 0 && r.riparian == 0 && r.aspect == 0) return h;
         boolean forest = isForest(h);
-        if (forest && (r.zone == BiomeClassifier.ZONE_SUMMIT || r.clearN > 0.42)) {
+        // temperate country is a mosaic: open meadows and fields on valley floors and gentle ground, forest on slopes
+        // and ridges (Swiss valleys, the Paris basin, Midwest) - not one continuous forest
+        double temperate = Noise.smoothstep(1, 6, r.temp) * (1 - Noise.smoothstep(19, 25, r.temp))
+                * Noise.smoothstep(0.25, 0.4, r.hum) * (1 - Noise.smoothstep(0.82, 0.95, r.hum));
+        double gentle = 1 - Noise.smoothstep(0.06, 0.22, r.slope);
+        boolean openHere = temperate > 0 && r.zone != BiomeClassifier.ZONE_SUMMIT
+                && ((r.zone == BiomeClassifier.ZONE_VALLEY && gentle > 0.5 && r.clearN > -0.45)
+                || r.clearN > 0.42 - 0.8 * temperate * (0.35 + 0.65 * gentle));
+        // alpine meadows: around the treeline the forest gives way to open grassland, not to bare thinned woods
+        if (forest && (r.terrain == BiomeClassifier.MOUNTAIN || r.terrain == BiomeClassifier.UPLAND || r.terrain == BiomeClassifier.HIGH_ALPINE)
+                && r.temp < 1.0 + 1.5 * r.clearN) {
+            Holder<Biome> open = closest(list, r.temp, r.hum, false);
+            if (open != null) return open;
+        }
+        // gallery forests: rivers through open dry-to-temperate country are lined with woods
+        if (!forest && r.riparian > 0.45 && r.temp > 2 && r.hum < 0.75 && r.slope < 0.3) {
+            Holder<Biome> f = closest(list, r.temp, Math.min(1, r.hum + 0.25), true);
+            if (f != null) return f;
+        }
+        // slope aspect: shaded slopes carry cooler forest (conifers), sunny ones warmer, drier woods
+        if (forest && Math.abs(r.aspect) > 0.45 && r.slope > 0.12) {
+            Holder<Biome> f = closest(list, r.temp - 3.5 * r.aspect, r.hum + 0.06 * r.aspect, true);
+            if (f != null && f != h) return f;
+        }
+        if (forest && (r.zone == BiomeClassifier.ZONE_SUMMIT || r.clearN > 0.42 || openHere)) {
             Holder<Biome> open = closest(list, r.temp - (r.zone == BiomeClassifier.ZONE_SUMMIT ? 2.5 : 0), r.hum - 0.08, false);
             if (open != null) return open;
-        } else if (!forest && isOpenGrass(h) && r.zone != BiomeClassifier.ZONE_SUMMIT && r.hum > 0.25 && r.temp > -6
+        } else if (!forest && !openHere && isOpenGrass(h) && r.zone != BiomeClassifier.ZONE_SUMMIT && r.hum > 0.25 && r.temp > -6
                 && r.forestN > 0.36 - (r.zone == BiomeClassifier.ZONE_VALLEY ? 0.1 : 0)) {
             Holder<Biome> f = closest(list, r.temp, r.hum + 0.15, true);
             if (f != null) return f;

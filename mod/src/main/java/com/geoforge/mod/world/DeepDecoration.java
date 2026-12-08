@@ -1,5 +1,7 @@
 package com.geoforge.mod.world;
 
+import com.geoforge.core.math.Hash;
+
 import com.geoforge.mod.Geoforge;
 import com.geoforge.mod.biome.BiomePicker;
 import com.geoforge.mod.biome.BiomeTable;
@@ -88,12 +90,15 @@ public final class DeepDecoration {
         WorldgenRandom rnd = new WorldgenRandom(new XoroshiroRandomSource(RandomSupport.generateUniqueSeed()));
         LevelChunkSection[] secs = chunk.getSections();
         int minY = chunk.getMinBuildHeight();
+        // survey the slabs first: cave biomes present (with their share) and whether there is open space at all
+        List<int[]> slabs = new ArrayList<>();                         // {k, d, total}
+        List<Map<Holder<Biome>, int[]>> presents = new ArrayList<>();
+        Map<Holder<Biome>, int[]> bestSlab = new IdentityHashMap<>();  // biome -> {slab index, count}
         for (int k = 1; ; k++) {
             int d = datum - STEP * k;
             int lo = d - 127, hi = d + 256;
             if (hi < minY + 16) break;
             if (hi < datum - Geothermal.magmaFull) break;   // magma zone: almost no open caves left
-            // cave biomes present in this slab
             Map<Holder<Biome>, int[]> present = new IdentityHashMap<>();
             int quarts = 0;
             for (int si = Math.max(0, (lo - minY) >> 4); si <= Math.min(secs.length - 1, (hi - minY) >> 4); si++) {
@@ -105,7 +110,26 @@ public final class DeepDecoration {
                 }
             }
             if (present.isEmpty()) continue;
-            final int total = quarts;
+            // nearly solid slab (geothermal zone, few caves): nothing for the features to decorate - skip it
+            int air = 0;
+            for (int q = 0; q < 96; q++) {
+                long hq = Hash.hash(level.getSeed() ^ 0xA1EL, cp.x * 97 + q, k, cp.z);
+                int yy = lo + (int) ((hq >>> 33) % Math.max(1, hi - lo));
+                if (yy < minY || yy >= minY + secs.length * 16) continue;
+                if (chunk.getBlockState(new BlockPos(cp.getMinBlockX() + (int) (hq & 15), yy, cp.getMinBlockZ() + (int) ((hq >>> 4) & 15))).isAir()) air++;
+            }
+            if (air < 2) continue;
+            int si = slabs.size();
+            slabs.add(new int[]{k, d, quarts});
+            presents.add(present);
+            for (Map.Entry<Holder<Biome>, int[]> be : present.entrySet()) {
+                int[] b = bestSlab.get(be.getKey());
+                if (b == null || be.getValue()[0] > b[1]) bestSlab.put(be.getKey(), new int[]{si, be.getValue()[0]});
+            }
+        }
+        for (int si = 0; si < slabs.size(); si++) {
+            int k = slabs.get(si)[0], d = slabs.get(si)[1], total = slabs.get(si)[2];
+            Map<Holder<Biome>, int[]> present = presents.get(si);
             int prev = Datum.set(d);
             try {
                 long seed = rnd.setDecorationSeed(level.getSeed() ^ (0x9E3779B97F4A7C15L * k), origin.getX(), origin.getZ());
@@ -116,12 +140,14 @@ public final class DeepDecoration {
                     TreeMap<String, PlacedFeature> fs = new TreeMap<>();
                     for (Map.Entry<Holder<Biome>, int[]> be : present.entrySet()) {
                         List<List<PlacedFeature>> l = p.perBiome.get(be.getKey());
-                        // heavy whole-slab features (sculk spreading, block-replacing passes) only where the biome fills a
-                        // good part of this slab
-                        boolean major = be.getValue()[0] >= total / 5;
+                        // heavy whole-slab features (sculk spreading, block-replacing passes): once per chunk, in the
+                        // slab where that biome is most extensive (and only if it fills a good part of it)
+                        boolean heavyHere = bestSlab.get(be.getKey())[0] == si && be.getValue()[0] >= total / 5;
                         if (s < l.size()) for (PlacedFeature f : l.get(s)) {
                             String fid = String.valueOf(reg.getKey(f));
-                            if (!major && (fid.contains("sculk_patch") || fid.contains("replace"))) continue;
+                            if (!heavyHere && (fid.contains("sculk_patch") || fid.contains("replace"))) continue;
+                            // YUNG ships its replace passes twice (*_2, same settings): one is enough down here
+                            if (fid.endsWith("_replace_2")) continue;
                             fs.put(fid, f);
                         }
                     }
@@ -129,10 +155,11 @@ public final class DeepDecoration {
                     for (Map.Entry<String, PlacedFeature> fe : fs.entrySet()) {
                         PlacedFeature f = fe.getValue();
                         rnd.setFeatureSeed(seed, idx++, s);
-
                         try {
                             long t0 = Perf.PROFILE_FEATURES ? System.nanoTime() : 0;
-                            boolean ok = f.placeWithBiomeCheck(level, gen, rnd, origin);
+                            boolean ok;
+                            FeatureBudget.set(fe.getKey().contains("sculk_patch") ? 0.5 : fe.getKey().contains("replace") ? 0.6 : 1.0);
+                            try { ok = f.placeWithBiomeCheck(level, gen, rnd, origin); } finally { FeatureBudget.set(1.0); }
                             if (Perf.PROFILE_FEATURES) Perf.feature("deep " + reg.getKey(f), System.nanoTime() - t0);
                             if (DEBUG) STATS.merge(String.valueOf(reg.getKey(f)) + (ok ? " ok" : " no"), 1, Integer::sum);
                         } catch (Exception e) {

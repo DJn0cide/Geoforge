@@ -43,23 +43,33 @@ public final class ColumnSampler {
     private final long sSquig, sErg, sCoast, sVolc;
 
     // outputs (index = z * size + x)
-    public final int[] surfaceY = new int[MAX * MAX];
-    public final int[] waterY = new int[MAX * MAX];
-    public final byte[] kind = new byte[MAX * MAX];
+    public final int[] surfaceY = new int[MAX * MAX + 1];
+    public final int[] waterY = new int[MAX * MAX + 1];
+    public final byte[] kind = new byte[MAX * MAX + 1];
     /** Macro (pre-carving) elevation above sea, blocks. */
-    public final float[] macroElev = new float[MAX * MAX];
+    public final float[] macroElev = new float[MAX * MAX + 1];
     /** Horizontal distance (blocks) from the nearest river channel edge; 0 inside a channel, 1e6 if none near. */
-    public final float[] riverDist = new float[MAX * MAX];
+    public final float[] riverDist = new float[MAX * MAX + 1];
     /** Surface height above that river's water level (blocks). */
-    public final float[] riverRise = new float[MAX * MAX];
+    public final float[] riverRise = new float[MAX * MAX + 1];
     /** Topographic position -1 (valley floor) .. +1 (hill/ridge top), for biome zonation. */
-    public final float[] topo = new float[MAX * MAX];
+    public final float[] topo = new float[MAX * MAX + 1];
     /** Local slope of the terrain shape (rise per block). */
-    public final float[] slope = new float[MAX * MAX];
+    public final float[] slope = new float[MAX * MAX + 1];
+    /** Shade: +1 pole-facing (shaded) slope, -1 sun-facing, 0 flat. */
+    public final float[] aspect = new float[MAX * MAX + 1];
     /** Width (blocks) of that nearest river, 0 if none. */
-    public final float[] riverWidth = new float[MAX * MAX];
+    public final float[] riverWidth = new float[MAX * MAX + 1];
     /** Volcanic ground 0..1 (1 near a volcano's summit), for surface materials. */
-    public final float[] volcanic = new float[MAX * MAX];
+    public final float[] volcanic = new float[MAX * MAX + 1];
+    /** Dry terrain (detail and drainage valleys, before lakes, rivers, volcanoes) - input of the erosion tiles. */
+    public final float[] dryE = new float[MAX * MAX + 1];
+    /** Erodibility 0..~1.5 of the column (rain, rock, climate) - input of the erosion tiles. */
+    public final float[] erodibility = new float[MAX * MAX + 1];
+    /** Special surface: 0 none, 1 hot spring pool, 2 hot spring sinter terraces. */
+    public final byte[] special = new byte[MAX * MAX + 1];
+    /** Set on samplers that build erosion tiles (no recursion). */
+    public boolean noErosion;
     public int size, step, minX, minZ;
 
     // L1 node cache
@@ -111,6 +121,7 @@ public final class ColumnSampler {
         this.sErg = Hash.hash(seed, 0x2E4L);
         this.sCoast = Hash.hash(seed, 0x2E5L);
         this.sVolc = Hash.hash(seed, 0x2E6L);
+        this.sDrain = Hash.hash(seed, 0x2E7L);
         this.geo = new Geology(model.l0);
         this.minY = minY;
         this.maxY = maxY;
@@ -133,11 +144,81 @@ public final class ColumnSampler {
         gatherRivers(mx0, mz0, mx1, mz1);
         gatherVolcanoes(mx0, mz0, mx1, mz1);
         gatherPonds(mx0, mz0, mx1, mz1);
+        buildDrainage(mx0, mz0, mx1, mz1);
         for (int zz = 0; zz < size; zz++) {
             for (int xx = 0; xx < size; xx++) {
                 column(zz * size + xx, mx0 + xx * ms, mz0 + zz * ms);
             }
         }
+        if (size >= 4 && !NO_CONTAIN) containLakes(mx0, mz0, ms);
+    }
+
+    static final boolean NO_CONTAIN = Boolean.getBoolean("geoforge.dev.noContain");   // dev comparison only
+    private final int[] ringSurf = new int[4 * MAX + 4], ringWater = new int[4 * MAX + 4];
+    private final byte[] ringKind = new byte[4 * MAX + 4];
+
+    private static boolean standingWater(byte k, int w) {
+        return w != NO_WATER && (k == LAKE || k == SALT_LAKE || k == SALT_FLAT);
+    }
+
+    /**
+     * No lake water may stand next to lower dry ground (it would hang as a wall): lake levels come from the smooth L1
+     * surface while the detail terrain (alpine and drainage valleys) can drop below them right beside the shore. Dry
+     * columns next to standing water are raised to its level. The neighbours just outside the grid are sampled too,
+     * so both chunks of a border agree (each raises only its own columns, from the same inputs).
+     */
+    private void containLakes(double mx0, double mz0, double ms) {
+        final int n = size, SP = MAX * MAX;
+        boolean any = false;
+        for (int k = 0; k < n * n; k++) if (standingWater(kind[k], waterY[k])) { any = true; break; }
+        if (!any && pCount == 0 && vCount == 0) {
+            // no ponds/craters near: only an L1 lake can stand next to this grid
+            double mx1 = mx0 + (n - 1) * ms, mz1 = mz0 + (n - 1) * ms;
+            int i0 = Noise.fastFloor(mx0 / l1cell - 0.5) - 1, i1 = Noise.fastFloor(mx1 / l1cell - 0.5) + 2;
+            int j0 = Noise.fastFloor(mz0 / l1cell - 0.5) - 1, j1 = Noise.fastFloor(mz1 / l1cell - 0.5) + 2;
+            boolean lakeNear = false;
+            for (int j = j0; j <= j1 && !lakeNear; j++) for (int i = i0; i <= i1; i++) if (hy.lake(i, j) >= 0) { lakeNear = true; break; }
+            if (!lakeNear) return;
+        }
+        // ring order: top row (z=-1, x=-1..n), bottom row (z=n), left column (x=-1, z=0..n-1), right column (x=n)
+        int r = 0;
+        boolean ringWaterAny = false;
+        for (int side = 0; side < 4; side++) {
+            int cnt = side < 2 ? n + 2 : n;
+            for (int t = 0; t < cnt; t++) {
+                int xx = side < 2 ? t - 1 : (side == 2 ? -1 : n), zz = side < 2 ? (side == 0 ? -1 : n) : t;
+                column(SP, mx0 + xx * ms, mz0 + zz * ms);
+                ringSurf[r] = surfaceY[SP]; ringWater[r] = waterY[SP]; ringKind[r] = kind[SP];
+                if (standingWater(kind[SP], waterY[SP])) ringWaterAny = true;
+                r++;
+            }
+        }
+        if (!any && !ringWaterAny) return;
+        int[] raise = new int[n * n];
+        for (int zz = 0; zz < n; zz++) for (int xx = 0; xx < n; xx++) {
+            int k = zz * n + xx;
+            if (waterY[k] != NO_WATER) continue;
+            int need = Integer.MIN_VALUE;
+            for (int d = 0; d < 4; d++) {
+                int x2 = xx + (d == 0 ? -1 : d == 1 ? 1 : 0), z2 = zz + (d == 2 ? -1 : d == 3 ? 1 : 0);
+                int w; byte kk;
+                if (x2 >= 0 && z2 >= 0 && x2 < n && z2 < n) { w = waterY[z2 * n + x2]; kk = kind[z2 * n + x2]; }
+                else {
+                    int ri = ringIndex(x2, z2, n);
+                    w = ringWater[ri]; kk = ringKind[ri];
+                }
+                if (standingWater(kk, w)) need = Math.max(need, w);
+            }
+            raise[k] = need;
+        }
+        for (int k = 0; k < n * n; k++) if (raise[k] != Integer.MIN_VALUE && surfaceY[k] < raise[k]) surfaceY[k] = raise[k];
+    }
+
+    private static int ringIndex(int x, int z, int n) {
+        if (z == -1) return x + 1;
+        if (z == n) return n + 2 + x + 1;
+        if (x == -1) return 2 * (n + 2) + z;
+        return 2 * (n + 2) + n + z;
     }
 
     /** Convenience single-column sample; returns surface y (results in index 0). */
@@ -214,12 +295,17 @@ public final class ColumnSampler {
         if (nodes.length < nw * nh) nodes = new double[nw * nh * 2];
         for (int j = 0; j < nh; j++)
             for (int i = 0; i < nw; i++)
-                nodes[j * nw + i] = TerrainFunctions.l1Elevation(l0, seed, ni0 + i, nj0 + j);
+                nodes[j * nw + i] = l1Node(ni0 + i, nj0 + j);
+    }
+
+    /** L1 node elevation including the drainage incision computed by the hydrology. */
+    private double l1Node(int i, int j) {
+        return TerrainFunctions.l1Elevation(l0, seed, i, j) - hy.incision(i, j);
     }
 
     private double node(int i, int j) {
         int a = i - ni0, b = j - nj0;
-        if (a < 0 || b < 0 || a >= nw || b >= nh) return TerrainFunctions.l1Elevation(l0, seed, i, j); // outside the cache
+        if (a < 0 || b < 0 || a >= nw || b >= nh) return l1Node(i, j);   // outside the cache
         return nodes[b * nw + a];
     }
 
@@ -260,8 +346,13 @@ public final class ColumnSampler {
 
     private boolean mouth; // the segment being added drains into the sea: carry the channel out past the shoreline
 
+    // river deltas (mouths of big rivers): mouth point (map), width (blocks), seaward direction
+    private int dCount;
+    private final double[] dX = new double[16], dZ = new double[16], dW = new double[16], dUX = new double[16], dUZ = new double[16];
+
     private void gatherRivers(double mx0, double mz0, double mx1, double mz1) {
         segCount = 0;
+        dCount = 0;
         mouth = false;
         int cs = l1cell;
         int r = Math.min(14, (int) Math.ceil(2300 * hs / cs) + 1); // cover the widest valley reach (blocks -> cells)
@@ -282,9 +373,15 @@ public final class ColumnSampler {
                     int lk = hy.lake(ri, rj);
                     if (lk >= 0) { lb = Math.min(la, hy.lakeLevel[lk]); endLake = true; }
                     else {
-                        double eb = TerrainFunctions.l1Elevation(l0, seed, ri, rj);
+                        double eb = l1Node(ri, rj);
                         lb = Math.min(la, Math.max(0, eb));
                         mouth = eb <= 2;
+                        if (mouth && wa >= 30 && dCount < dX.length) {
+                            dX[dCount] = (ri + 0.5) * cs; dZ[dCount] = (rj + 0.5) * cs; dW[dCount] = wa;
+                            double len = Math.hypot(PriorityFlood.DX[d], PriorityFlood.DZ[d]);
+                            dUX[dCount] = PriorityFlood.DX[d] / len; dUZ[dCount] = PriorityFlood.DZ[d] / len;
+                            dCount++;
+                        }
                     }
                     wb = mouth ? wa * 1.6 : wa;
                 }
@@ -320,8 +417,8 @@ public final class ColumnSampler {
             bx += (bx - ax) * 1.3; bz += (bz - az) * 1.3;
         }
         // valley shape at both ends (node-based so neighbouring segments agree exactly)
-        double cutA = Math.max(0, TerrainFunctions.l1Elevation(l0, seed, i, j) - la);
-        double cutB = Math.max(0, TerrainFunctions.l1Elevation(l0, seed, ri, rj) - lb);
+        double cutA = Math.max(0, l1Node(i, j) - la);
+        double cutB = Math.max(0, l1Node(ri, rj) - lb);
         double[] va = valley(ax, az, la, wa, nearLake(i, j), cutA);
         double[] vb = endLake ? new double[]{0, 0, wb * 0.5, 0, 0} : valley(bx, bz, lb, wb, nearLake(ri, rj), cutB);
         double slopeMin = Math.min(sideSlope(va[1], wa), sideSlope(vb[1], wb));
@@ -383,6 +480,133 @@ public final class ColumnSampler {
         segCount++;
     }
 
+
+    // ------------------------------------------------------------------ dendritic drainage (sub-L1 valleys)
+    // Dendry-like hierarchy (Gaillard et al. 2019): on each level a jittered grid of points, each linked to its lowest
+    // neighbour; a point's height includes the carving of the coarser levels, so finer streams run down into the coarser
+    // valleys as tributaries. Routing uses the cheap macro surface minus the L1 drainage incision, so the network follows
+    // the regional drainage down to rivers and the sea. Evaluated locally (cached per prepare), identical across chunks.
+    private static final double[] DR_CELL = {720, 260, 96};     // blocks
+    private static final double[] DR_DEPTH = {32, 15, 6};     // blocks, before the relief factor
+    private static final double[] DR_WIDTH = {0.34, 0.3, 0.27}; // half-width, fraction of the cell
+    private static final int DRL = 3;
+    private final int[] drI0 = new int[DRL], drJ0 = new int[DRL], drN = new int[DRL], drM = new int[DRL];
+    private double[][] drPX = new double[DRL][], drPZ = new double[DRL][], drQX = new double[DRL][], drQZ = new double[DRL][],
+            drMX = new double[DRL][], drMZ = new double[DRL][], drH = new double[DRL][];
+    private boolean[][] drSeg = new boolean[DRL][];
+    private final long sDrain;
+
+    /** Routing height at a block position: macro surface minus the L1 drainage incision (bilinear). */
+    private double drainBase(double bx, double bz) {
+        double mx = bx * hs, mz = bz * hs;
+        double e = l0.elevation(mx, mz);
+        double gx = mx / l1cell - 0.5, gz = mz / l1cell - 0.5;
+        int i = Noise.fastFloor(gx), j = Noise.fastFloor(gz);
+        double tx = gx - i, tz = gz - j;
+        double inc = (hy.incision(i, j) * (1 - tx) + hy.incision(i + 1, j) * tx) * (1 - tz)
+                + (hy.incision(i, j + 1) * (1 - tx) + hy.incision(i + 1, j + 1) * tx) * tz;
+        return e - inc;
+    }
+
+    private void buildDrainage(double mx0, double mz0, double mx1, double mz1) {
+        double bx0 = mx0 / hs, bz0 = mz0 / hs, bx1 = mx1 / hs, bz1 = mz1 / hs;
+        // margins: columns need segments within 2 cells; points need neighbours and the coarser carving around them
+        double[] margin = new double[DRL];
+        double acc = 0;
+        for (int L = DRL - 1; L >= 0; L--) { acc += 3 * DR_CELL[L]; margin[L] = acc; }
+        for (int L = 0; L < DRL; L++) {
+            double c = DR_CELL[L];
+            int i0 = Noise.fastFloor((bx0 - margin[L]) / c), i1 = Noise.fastFloor((bx1 + margin[L]) / c);
+            int j0 = Noise.fastFloor((bz0 - margin[L]) / c), j1 = Noise.fastFloor((bz1 + margin[L]) / c);
+            int n = i1 - i0 + 1, m = j1 - j0 + 1;
+            drI0[L] = i0; drJ0[L] = j0; drN[L] = n; drM[L] = m;
+            int sz = n * m;
+            if (drPX[L] == null || drPX[L].length < sz) {
+                drPX[L] = new double[sz]; drPZ[L] = new double[sz]; drQX[L] = new double[sz]; drQZ[L] = new double[sz];
+                drMX[L] = new double[sz]; drMZ[L] = new double[sz]; drH[L] = new double[sz]; drSeg[L] = new boolean[sz];
+            }
+            double[] PX = drPX[L], PZ = drPZ[L], H = drH[L];
+            for (int jj = 0; jj < m; jj++) for (int ii = 0; ii < n; ii++) {
+                int k = jj * n + ii;
+                long h = Hash.hash(sDrain + L * 0x9E3779B97F4A7C15L, i0 + ii, j0 + jj);
+                PX[k] = (i0 + ii + 0.12 + 0.76 * Hash.unit(h)) * c;
+                PZ[k] = (j0 + jj + 0.12 + 0.76 * Hash.unit(Hash.mix(h))) * c;
+                double hh = drainBase(PX[k], PZ[k]);
+                for (int C = 0; C < L; C++) hh -= DR_DEPTH[C] * 1.6 * carveLevel(C, PX[k], PZ[k]);
+                H[k] = hh;
+            }
+            double[] QX = drQX[L], QZ = drQZ[L], MX = drMX[L], MZ = drMZ[L];
+            boolean[] SEG = drSeg[L];
+            for (int jj = 0; jj < m; jj++) for (int ii = 0; ii < n; ii++) {
+                int k = jj * n + ii;
+                SEG[k] = false;
+                if (ii == 0 || jj == 0 || ii == n - 1 || jj == m - 1) continue;
+                int best = -1;
+                double bh = H[k];
+                for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) {
+                    if (di == 0 && dj == 0) continue;
+                    int q = (jj + dj) * n + ii + di;
+                    // slight preference for the closer (orthogonal) neighbours keeps the network from zig-zagging
+                    double hq = H[q] + ((di != 0 && dj != 0) ? 0.15 : 0);
+                    if (hq < bh) { bh = hq; best = q; }
+                }
+                if (best < 0) continue;
+                SEG[k] = true;
+                QX[k] = PX[best]; QZ[k] = PZ[best];
+                double dx = QX[k] - PX[k], dz = QZ[k] - PZ[k];
+                double off = (Hash.unit(Hash.hash(sDrain ^ 0x51L, i0 + ii, j0 + jj)) - 0.5) * 0.5;   // meander
+                MX[k] = (PX[k] + QX[k]) * 0.5 - dz * off;
+                MZ[k] = (PZ[k] + QZ[k]) * 0.5 + dx * off;
+            }
+        }
+    }
+
+    /** 0..1 valley profile of level L at a block position (1 on the channel line). */
+    private double carveLevel(int L, double bx, double bz) {
+        double c = DR_CELL[L];
+        int ci = Noise.fastFloor(bx / c), cj = Noise.fastFloor(bz / c);
+        int n = drN[L], m = drM[L];
+        double best = 1e18;
+        double[] PX = drPX[L], PZ = drPZ[L], QX = drQX[L], QZ = drQZ[L], MX = drMX[L], MZ = drMZ[L];
+        boolean[] SEG = drSeg[L];
+        for (int dj = -2; dj <= 2; dj++) for (int di = -2; di <= 2; di++) {
+            int ii = ci + di - drI0[L], jj = cj + dj - drJ0[L];
+            if (ii < 0 || jj < 0 || ii >= n || jj >= m) continue;
+            int k = jj * n + ii;
+            if (!SEG[k]) continue;
+            best = Math.min(best, segDist2(bx, bz, PX[k], PZ[k], MX[k], MZ[k]));
+            best = Math.min(best, segDist2(bx, bz, MX[k], MZ[k], QX[k], QZ[k]));
+        }
+        if (best >= 1e17) return 0;
+        double w = DR_WIDTH[L] * c;
+        double d = Math.sqrt(best);
+        if (d >= w) return 0;
+        double t = 1 - d / w;
+        return t * t * (3 - 2 * t);
+    }
+
+    private static double segDist2(double px, double pz, double ax, double az, double bx, double bz) {
+        double vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz;
+        double t = l2 > 0 ? ((px - ax) * vx + (pz - az) * vz) / l2 : 0;
+        t = t < 0 ? 0 : (t > 1 ? 1 : t);
+        double dx = ax + vx * t - px, dz = az + vz * t - pz;
+        return dx * dx + dz * dz;
+    }
+
+    /**
+     * Depth (blocks) of the dendritic valleys at a block position. Scaled by the relief potential: little on coastal
+     * flats, full on plateaus and hills; reduced in mountain belts (which have their own valley system) and dry
+     * sand seas.
+     */
+    private double drainageCarve(double bx, double bz, double base) {
+        double relief = Noise.smoothstep(-6, 50, base) * (1 - 0.55 * oMtn) * (1 - 0.6 * oArid * Noise.smoothstep(0.5, 0.9, oArid));
+        if (relief <= 0.01) return 0;
+        double d = 0;
+        for (int L = 0; L < DRL; L++) d += DR_DEPTH[L] * carveLevel(L, bx, bz);
+        // higher forelands and plateaus (Prealps, Massif Central) are cut more deeply than coastal lowlands
+        return d * relief * (0.6 + 0.6 * erosion) * (1 + 1.3 * Noise.smoothstep(50, 300, base));
+    }
+
     // ------------------------------------------------------------------ small lakes
     // Lakes below the L1 resolution (ponds, kettle lakes, small lakes 15-110 blocks across): many in wet and formerly
     // glaciated country, few in dry country, none on steep ground. Each sits in a gently flattened hollow; its level is
@@ -391,6 +615,7 @@ public final class ColumnSampler {
     private final double[] pX = new double[64], pZ = new double[64], pR = new double[64], pW = new double[64],
             pCos = new double[64], pSin = new double[64], pEl = new double[64], pDepth = new double[64];
     private final long[] pSeed = new long[64];
+    private final boolean[] pHot = new boolean[64];
     private static final double P_CELL = 300, P_MAXR = 115;   // blocks
 
     /** Per-sampler cache of evaluated pond cells: {cx, cz, R, W, cos, sin, el, depth, seed} or an empty array. */
@@ -412,6 +637,7 @@ public final class ColumnSampler {
             pX[pCount] = site[0]; pZ[pCount] = site[1]; pR[pCount] = site[2]; pW[pCount] = site[3];
             pCos[pCount] = site[4]; pSin[pCount] = site[5]; pEl[pCount] = site[6]; pDepth[pCount] = site[7];
             pSeed[pCount] = (long) site[8];
+            pHot[pCount] = site[9] > 0;
             pCount++;
         }
     }
@@ -424,18 +650,29 @@ public final class ColumnSampler {
             double cx = (i + 0.1 + 0.8 * Hash.unit(h)) * cell, cz = (j + 0.1 + 0.8 * Hash.unit(Hash.mix(h))) * cell;
             double hum = l0.humidity(cx, cz), t = l0.seaTemperature(cx, cz);
             // wet climates, and the cool humid belt that was ice-sheet country (Finland, Canada: lake districts)
-            double p = 0.5 * Noise.smoothstep(0.3, 0.85, hum) + 0.45 * Noise.smoothstep(14, 4, t) * Noise.smoothstep(0.35, 0.6, hum);
+            // clustered into lake districts rather than sprinkled evenly
+            double district = Noise.smoothstep(-0.1, 0.5, Noise.fbm(sLake ^ 0x91L, cx / (60000.0 * hs), cz / (60000.0 * hs), 2));
+            double p = (0.16 * Noise.smoothstep(0.3, 0.85, hum) + 0.5 * Noise.smoothstep(12, 3, t) * Noise.smoothstep(0.35, 0.6, hum)) * district;
+            // cirque tarns: in wet mountains just below the climatic snow line, glaciers scooped bowls into the slopes
+            double eMac = l0.elevation(cx, cz);
+            double tAlt = l0.temperature(cx, cz, Math.max(0, eMac));
+            double tarn = Noise.smoothstep(150, 320, eMac) * Noise.smoothstep(-7, -3, tAlt) * Noise.smoothstep(4, 0, tAlt)
+                    * Noise.smoothstep(0.3, 0.55, hum);
+            p = Math.max(p, 0.55 * tarn);
+            // hot springs in geothermal country (Yellowstone, Iceland, Pamukkale)
+            double hot = Noise.smoothstep(0.55, 0.8, l0.geothermal(cx, cz));
+            p = Math.max(p, 0.45 * hot);
             p = Math.min(0.9, p * dens);
             if (Hash.unit(Hash.mix(h ^ 0x1L)) >= p) return NO_SITE;
             double baseC = coastBase(cx, cz);
-            if (baseC < 3 || l0.temperature(cx, cz, baseC) < -6) return NO_SITE;     // sea, or frozen country
+            if (baseC < 3 || l0.temperature(cx, cz, baseC) < -7) return NO_SITE;     // sea, or frozen country
             int ci = Noise.fastFloor(cx / l1cell), cj = Noise.fastFloor(cz / l1cell);
             boolean near = false;
             for (int dj = -1; dj <= 1 && !near; dj++) for (int di = -1; di <= 1; di++)
                 if (hy.river(ci + di, cj + dj) != 0 || hy.lake(ci + di, cj + dj) >= 0) { near = true; break; }
             if (near) return NO_SITE;
             double u = Hash.unit(Hash.mix(h ^ 0x2L));
-            double R = 15 + (P_MAXR - 15) * u * u * u;                         // mostly small
+            double R = tarn > 0.3 ? 14 + 40 * u : 15 + (P_MAXR - 15) * u * u * u;   // mostly small
             double el = 1 + 0.8 * Hash.unit(Hash.mix(h ^ 0x3L));
             double ang = Math.PI * Hash.unit(Hash.mix(h ^ 0x4L));
             // level: lowest smooth macro surface on the rim; reject sloping sites (the hollow would become a pit)
@@ -446,9 +683,12 @@ public final class ColumnSampler {
                 double b = coastBase(cx + Math.cos(a + ang) * rr, cz + Math.sin(a + ang) * rr);
                 lo = Math.min(lo, b); hi = Math.max(hi, b);
             }
-            if (hi - lo > 3 + 0.04 * R) return NO_SITE;
+            // sloping sites are fine for cirques: the bowl is cut into the slope (steep headwall on the uphill side)
+            if (hi - lo > 3 + 0.04 * R + 70 * tarn) return NO_SITE;
+            boolean isHot = hot > 0.3 && Hash.unit(Hash.mix(h ^ 0x7L)) < 0.8;
+            if (isHot) R = Math.min(R, 10 + 30 * u);
             return new double[]{cx, cz, R, Math.floor(lo - 0.6), Math.cos(ang), Math.sin(ang), el,
-                    2 + R * (0.06 + 0.08 * Hash.unit(Hash.mix(h ^ 0x5L))), (double) (Hash.mix(h ^ 0x6L) >>> 11)};
+                    2 + R * (0.06 + 0.08 * Hash.unit(Hash.mix(h ^ 0x5L))), (double) (Hash.mix(h ^ 0x6L) >>> 11), isHot ? 1 : 0};
         }
     }
 
@@ -459,6 +699,14 @@ public final class ColumnSampler {
     private final boolean[] vActive = new boolean[32], vLake = new boolean[32];
     private final long[] vSeed = new long[32];
     private static final double V_CELL = 9000, V_MAXR = 3600;  // blocks
+
+    /** Volcanoes found by the last prepare(): count, and per volcano game-x/z of the vent, radius (blocks), type, seed. */
+    public int volcanoCount() { return vCount; }
+    public double volcanoGameX(int v) { return (vX[v] - model.spawnX) / hs; }
+    public double volcanoGameZ(int v) { return (vZ[v] - model.spawnZ) / hs; }
+    public double volcanoRadius(int v) { return vR[v]; }
+    public int volcanoType(int v) { return vType[v]; }
+    public long volcanoSeed(int v) { return vSeed[v]; }
 
     /** Volcanoes near the block being sampled: volcanic arcs (stratovolcanoes), hotspots (shields), rifts (cinder cones). */
     private void gatherVolcanoes(double mx0, double mz0, double mx1, double mz1) {
@@ -488,16 +736,18 @@ public final class ColumnSampler {
             int type = arc > 0.4 ? 0 : hot > 0.4 ? 1 : 2;
             double H, R;
             switch (type) {
-                case 0 -> { H = 200 + 260 * u; R = H * (4.2 + 1.5 * Hash.unit(Hash.mix(h ^ 0x3L))); }
-                case 1 -> { H = 110 + 170 * u; R = H * (11 + 4 * Hash.unit(Hash.mix(h ^ 0x3L))); }
-                default -> { H = 25 + 45 * u; R = H * 4.5; }
+                // radii in blocks: horizontal blocks are 4x longer than vertical ones, so a real cone (Fuji, ~15 deg)
+                // has a radius close to its height here
+                case 0 -> { H = 240 + 320 * u; R = H * (1.8 + 0.8 * Hash.unit(Hash.mix(h ^ 0x3L))); }
+                case 1 -> { H = 130 + 200 * u; R = H * (4.0 + 1.8 * Hash.unit(Hash.mix(h ^ 0x3L))); }
+                default -> { H = 30 + 55 * u; R = H * 2.6; }
             }
             R = Math.min(R, V_MAXR);
             vX[vCount] = cx; vZ[vCount] = cz; vH[vCount] = H; vR[vCount] = R;
             vBase[vCount] = Math.max(-20, baseE);
             vCrater[vCount] = type == 2 ? 0.28 : type == 1 ? 0.1 + 0.05 * u : 0.06 + 0.04 * Hash.unit(Hash.mix(h ^ 0x4L));
             vType[vCount] = type;
-            vActive[vCount] = Hash.unit(Hash.mix(h ^ 0x5L)) < (type == 2 ? 0.1 : 0.3);
+            vActive[vCount] = Hash.unit(Hash.mix(h ^ 0x5L)) < (type == 2 ? 0.15 : 0.55);
             vLake[vCount] = !vActive[vCount] && baseE > 5 && l0.humidity(cx, cz) > 0.4;
             vSeed[vCount] = Hash.mix(h ^ 0x6L);
             vCount++;
@@ -528,14 +778,16 @@ public final class ColumnSampler {
         double gorge = Noise.smoothstep(0.05, 0.4, Noise.fbm(sGorge, mx / 30000.0, mz / 30000.0, 3));
         double karst = karst(mx, mz);
         double hilly = Noise.smoothstep(12, 60, level);
-        double size = 0.3 + 0.7 * Noise.smoothstep(3, 30, width);
+        // incision and gorges grow with the river: creeks run in shallow ravines, big rivers cut the canyons
+        double size = 0.08 + 0.92 * Math.pow(Noise.smoothstep(2, 60, width), 1.3);
         // old crust: long-lived rivers have cut deep, wide meander valleys even into low plains
         double d = (6 + 38 * age * (0.4 + 0.6 * hilly) + 30 * arid * plateau + 16 * plateau
                 + 40 * gorge * plateau + 55 * karst * hilly) * size;
         d *= Noise.smoothstep(1, 22, level) * (0.4 + 0.6 * erosion);
         d = Math.min(d, Math.max(0, level - 1) * 0.9);
+        d = Math.min(d, 3 + 1.6 * width);
         double c = Noise.clamp(1.1 * arid * plateau + 0.9 * gorge * plateau + 0.45 * age * hilly + 1.2 * karst * hilly, 0, 1);
-        c *= Noise.smoothstep(4, 14, d);
+        c *= Noise.smoothstep(4, 14, d) * Noise.smoothstep(5, 24, width);
         double flood = (1 - c) * width * 0.5 * (1.5 + 5 * age * Noise.clamp(hum, 0, 1) + 2 * (1 - plateau));
         // inside mountains the graded profile already cut the valley: glaciated ranges get U-troughs with flat
         // floors (Valais, Lauterbrunnen), warm/dry ranges V-valleys (Atlas, Greece); no plateau gorges there
@@ -584,11 +836,24 @@ public final class ColumnSampler {
 
     // ------------------------------------------------------------------ column
     private void column(int idx, double mx, double mz) {
+        special[idx] = 0;
         double base = coastBase(mx, mz);   // macro elevation with fractal, regionally rugged shorelines
         macroElev[idx] = (float) base;
         double e = base + detail(mx, mz, base);
+        // dendritic valleys: applied after the lakes, and not inside lake and pond basins (they would cut the rims)
+        double carve = base > -8 ? drainageCarve(mx / hs, mz / hs, base) * (0.35 + 0.65 * oLand) : 0, carveKeep = 1;
+        dryE[idx] = (float) (e - carve);
+        erodibility[idx] = (float) ((0.45 + 0.75 * oHum) * (0.55 + 0.5 * erosion) * (1 - 0.6 * oKarst) * (1 - 0.5 * oArid)
+                * (0.7 + 0.5 * oMtn));
+        double ero = 0;
+        if (!noErosion && step <= 4 && base > -8) ero = model.erosion().delta((mx - model.spawnX) / hs, (mz - model.spawnZ) / hs);
         topo[idx] = (float) oTopo;
         slope[idx] = (float) (Math.sqrt(gradX * gradX + gradZ * gradZ) * hs); // per game block
+        {
+            double gl = Math.sqrt(gradX * gradX + gradZ * gradZ);
+            double hemi = mz < model.settings.mapHeight() / 2.0 ? 1 : -1;    // northern hemisphere: north faces are shaded
+            aspect[idx] = gl > 1e-9 ? (float) (hemi * gradZ / gl * Noise.smoothstep(0.02, 0.12, slope[idx])) : 0f;
+        }
         int water = NO_WATER;
         byte k = LAND;
 
@@ -623,6 +888,14 @@ public final class ColumnSampler {
             double lk = wgt + wob * Noise.smoothstep(0.0, 0.25, wgt);
             double lvl = hy.lakeLevel[lake];
             byte flags = hy.lakeFlags[lake];
+            carveKeep = Math.min(carveKeep, 1 - Noise.smoothstep(0.0, 0.35, near));
+            // the basin around a lake is a basin: detail valleys (alpine, drainage) that would drop below the lake's
+            // level beside it are filled in towards the L1 surface, so the water is held by real ground, not a wall
+            if (e < base && e < lvl + 2) {
+                double fill = Noise.smoothstep(0.02, 0.45, near);
+                double target = Math.min(base, Math.max(e, lvl + 2));
+                e = Noise.lerp(e, target, fill);
+            }
             double clamped = l1BicubicLake(mx, mz, lake, lvl + 3);
             // only a little of the local relief shapes the shore, plus bays and points on several scales (fading out
             // towards the edge of the lake's cells, where the water must close)
@@ -663,6 +936,7 @@ public final class ColumnSampler {
                 double d = rr / wob;
                 if (d >= 1.7) continue;
                 double W = pW[q];
+                carveKeep = Math.min(carveKeep, Noise.smoothstep(1.1, 1.7, d));
                 // hollow: local relief damped towards a surface just above the level
                 double floorE = Math.max(W + 1, Math.min(base, W + 1 + 6 * Noise.smoothstep(1.0, 1.7, d)));
                 double keepRel = Noise.smoothstep(0.95, 1.7, d);
@@ -672,10 +946,18 @@ public final class ColumnSampler {
                     e = Math.min(e, bowl);
                     water = (int) W;
                     k = LAKE;
+                    if (pHot[q]) special[idx] = 1;
+                } else if (pHot[q] && d < 1.5) {
+                    // sinter terraces stepping down from the spring
+                    special[idx] = 2;
+                    double step = Math.floor((d - 1) * 10) * 0.6;
+                    e = Math.max(W + 0.5, Math.min(e, W + 1 + step));
                 }
                 break;
             }
         }
+
+        if (carveKeep > 0) e += (ero - carve) * carveKeep;
 
         // volcanoes (before rivers; placement keeps them clear of large rivers)
         volcanic[idx] = 0;
@@ -706,7 +988,7 @@ public final class ColumnSampler {
                 // radial gullies on the flanks (stronger on steep cones)
                 if (d > rc * 1.3 && d < 0.95) {
                     double ux = dx / Math.max(1, r), uz = dz / Math.max(1, r);
-                    double sl = vType[v] == 1 ? 0.15 : 0.5;
+                    double sl = vType[v] == 1 ? 0.3 : 1.1;
                     h += gully(qx0, qz0, ux, uz, 40 * cdet, vSeed[v] ^ 0x77L, 0.6) * sl * 6 * Noise.smoothstep(rc, rc * 2.5, d) * (1 - d);
                 }
                 // rise from the local terrain towards the cone's own base level
@@ -719,8 +1001,11 @@ public final class ColumnSampler {
                 volcanic[idx] = (float) Math.max(volcanic[idx], Noise.smoothstep(0.75, 0.25, d));
                 if (d < rc * 0.85) {
                     double rim = vBase[v] + (vType[v] == 0 ? H * StrictMath.pow(1 - rc, 1.7) : vType[v] == 1 ? H * StrictMath.pow(1 - rc * rc, 1.3) : H * (1 - rc));
-                    if (vActive[v]) { water = (int) Math.floor(rim - 0.08 * H); k = LAVA; }
-                    else if (vLake[v]) { water = (int) Math.floor(rim - 0.04 * H); k = LAKE; }
+                    // fill level inside the crater (craters are ~7% of H deep for strato/shield, ~35% for cinder cones)
+                    double fillDepth = vType[v] == 2 ? 0.12 * H : 0.025 * H;
+                    if (vActive[v]) { water = (int) Math.floor(rim - fillDepth); k = LAVA; }
+                    else if (vLake[v]) { water = (int) Math.floor(rim - fillDepth * 0.8); k = LAKE; }
+                    else volcanic[idx] = 1.5f;   // dry crater floor: fumaroles, magma crust
                 }
             }
         }
@@ -732,7 +1017,7 @@ public final class ColumnSampler {
             // squiggle warp (blocks): channels wander around the spline; strongest for small streams
             double sqx = Noise.fbm(sSquig, qx / (60.0 * cdet), qz / (60.0 * cdet), 3) + 0.4 * Noise.fbm(sSquig ^ 0x2L, qx / (24.0 * cdet), qz / (24.0 * cdet), 2);
             double sqz = Noise.fbm(sSquig ^ 0x1L, qx / (60.0 * cdet), qz / (60.0 * cdet), 3) + 0.4 * Noise.fbm(sSquig ^ 0x3L, qx / (24.0 * cdet), qz / (24.0 * cdet), 2);
-            double bestD = 1e18, bestW = 0, bestHw = 0, bestSide = 0;
+            double bestD = 1e18, bestW = 0, bestHw = 0, bestSide = 0, bestG = 0, bestFlood = 0;
             for (int s = 0; s < segCount; s++) {
                 if (mx < segMinX[s] || mx > segMaxX[s] || mz < segMinZ[s] || mz > segMaxZ[s]) continue;
                 double wsq = Math.min(segWA[s], segWB[s]);
@@ -756,10 +1041,15 @@ public final class ColumnSampler {
                 double wl = segLevelA[s] + (segLevelB[s] - segLevelA[s]) * tAt - inc;
                 double width = segWA[s] + (segWB[s] - segWA[s]) * tAt;
                 double hw = width * 0.5;
+                // fjords: where a glacial trough reaches the sea its floor was scoured far below sea level - the sea
+                // floods in (Norway, Patagonia, New Zealand); deepest at the mouth, fading up-valley
+                double gTf = segGA[s] + (segGB[s] - segGA[s]) * tAt;
+                double fj = gTf > 0.15 && wl < 3 ? Noise.smoothstep(0.15, 0.6, gTf) * Noise.smoothstep(3, 0.5, wl) * 70 : 0;
                 if (d < hw) {
                     double maxDepth = 1.5 + Math.sqrt(width) * 0.6;
                     double r = d / hw;
-                    double bed = wl - 1 - maxDepth * (1 - r * r);
+                    // channel cross-section shoaling to nothing at the edge: natural banks, no 1-block step
+                    double bed = wl - 0.2 - maxDepth * Math.pow(1 - r * r, 0.8) - fj;
                     e = Math.min(e, bed);
                     if (k == LAND || k == RIVER) {
                         int wy = (int) Math.floor(wl);
@@ -775,7 +1065,7 @@ public final class ColumnSampler {
                     double jag = (flood + 20) * 0.9 * Noise.fbm(sLush ^ 0x9L, qx / (85.0 * cdet), qz / (85.0 * cdet), 3);
                     double side = d - hw - flood + jag;
                     double slope = sideSlope(c, width) * (0.7 + 0.6 * (0.5 + 0.5 * Noise.fbm(sLush ^ 0x5L, qx / (225.0 * cdet), qz / (225.0 * cdet), 2)));
-                    double bank = wl + 1 + (side > 0 ? side * slope : 0);
+                    double bank = wl + 0.25 + (side > 0 ? side * slope : 0);
                     double gT = segGA[s] + (segGB[s] - segGA[s]) * tAt, vT = segVA[s] + (segVB[s] - segVA[s]) * tAt;
                     if (side > 0 && gT + vT > 0.01) {
                         double cut = segKA[s] + (segKB[s] - segKA[s]) * tAt;
@@ -787,7 +1077,13 @@ public final class ColumnSampler {
                         double m = gT + vT;
                         double riseM = (gT * riseU + vT * riseV) / m;
                         riseM *= 1 + 0.12 * Noise.fbm(sLush ^ 0xBL, qx / (70.0 * cdet), qz / (70.0 * cdet), 2); // rough walls
-                        bank = wl + 1 + side * slope + (riseM - side * slope) * Math.min(1, m);
+                        // lateral moraines: low debris ridges along the trough sides, broken by side streams
+                        double mor = gT * Noise.smoothstep(-0.3, 0.2, Noise.fbm(sLush ^ 0xCL, qx / (260.0 * cdet), qz / (260.0 * cdet), 2));
+                        if (mor > 0) {
+                            double md = (side - (18 + 0.6 * width)) / (6 + 0.15 * width);
+                            riseM += mor * (4 + 0.08 * width) * Math.exp(-md * md);
+                        }
+                        bank = wl + 0.25 + side * slope + (riseM - side * slope) * Math.min(1, m);
                     }
                     if (side > 0 && c > 0.6 && gT + vT < 0.3) { // stepped walls (ledges) only in true gorges, irregular step height
                         double step = 6 + 5 * (0.5 + 0.5 * var);
@@ -796,6 +1092,7 @@ public final class ColumnSampler {
                         double lc = Noise.smoothstep(0.6, 0.9, c);
                         bank = wl + step * (Math.floor(t) + Noise.smoothstep(0.5, 0.92, fr)) * lc + (bank - wl) * (1 - lc);
                     }
+                    if (fj > 0) bank -= fj * (1 - Noise.smoothstep(0, 0.6 * flood + 30, side));
                     if (d - hw < bestD) bestSide = side;
                     if (e > bank) {
                         double kk = 6 * (1 - c); // soft valley shoulders where open, sharp rims in gorges
@@ -808,21 +1105,80 @@ public final class ColumnSampler {
                     }
                 }
                 double dd = d - hw;
-                if (dd < bestD) { bestD = dd; bestW = wl; bestHw = hw; }
+                if (dd < bestD) {
+                    bestD = dd; bestW = wl; bestHw = hw;
+                    bestG = segGA[s] + (segGB[s] - segGA[s]) * tAt;
+                    bestFlood = segFA[s] + (segFB[s] - segFA[s]) * tAt;
+                }
             }
             // no terrain below the nearest river's water outside its channel: dry hollows that dip lower are filled by
             // a gently rising floodplain (prevents rivers perched on embankments across valleys)
             if (k != RIVER && k != LAKE && k != SALT_LAKE && bestD < 1e17 && base > 0.5) { // land only (not the sea at mouths, not lakes)
-                double floor = bestW + 1 + Math.max(0, bestSide) * 0.035;
+                double floor = bestW + 0.3 + Math.max(0, bestSide) * 0.035;
                 floor = Math.min(floor, base + 30);
                 if (e < floor && bestSide < 260) e = Noise.lerp(floor, e, Noise.smoothstep(140, 260, bestSide));
             }
             // levee containment next to the nearest channel
             if (k != RIVER && k != LAKE && k != SALT_LAKE && base > 1.5 && bestD < 3 + bestHw * 0.5 && bestD >= 0) {
-                double lev = Math.floor(bestW) + 1;
+                double lev = Math.floor(bestW) + 0.02;   // flush with the water: holds it without a wall
                 if (e < lev) e = lev;
             }
+            // braided reaches: glacial valley floors carry more gravel than the river can move - several interlaced
+            // channels between bars (Alaska, the Alpine outwash plains, New Zealand)
+            if (k == LAND && bestD >= 0 && bestG > 0.25 && bestHw >= 4 && e - bestW < 2.5) {
+                double span = Math.min(bestFlood * 0.8, 10 + 5 * bestHw);
+                if (bestD < span) {
+                    double ch = Math.abs(Noise.fbm(sMeander ^ 0xB2AL, qx / (45.0 * cdet), qz / (45.0 * cdet), 2)
+                            + 0.4 * Noise.fbm(sMeander ^ 0xB2BL, qx / (14.0 * cdet), qz / (14.0 * cdet), 1));
+                    double f = Noise.smoothstep(span, 0.4 * span, bestD) * Noise.smoothstep(0.25, 0.6, bestG);
+                    if (ch < 0.09 * f) { e = Math.min(e, bestW - 1.2); water = (int) Math.floor(bestW); k = RIVER; }
+                    else e = Math.min(e, bestW + 0.35 + 1.2 * (1 - f));                       // gravel bars
+                }
+            }
+            // oxbow lakes: cut-off meander loops on the floodplains of big lowland rivers
+            if (k == LAND && bestD > 12 && bestHw >= 9 && bestG < 0.2 && e - bestW < 2.2 && bestW < 260) {
+                double cell = 170 * cdet;
+                int ci = Noise.fastFloor(qx / cell), cj = Noise.fastFloor(qz / cell);
+                for (int dj = -1; dj <= 1 && k == LAND; dj++) for (int di = -1; di <= 1; di++) {
+                    long hh = Hash.hash(sMeander ^ 0x0B0L, ci + di, cj + dj);
+                    if (Hash.unit(hh) > 0.45) continue;
+                    double px = (ci + di + Hash.unit(Hash.mix(hh))) * cell, pz = (cj + dj + Hash.unit(Hash.mix(hh ^ 1))) * cell;
+                    double rc = (16 + 0.9 * bestHw * Hash.unit(Hash.mix(hh ^ 2)) + 12) * cdet;
+                    double wdt = (3 + 0.25 * bestHw) * cdet;
+                    double ddx = qx - px, ddz = qz - pz;
+                    double rr = Math.sqrt(ddx * ddx + ddz * ddz);
+                    if (Math.abs(rr - rc) > wdt) continue;
+                    double ang = StrictMath.atan2(ddz, ddx), gap = 2 * Math.PI * Hash.unit(Hash.mix(hh ^ 3));
+                    double da = Math.abs(Math.IEEEremainder(ang - gap, 2 * Math.PI));
+                    if (da < 0.9) continue;                                                   // the cut-off neck
+                    double prof = 1 - Math.abs(rr - rc) / wdt;
+                    e = Math.min(e, bestW - 0.3 - 1.8 * prof);
+                    water = (int) Math.floor(bestW);
+                    k = LAKE;
+                    break;
+                }
+            }
             if (bestD < 1e17) { rDist = (float) Math.max(0, bestD); rRise = (float) (e - bestW); rWidth = (float) (bestHw * 2); }
+        }
+        // deltas: big rivers build a lobed fan of marsh and sand islands into the sea, cut by distributaries
+        if (dCount > 0 && e < 2 && e > -30 && k != RIVER) {
+            for (int q = 0; q < dCount; q++) {
+                double rx = (mx - dX[q]) / hs, rz = (mz - dZ[q]) / hs;   // blocks
+                double along = rx * dUX[q] + rz * dUZ[q], lat = -rx * dUZ[q] + rz * dUX[q];
+                double L = 14 * dW[q];
+                if (along < -0.3 * L || along > L) continue;
+                double spread = (0.25 * L + Math.max(0, along) * 0.9) ;
+                double f = Math.max(0, 1 - Math.abs(lat) / spread) * Noise.smoothstep(L, 0.5 * L, along);
+                if (f <= 0) continue;
+                double qx = mx * invWs, qz = mz * invWs;
+                double lobes = 0.5 + 0.5 * Noise.fbm(sMeander ^ 0xDE1L, qx / (180.0 * cdet), qz / (180.0 * cdet), 3);
+                double top = 0.4 + 1.6 * lobes * f;
+                // distributary channels: thin zero-crossings of a warped field radiating from the mouth
+                double ang = StrictMath.atan2(lat, Math.max(1, along + 0.3 * L));
+                double ch = Math.abs(Noise.fbm(sMeander ^ 0xDE2L, ang * 6, Math.sqrt(Math.max(0, along + 0.3 * L)) / 9.0, 2));
+                if (ch < 0.06 + 0.03 * f) top = -1.6;
+                if (f > 0.15) e = Math.max(e, Noise.lerp(e, top, Noise.smoothstep(0.15, 0.45, f)));
+            }
         }
         if (k == RIVER && base < -0.5) { k = OCEAN; water = Math.max(water, 0); } // estuary channel out at sea
         riverDist[idx] = rDist;
@@ -894,6 +1250,41 @@ public final class ColumnSampler {
         double mesa = mesaFactor(arid, gf[F_MESA], mtn) * Noise.smoothstep(15, 45, e);
         if (mesa > 0.01) e = mesaShape(qx, qz, base, e, mesa);
 
+        // ---- 6a. karst: dolines (sinkhole funnels pitting the limestone plateau) and poljes (large flat-floored
+        // closed basins with steep walls - Dinaric Alps, Causses)
+        if (karst > 0.25 && base > 20) {
+            double cell = 110 * cdet;
+            int ci = Noise.fastFloor(qx / cell), cj = Noise.fastFloor(qz / cell);
+            for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) {
+                long hh = Hash.hash(sGorge ^ 0xD011L, ci + di, cj + dj);
+                if (Hash.unit(hh) > 0.6 * karst) continue;
+                double px = (ci + di + Hash.unit(Hash.mix(hh))) * cell, pz = (cj + dj + Hash.unit(Hash.mix(hh ^ 1))) * cell;
+                double rad = (6 + 16 * Hash.unit(Hash.mix(hh ^ 2))) * cdet;
+                double dd = Math.hypot(qx - px, qz - pz) / rad;
+                if (dd >= 1) continue;
+                double depth = rad / cdet * (0.35 + 0.3 * Hash.unit(Hash.mix(hh ^ 3)));
+                e -= depth * Math.pow(1 - dd * dd, 1.6);
+            }
+            double pcell = 5200 * cdet;
+            int pi = Noise.fastFloor(qx / pcell), pj = Noise.fastFloor(qz / pcell);
+            for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) {
+                long hh = Hash.hash(sGorge ^ 0x9011EL, pi + di, pj + dj);
+                if (Hash.unit(hh) > 0.45 * karst) continue;
+                double px = (pi + di + 0.2 + 0.6 * Hash.unit(Hash.mix(hh))) * pcell, pz = (pj + dj + 0.2 + 0.6 * Hash.unit(Hash.mix(hh ^ 1))) * pcell;
+                double ang = Math.PI * Hash.unit(Hash.mix(hh ^ 2)), ca = Math.cos(ang), sa = Math.sin(ang);
+                double ra = (500 + 900 * Hash.unit(Hash.mix(hh ^ 3))) * cdet, rb = ra * (0.3 + 0.25 * Hash.unit(Hash.mix(hh ^ 4)));
+                double ux = qx - px, uz = qz - pz;
+                double a = (ux * ca + uz * sa) / ra, b = (-ux * sa + uz * ca) / rb;
+                double wob = 1 + 0.15 * Noise.fbm(hh, a * 2, b * 2, 2);
+                double dd = Math.sqrt(a * a + b * b) / wob;
+                if (dd >= 1.15) continue;
+                double floor = base - 22 - 10 * Hash.unit(Hash.mix(hh ^ 5));
+                double wall = Noise.smoothstep(1.15, 0.9, dd);
+                double target = floor + 0.4 * Noise.fbm(hh ^ 7, qx / (80.0 * cdet), qz / (80.0 * cdet), 2);
+                if (e > target) e = Noise.lerp(e, target, wall);
+            }
+        }
+
         // ---- 6b. sand seas: dunes from ripples to big ridges in hot, dry, flat country
         double seaT = gf[F_TEMP];
         WorldModel.SandMask sm = model.sandMask;
@@ -914,6 +1305,40 @@ public final class ColumnSampler {
             double h = cliffF * (14 + 34 * hard) * (0.7 + 0.6 * (0.5 + 0.5 * Noise.fbm(sCliff ^ 0x33L, qx / 2500.0, qz / 2500.0, 2)));
             if (dist > 0) e += h * Noise.smoothstep(0, 3 + 5 * (1 - hard), dist) * Noise.smoothstep(90, 35, base);
             else if (dist > -30) e = Math.min(e, -1.5 - 0.06 * (-dist)) ; // wave-cut platform at the foot
+            // sea stacks: remnants of the retreating cliff standing on the platform offshore
+            if (dist < -5 && dist > -110 && cliffF > 0.25) {
+                double cell = 34 * cdet;
+                int ci = Noise.fastFloor(qx / cell), cj = Noise.fastFloor(qz / cell);
+                for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) {
+                    long hh = Hash.hash(sCliff ^ 0x57AL, ci + di, cj + dj);
+                    if (Hash.unit(hh) > 0.4 * cliffF) continue;
+                    double px = (ci + di + Hash.unit(Hash.mix(hh))) * cell, pz = (cj + dj + Hash.unit(Hash.mix(hh ^ 1))) * cell;
+                    double rad = (2.5 + 4 * Hash.unit(Hash.mix(hh ^ 2))) * cdet;
+                    double dd = Math.hypot(qx - px, qz - pz) / rad;
+                    if (dd >= 1) continue;
+                    double top = h * (0.5 + 0.5 * Hash.unit(Hash.mix(hh ^ 3))) * Noise.smoothstep(-110, -20, dist);
+                    e = Math.max(e, top * (1 - 0.25 * dd * dd) - 2 * Noise.smoothstep(0.8, 1, dd));
+                }
+            }
+        }
+        // ---- 7b. low sandy coasts: barrier islands with tidal inlets, shallow lagoons behind them (Landes, Venice,
+        // Outer Banks); only on gentle shelves in barrier-coast regions
+        if (base > -30 && base < 12 && cliffF < 0.3) {
+            double bar = Noise.smoothstep(0.05, 0.45, Noise.fbm(sCoast ^ 0xB1L, mx / 140000.0, mz / 140000.0, 2)) * (1 - cliffF / 0.3);
+            if (bar > 0.02) {
+                double gxx = (l1Bicubic(mx + 8, mz) - l1Bicubic(mx - 8, mz)) / 16, gzz = (l1Bicubic(mx, mz + 8) - l1Bicubic(mx, mz - 8)) / 16;
+                double grad = Math.max(0.004, Math.sqrt(gxx * gxx + gzz * gzz)) * hs;
+                if (grad < 0.05) {
+                    double dist = base / grad;
+                    double D = 160 + 220 * (0.5 + 0.5 * Noise.fbm(sCoast ^ 0xB2L, qx / 9000.0, qz / 9000.0, 2));
+                    double W = 14 + 10 * (0.5 + 0.5 * Noise.fbm(sCoast ^ 0xB3L, qx / 2400.0, qz / 2400.0, 2));
+                    double ridge = Math.exp(-((dist + D) / W) * ((dist + D) / W));
+                    double inlet = Noise.smoothstep(-0.45, -0.3, Noise.fbm(sCoast ^ 0xB4L, qx / 1600.0, qz / 1600.0, 2));
+                    double top = (1.5 + 3.5 * (0.5 + 0.5 * Noise.fbm(sCoast ^ 0xB5L, qx / 300.0, qz / 300.0, 2))) * ridge * inlet * bar;
+                    if (top > 0.2) e = Math.max(e, top - 0.8 * (1 - ridge));
+                    if (dist < 0 && dist > -D) e = Math.max(e, -2.5 - 2 * (1 - bar));   // shallow lagoon
+                }
+            }
         }
         return e - base;
     }
@@ -1122,6 +1547,7 @@ public final class ColumnSampler {
 
         double alpV = Noise.smoothstep(130, 420, base);  // inside ranges the alpine valley system takes over
         valleys *= 1 - alpV;
+        valleys *= 0.3 + 0.7 * karst;   // ordinary valleys come from the drainage network now; karst canyons stay
         double d = (broad + hills * landH - valleys + (micro ? microV * land : 0));
         dbg[0] = amp; dbg[1] = hills; dbg[2] = valleys; dbg[3] = microV; dbg[4] = broad; dbg[5] = hillReg; dbg[6] = relPot; dbg[7] = basin; dbg[8] = karst;
 

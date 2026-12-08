@@ -58,6 +58,7 @@ public final class Geoforge implements ModInitializer {
             GeoState.reset(); ModelCache.clear(); GeoChunkGenerator.ACTIVE = null; SnowModel.clear();
             com.geoforge.mod.structure.StructureGroups.clear();
             com.geoforge.mod.structure.StructureRarity.clear();
+            com.geoforge.mod.world.Roads.clear();
         });
         ServerLifecycleEvents.SERVER_STARTED.register(SelfTest::run);
         CommandRegistrationCallback.EVENT.register((d, ctx, env) -> GeoCommands.register(d));

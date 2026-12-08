@@ -16,6 +16,14 @@ public final class WorldModel {
     public interface SandMask { double sand(double mx, double mz); }
     public volatile SandMask sandMask;
 
+    private volatile ErosionField erosionField;
+    /** Fine-grid hydraulic erosion (lazy, cached tiles). */
+    public ErosionField erosion() {
+        ErosionField e = erosionField;
+        if (e == null) synchronized (this) { if (erosionField == null) erosionField = new ErosionField(this); e = erosionField; }
+        return e;
+    }
+
     public WorldModel(GeoSettings settings, MacroL0 l0, HydroL1 hydro) {
         this.settings = settings;
         this.l0 = l0;

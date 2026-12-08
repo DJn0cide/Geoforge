@@ -501,10 +501,16 @@ public final class L0Sim {
             }
         });
         // moisture advection along prevailing wind bands
-        final float[] pE = new float[n], pW = new float[n];
+        final float[] pE = new float[n], pW = new float[n], pN = new float[n], pS = new float[n];
         par(h, j -> {
-            sweepRow(j, +1, pE);
-            sweepRow(j, -1, pW);
+            sweepLine(j * w, 1, w, pE);
+            sweepLine(j * w + w - 1, -1, w, pW);
+        });
+        // meridional transport (fronts, monsoon surges): without it each row only sees its own coast and the
+        // climate bands into east-west stripes
+        par(w, i -> {
+            sweepLine(i, w, h, pS);
+            sweepLine((h - 1) * w + i, -w, h, pN);
         });
         par(h, j -> {
             double lat = Math.abs(90.0 - 180.0 * cz(j) / s.mapHeight());
@@ -515,7 +521,8 @@ public final class L0Sim {
             for (int i = 0; i < w; i++) {
                 int k = j * w + i;
                 double t = tSea[k] - Math.max(0, elev[k]) * MacroL0.LAPSE_PER_BLOCK;
-                precip[k] = (float) ((pE[k] * west + pW[k] * (1 - west)) * band + conv * Noise.smoothstep(14, 24, t));
+                double zonal = pE[k] * west + pW[k] * (1 - west), merid = 0.5 * (pN[k] + pS[k]);
+                precip[k] = (float) ((0.7 * zonal + 0.3 * merid) * band + conv * Noise.smoothstep(14, 24, t));
             }
         });
         // smooth (mixing / N-S transport), separable box blur radius ~ 120 km
@@ -543,15 +550,16 @@ public final class L0Sim {
         return Math.max(0.12, 0.55 + 0.9 * itcz - 0.55 * subtrop + 0.35 * midlat - 0.35 * polar);
     }
 
-    /** One-directional moisture transport along a row; result = precipitation per cell. */
-    private void sweepRow(int j, int dir, float[] out) {
+    /**
+     * One-directional moisture transport along a line of cells (start index, index stride, length); result =
+     * precipitation per cell. Over land air loses moisture as rain (more where it is forced up slopes) and regains most
+     * of it by evapotranspiration, so the interior dries gradually (continentality) rather than abruptly.
+     */
+    private void sweepLine(int start, int stride, int len, float[] out) {
         double m = 0;
-        int start = dir > 0 ? 0 : w - 1;
-        // two passes so the upwind edge is warmed up (map edges are ocean anyway)
         for (int pass = 0; pass < 2; pass++) {
-            for (int s2 = 0; s2 < w; s2++) {
-                int i = start + dir * s2;
-                int k = j * w + i;
+            for (int s2 = 0; s2 < len; s2++) {
+                int k = start + stride * s2;
                 double e = elev[k];
                 double t = tSea[k] - Math.max(0, e) * MacroL0.LAPSE_PER_BLOCK;
                 double cap = Noise.clamp(0.15 + 0.85 * (t + 12) / 42.0, 0.08, 1.2);
@@ -561,13 +569,13 @@ public final class L0Sim {
                     m += (cap - m) * 0.25;
                     p = m * baseRate;
                 } else {
-                    int ni = i + dir;
-                    double eNext = (ni >= 0 && ni < w) ? Math.max(0, elev[j * w + ni]) : 0;
+                    int kn = s2 + 1 < len ? k + stride : -1;
+                    double eNext = kn >= 0 ? Math.max(0, elev[kn]) : 0;
                     double slope = Math.max(0, eNext - e) * 8.0 / (kmPerCell * 1000.0); // dimensionless
                     double rate = Math.min(0.85, baseRate + 2.0 * slope);
                     p = m * rate;
                     m -= p;
-                    m += p * (0.50 + 0.38 * Noise.smoothstep(5, 26, t)); // evapotranspiration recycling (strong in the tropics)
+                    m += p * (0.66 + 0.26 * Noise.smoothstep(5, 26, t)); // evapotranspiration recycling
                     if (m > cap) { p += m - cap; m = cap; }
                 }
                 if (pass == 1) out[k] = (float) (p / baseRate);

@@ -19,6 +19,10 @@ public final class BiomeClassifier {
         public int terrain;
         public double temp, hum;
         public long patchId;
+        /** Local terrain slope (rise per block) from landscape(). */
+        public double slope;
+        /** Shade of the slope (+1 pole-facing .. -1 sun-facing) and closeness to a river corridor (0..1). */
+        public double aspect, riparian;
         public double patchRand;
         public boolean border;
         public long borderPair;
@@ -62,12 +66,27 @@ public final class BiomeClassifier {
      * @param surfaceY game y of the surface block
      * @param kind     ColumnSampler kind
      */
+    /**
+     * Patch-space warp: large bends plus strong smaller-scale wiggles, so patch borders meander like real vegetation and
+     * soil boundaries instead of reading as Voronoi polygons from the air.
+     */
+    private double warpX(double mx, double mz) {
+        return mx + 0.35 * patch * Noise.fbm(sWarpX, mx / (patch * 1.3), mz / (patch * 1.3), 4)
+                + 0.14 * patch * Noise.fbm(sWarpX ^ 0x5L, mx / (patch * 0.32), mz / (patch * 0.32), 3)
+                + 0.05 * patch * Noise.fbm(sWarpX ^ 0x6L, mx / (patch * 0.09), mz / (patch * 0.09), 2);
+    }
+
+    private double warpZ(double mx, double mz) {
+        return mz + 0.35 * patch * Noise.fbm(sWarpZ, mx / (patch * 1.3), mz / (patch * 1.3), 4)
+                + 0.14 * patch * Noise.fbm(sWarpZ ^ 0x5L, mx / (patch * 0.32), mz / (patch * 0.32), 3)
+                + 0.05 * patch * Noise.fbm(sWarpZ ^ 0x6L, mx / (patch * 0.09), mz / (patch * 0.09), 2);
+    }
+
     public void classify(int gx, int gz, int surfaceY, byte kind, Result r) {
         double mx = m.toMapX(gx), mz = m.toMapZ(gz);
         double e = surfaceY - ColumnSampler.SEA_Y;
         // patch (warped jittered-grid Voronoi)
-        double wx = mx + 0.35 * patch * Noise.fbm(sWarpX, mx / (patch * 1.3), mz / (patch * 1.3), 4);
-        double wz = mz + 0.35 * patch * Noise.fbm(sWarpZ, mx / (patch * 1.3), mz / (patch * 1.3), 4);
+        double wx = warpX(mx, mz), wz = warpZ(mx, mz);
         int ci = Noise.fastFloor(wx / patch), cj = Noise.fastFloor(wz / patch);
         double d1 = 1e30, d2 = 1e30;
         long id1 = 0, id2 = 0;
@@ -141,9 +160,11 @@ public final class BiomeClassifier {
      * Call after {@link #classify} with the sampler's nearest-river data for the column.
      */
     public void riparian(int gx, int gz, int surfaceY, double riverDist, double riverRise, double riverWidth, Result r) {
+        r.riparian = 0;
         if (riverWidth <= 0 || (r.terrain != LOWLAND && r.terrain != UPLAND)) return;
         double corridor = 60 + 2.5 * riverWidth + 150 * Noise.smoothstep(8, 80, riverWidth);
         if (riverDist > corridor * 2.5) return;
+        r.riparian = Noise.clamp(1 - riverDist / (25 + 1.2 * riverWidth), 0, 1) * Noise.smoothstep(12, 3, riverRise);
         double mx = m.toMapX(gx), mz = m.toMapZ(gz);
         double f = Noise.clamp(1 - riverDist / corridor, 0, 1);
         if (f > 0 && r.terrain == LOWLAND && riverRise < 2.5 + 4 * f && r.temp > 3 && surfaceY - ColumnSampler.SEA_Y < 90) {
@@ -164,6 +185,8 @@ public final class BiomeClassifier {
     public void landscape(int gx, int gz, double topo, double slope, Result r) {
         r.zone = ZONE_NONE;
         r.forestN = 0; r.clearN = 0;
+        r.slope = slope;
+        r.aspect = 0;
         if (r.terrain != LOWLAND && r.terrain != UPLAND && r.terrain != PLATEAU && r.terrain != MOUNTAIN) return;
         double mx = m.toMapX(gx), mz = m.toMapZ(gz);
         // jitter the zone boundaries so they wander instead of following contour lines
@@ -182,8 +205,7 @@ public final class BiomeClassifier {
      * terrain that depends on the patch's biome (dune fields only in sandy biomes).
      */
     public double lowlandPatch(double mx, double mz, Result r) {
-        double wx = mx + 0.35 * patch * Noise.fbm(sWarpX, mx / (patch * 1.3), mz / (patch * 1.3), 4);
-        double wz = mz + 0.35 * patch * Noise.fbm(sWarpZ, mx / (patch * 1.3), mz / (patch * 1.3), 4);
+        double wx = warpX(mx, mz), wz = warpZ(mx, mz);
         int ci = Noise.fastFloor(wx / patch), cj = Noise.fastFloor(wz / patch);
         double d1 = 1e30, d2 = 1e30, s1x = 0, s1z = 0;
         long id1 = 0;

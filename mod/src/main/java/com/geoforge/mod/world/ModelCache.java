@@ -42,8 +42,52 @@ public final class ModelCache {
         return f != null && f.isDone() && !f.isCompletedExceptionally();
     }
 
+    private static java.nio.file.Path cacheDir() {
+        return net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("geoforge-cache");
+    }
+
     private static WorldModel build(GeoSettings s) {
         long t0 = System.nanoTime();
+        java.nio.file.Path file = cacheDir().resolve(com.geoforge.core.io.ModelIO.fileName(s));
+        if (java.nio.file.Files.exists(file)) {
+            try {
+                stage = "loading cached model";
+                progress = 0.5;
+                WorldModel cached = com.geoforge.core.io.ModelIO.read(s, file);
+                if (cached != null) {
+                    progress = 1;
+                    stage = "done";
+                    Geoforge.LOG.info("Planet model loaded from cache in {} s ({})", String.format("%.1f", (System.nanoTime() - t0) / 1e9), file.getFileName());
+                    return cached;
+                }
+            } catch (Exception e) {
+                Geoforge.LOG.warn("Geoforge: model cache unreadable ({}), rebuilding", e.toString());
+            }
+        }
+        WorldModel built = build0(s, t0);
+        Thread w = new Thread(() -> {
+            try {
+                com.geoforge.core.io.ModelIO.write(built, file);
+                prune();
+            } catch (Exception e) {
+                Geoforge.LOG.warn("Geoforge: could not write model cache: {}", e.toString());
+            }
+        }, "Geoforge model cache writer");
+        w.setDaemon(true);
+        w.start();
+        return built;
+    }
+
+    /** Keep the four most recent cached models. */
+    private static void prune() throws java.io.IOException {
+        try (var st = java.nio.file.Files.list(cacheDir())) {
+            var files = st.filter(f -> f.getFileName().toString().endsWith(".bin.gz"))
+                    .sorted(java.util.Comparator.comparingLong((java.nio.file.Path f) -> f.toFile().lastModified()).reversed()).toList();
+            for (int i = 4; i < files.size(); i++) java.nio.file.Files.deleteIfExists(files.get(i));
+        }
+    }
+
+    private static WorldModel build0(GeoSettings s, long t0) {
         Geoforge.LOG.info("Building planet model (seed {}, worldgen v{}, settings hash {})", s.seed(),
                 GeoSettings.WORLDGEN_VERSION, Long.toHexString(s.hash()));
         L0Sim.Progress p = (st, f) -> { progress = f; stage = st; };

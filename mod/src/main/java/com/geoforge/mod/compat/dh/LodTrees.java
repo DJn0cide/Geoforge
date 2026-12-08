@@ -132,12 +132,13 @@ final class LodTrees {
         if (columnSize >= 3) { coarse(cov, seed, gx, gz, columnSize, out); return; }
         double cell = cov.cell;
         int ci = (int) Math.floor(gx / cell), cj = (int) Math.floor(gz / cell);
-        for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) {
+        for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) for (int c2 = 0; c2 < 2; c2++) {
             int i = ci + di, j = cj + dj;
-            long h = Hash.hash(seed ^ 0x7EE5L, i, j);
-            if (Hash.unit(h) >= cov.density) continue;
+            long h = Hash.hash(seed ^ (0x7EE5L + c2 * 0x9E37L), i, j);
+            // two candidates anywhere in the cell, kept with the local stand density: groves, thickets and glades
+            double tx = (i + Hash.unit(Hash.mix(h ^ 1))) * cell, tz = (j + Hash.unit(Hash.mix(h ^ 2))) * cell;
+            if (Hash.unit(h) >= 0.5 * cov.density * clump(seed, tx, tz)) continue;
             Species sp = pickSpecies(cov, Hash.mix(h));
-            double tx = (i + 0.2 + 0.6 * Hash.unit(Hash.mix(h ^ 1))) * cell, tz = (j + 0.2 + 0.6 * Hash.unit(Hash.mix(h ^ 2))) * cell;
             int height = sp.hMin + (int) (Hash.unit(Hash.mix(h ^ 3)) * (sp.hMax - sp.hMin + 1));
             double dx = gx + 0.5 - tx, dz = gz + 0.5 - tz;
             double d = Math.sqrt(dx * dx + dz * dz);
@@ -165,7 +166,7 @@ final class LodTrees {
         // fraction of ground under crowns, from density and crown size relative to the cell
         Species main = cov.species[0];
         double crown = Math.PI * main.radius * main.radius / (cov.cell * cov.cell);
-        double coverage = Math.min(0.95, cov.density * crown * 1.1);
+        double coverage = Math.min(0.95, cov.density * crown * 1.1 * clump(seed, gx + columnSize * 0.5, gz + columnSize * 0.5));
         long h = Hash.hash(seed ^ 0xC0A5L, Math.floorDiv(gx, columnSize), Math.floorDiv(gz, columnSize));
         if (Hash.unit(h) >= coverage) return;
         Species sp = pickSpecies(cov, Hash.mix(h));
@@ -174,6 +175,13 @@ final class LodTrees {
         // a coarse column is many trees seen from afar: one canopy mass from the ground up (no trunk pillars)
         out.leafBottom = 1;
         out.leafTop = height + (sp.shape == Shape.CONE ? 1 : 0) - (int) (Hash.unit(Hash.mix(h ^ 5)) * 2);
+    }
+
+    /** Stand density factor (mean ~1, 0..2): clumps and gaps on ~40 and ~120 block scales. */
+    static double clump(long seed, double x, double z) {
+        double n = 0.75 * com.geoforge.core.math.Noise.fbm(seed ^ 0xC1A1L, x / 38.0, z / 38.0, 2)
+                + 0.55 * com.geoforge.core.math.Noise.fbm(seed ^ 0xC1A2L, x / 120.0, z / 120.0, 2);
+        return 2 * com.geoforge.core.math.Noise.smoothstep(-0.55, 0.55, n);
     }
 
     private static Species pickSpecies(Cover cov, long h) {

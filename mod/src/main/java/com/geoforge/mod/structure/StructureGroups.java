@@ -48,6 +48,8 @@ public final class StructureGroups {
         public RandomSpreadType spreadType = RandomSpreadType.LINEAR;
         public boolean perRegion;
         public int regionSize = 20000;
+        /** Placement of the first member: the group's grid (for site enumeration). */
+        public StructurePlacement placement0;
         Group(ResourceLocation id) { this.id = id; }
     }
 
@@ -92,7 +94,7 @@ public final class StructureGroups {
             Group g = groups.get(gi);
             for (int mi = 0; mi < g.members.size(); mi++) {
                 StructureSet s = sets.get(g.members.get(mi).setId());
-                if (s != null) idx.put(s.placement(), new int[]{gi, mi});
+                if (s != null) { idx.put(s.placement(), new int[]{gi, mi}); if (g.placement0 == null) g.placement0 = s.placement(); }
             }
             Geoforge.LOG.info("Geoforge structure group {}: {} members {} (spacing {}, separation {}, {})", g.id, g.members.size(),
                     g.members.stream().map(mm -> mm.setId().toString()).toList(), g.spacing, g.separation, g.perRegion ? "per_region" : "per_site");
@@ -141,7 +143,7 @@ public final class StructureGroups {
                     en.structure().is(StructureTags.VILLAGE) || en.structure().unwrapKey().map(k -> k.location().getPath().contains("village")).orElse(false));
             if (village) g.members.add(new Member(rl, 1, e.getValue().structures().stream().map(StructureSet.StructureSelectionEntry::structure).toList()));
         }
-        if (g.members.size() < 2) return null;
+        if (g.members.isEmpty()) return null;   // even one village set: suitability and roads apply to it
         g.members.sort(Comparator.comparing(m -> m.setId().toString()));
         g.spacing = 34; g.separation = 8; g.salt = 10387312;
         return g;
@@ -164,10 +166,35 @@ public final class StructureGroups {
         return new ChunkPos(k * sp + g.spreadType.evaluate(r, n), l * sp + g.spreadType.evaluate(r, n));
     }
 
+    /** Villages go where people settle: gentle ground below the high mountains; valleys and coasts preferred. */
+    public static boolean settlementSuitable(double elev, double slope, byte kind, double riverDist, long seed, int cx, int cz) {
+        if (kind != com.geoforge.core.model.ColumnSampler.LAND && kind != com.geoforge.core.model.ColumnSampler.BEACH) return false;
+        if (elev > 650 || slope > 0.22) return false;
+        boolean favoured = riverDist < 400 || elev < 18;
+        return favoured || Hash.unit(Hash.hash(seed ^ 0x5E77L, cx, cz)) < 0.5;
+    }
+
+    public static boolean isSettlementGroup(Group g) { return g.id.getPath().contains("village"); }
+
+    /** Whether some member of the group is placed at site chunk (cx,cz) for the given surface biome. */
+    public static boolean siteHasMember(Group g, long seed, int cx, int cz, Holder<Biome> biome) {
+        int picked;
+        if (g.perRegion) {
+            long rx = Math.floorDiv(cx * 16L, g.regionSize), rz = Math.floorDiv(cz * 16L, g.regionSize);
+            picked = pick(g, Hash.hash(seed ^ g.salt, (int) rx, (int) rz), null);
+            if (biome != null && picked >= 0 && !valid(g.members.get(picked), biome)) picked = pick(g, Hash.hash(seed ^ g.salt, cx, cz), biome);
+        } else picked = pick(g, Hash.hash(seed ^ g.salt, cx, cz), biome);
+        return picked >= 0;
+    }
+
     /** True if this placement's member is the one picked at site chunk (cx,cz). */
     public static boolean pickedHere(StructurePlacement p, long seed, int cx, int cz) {
         int[] gm = INDEX.get(p);
         Group g = GROUPS.get(gm[0]);
+        if (isSettlementGroup(g)) {
+            float[] t = GeoChunkGenerator.siteTerrain(cx * 16 + 8, cz * 16 + 8);
+            if (t != null && !settlementSuitable(t[0], t[1], (byte) t[2], t[3], seed, cx, cz)) return false;
+        }
         Holder<Biome> biome = GeoChunkGenerator.surfaceBiomeAt(cx * 16 + 8, cz * 16 + 8);
         int picked;
         if (g.perRegion) {

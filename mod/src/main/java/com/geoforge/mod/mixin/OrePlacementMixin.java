@@ -32,7 +32,16 @@ public abstract class OrePlacementMixin {
 
     private boolean geoforge$ores0(PlacedFeature pf, WorldGenLevel level, ChunkGenerator gen, RandomSource rand, BlockPos pos, Operation<Boolean> op) {
         OreContext ctx = OreContext.get();
+        // no random surface lava ponds in Geoforge worlds (lava belongs to volcanoes and the deep underground)
+        if (ctx != null && OreContext.isSurfaceLavaLake(pf, level)) return false;
         if (ctx == null || OreContext.DISABLED) return op.call(pf, level, gen, rand, pos);
+        double prevBudget = com.geoforge.mod.world.FeatureBudget.enter(pf, level);
+        try { return geoforge$ores1(pf, level, gen, rand, pos, op, ctx); }
+        finally { com.geoforge.mod.world.FeatureBudget.set(prevBudget); }
+    }
+
+    private boolean geoforge$ores1(PlacedFeature pf, WorldGenLevel level, ChunkGenerator gen, RandomSource rand, BlockPos pos,
+                                   Operation<Boolean> op, OreContext ctx) {
         OreProvinces.Category c = OreContext.categoryOf(pf);
         if (c == null) return op.call(pf, level, gen, rand, pos);
         double m = ctx.multiplier(c);

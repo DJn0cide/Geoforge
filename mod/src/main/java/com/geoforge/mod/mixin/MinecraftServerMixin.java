@@ -19,6 +19,7 @@ public abstract class MinecraftServerMixin {
     private static void geoforge$spawn(ServerLevel level, ServerLevelData data, boolean bonusChest, boolean debug, CallbackInfo ci) {
         if (debug || !(level.getChunkSource().getGenerator() instanceof GeoChunkGenerator gen)) return;
         ColumnSampler cs = new ColumnSampler(gen.model(), GeoChunkGenerator.MIN_Y, GeoChunkGenerator.MIN_Y + GeoChunkGenerator.HEIGHT);
+        cs.noErosion = true;
         int bx = 0, bz = 0;
         search:
         for (int r = 0; r <= 256; r += 8) {

@@ -236,3 +236,53 @@ absolute/datum opt-out list, separate spacing sliders per structure category.
 - **Rock surfaces**: exposed walls are painted with folded/tilted strata from a per-chunk rock province (limestone,
   crystalline, schist, volcanic); scree aprons below walls; `TreelineMixin` thins trees over the last 4 C above the
   climatic treeline and keeps them off walls.
+
+## Worldgen v9: one continuous eroded land surface
+
+- **L1 drainage incision** (`Hydrology`, `HydroL1.incision`): water is routed over the raw L1 surface; every cell is
+  cut down by `0.72 * erosion * relief * smoothstep(0.3, 2.6, log10(drainage area))`, relief = height above the
+  regional base (local minimum over ~50 km). Interfluves keep their height, valleys branch and deepen downstream,
+  plateaus/forelands are dissected, valleys reaching the coast below sea level drown (rias). The sampler's L1 nodes
+  subtract the incision, so hydrology and terrain agree; lake breach cuts are recorded in the same grid.
+- **Dendritic sub-L1 valleys** (`ColumnSampler.buildDrainage/drainageCarve`, after Dendry, Gaillard et al. 2019):
+  three levels (720/260/96 blocks) of jittered points linked to their lowest neighbour; a point's height includes
+  the coarser levels' carving, so finer streams join coarser valleys. Routed on the macro surface minus incision.
+  Depth scales with relief potential (coastal flats shallow, forelands/plateaus deep), reduced in mountain belts and
+  sand seas, suppressed inside lake and pond basins. The old valley noise is kept mainly for karst canyons.
+- **Lake containment**: after sampling a grid, dry columns next to standing water are raised to its level (a
+  neighbour ring is sampled so chunk borders agree) - no hanging water walls where detail valleys drop below a lake.
+- **Ponds** are clustered into lake districts and much rarer; **biome patch borders** get small-scale warps so they
+  meander instead of reading as Voronoi polygons from the air.
+- **Climate**: moisture is also carried north-south (30%), stronger evapotranspiration recycling inland - no
+  east-west banding, gentler continentality (the subtropical deserts and polar deserts remain).
+- **Lakes in relief**: near a lake, detail valleys below its level are filled towards the L1 surface (flat basin).
+- **Rivers**: channels shoal to nothing at the edge, banks start flush with the water (no 1-block step), small
+  streams cut at most 6 + 3.2 sqrt(discharge) below the surface; varied bed load and gravel/sand bars on low banks.
+- **Volcanoes**: radii ~1.8-2.6 x height for stratovolcanoes (block space is 4:1), shields 4-6x, cinder cones 2.6x;
+  more lava lakes; dry craters get a magma/blackstone floor.
+- **Vegetation**: temperate climates form an open/forest mosaic (meadows on valley floors and gentle ground, forest
+  on slopes and ridges); LOD trees use clumped stand density and free jitter instead of a regular grid.
+- **River incision** (on top of the graded level) and gorge walls scale with river width: creeks run in shallow
+  ravines (extra cut <= 3 + 1.6 w), canyons belong to big rivers.
+- **Volcano craters** fill inside the crater (2.5% of H below the rim; 12% for cinder cones); vanilla surface lava
+  ponds are skipped in Geoforge worlds.
+- **Ocean monuments** are lowered onto the sea floor (vanilla builds them at y=39); the offset survives the
+  monument's rebuild on chunk reload. Jigsaw starts at vanilla y 10..63 under the sea keep their relation to the floor.
+- **Fine-grid erosion** (`ErosionField`): 512-block tiles (+96-block margins, blended) of deterministic droplet
+  hydraulic erosion on a 4-block grid over the dry terrain; cached (768 tiles); applied for sampling steps <= 4
+  (chunks, near LODs, ground-height queries), skipped for biome/site queries.
+- **Coasts**: sea stacks off cliff coasts; barrier islands with inlets and lagoons on low gentle shelves; lobed
+  deltas with distributaries at big river mouths; fjords (hydrology keeps cold mountain rivers at sea level up to
+  ~12 cells inland, the sampler drowns the U-trough).
+- **Glacial / rivers**: cirque tarns near the snow line, lateral moraines on U-troughs, braided channels on glacial
+  valley floors, oxbow lakes on big lowland floodplains, waterfalls where a rock wall drops into a humid valley.
+- **Karst / geothermal**: dolines and poljes in limestone country, hot springs with sinter terraces, lava tubes on
+  volcano flanks.
+- **Vegetation**: slope aspect (shaded slopes cooler forest), gallery forests along rivers in open country, alpine
+  meadows with flowers around the treeline, ground cover (podzol, moss, coarse dirt).
+- **Settlements & roads**: villages only on suitable ground (gentle, not high, river/coast favoured); A* country
+  roads (32-64 block grid, slope-averse, bridges) between neighbouring villages, cached per link.
+- **Performance**: model disk cache (`ModelIO`, game dir `geoforge-cache`, 0.3 s instead of 11 s); feature try budget
+  (`FeatureBudget` + `CountPlacementMixin`: Nature's Spirit cliff outcrops thinned, deep sculk/replace passes reduced,
+  YUNG `*_replace_2` duplicates skipped in deep slabs); deep slabs without open caves skipped. Spawn 83 -> 44 ms and
+  alpine 112 -> 64 ms per chunk (wall, with C2ME/Lithium).
