@@ -18,9 +18,55 @@ import java.util.concurrent.ConcurrentHashMap;
 final class LodTrees {
     enum Shape { ROUND, CONE, FLAT, WIDE }
 
-    record Species(BlockState log, BlockState leaves, int hMin, int hMax, double radius, Shape shape) {}
+    /**
+     * A tree type. tol: the steepest ground (rise per block) the tree still fits on - vanilla refuses a tree when the
+     * ground inside its clearance box (TreeConfiguration.minimumSize) rises into it, so mega jungle trees and spruces
+     * fail on slopes where oaks still grow.
+     */
+    record Species(BlockState log, BlockState leaves, int hMin, int hMax, double radius, Shape shape, double tol) {
+        Species(BlockState log, BlockState leaves, int hMin, int hMax, double radius, Shape shape) { this(log, leaves, hMin, hMax, radius, shape, 1.0); }
 
-    record Cover(double density, double cell, Species[] species, double[] weights) {}
+        /**
+         * Share of placements that succeed on ground with gradient g (blocks per block). A negative tol holds a measured
+         * success rate (-tol, see TreeCalibration) in place of the clearance model.
+         */
+        double success(double g) {
+            if (tol < 0) return -tol * com.geoforge.core.math.Noise.smoothstep(1.75, 1.2, g);
+            return 1 - com.geoforge.core.math.Noise.smoothstep(0.2 * tol, 1.1 * tol, g);
+        }
+    }
+
+    /** One position-dependent contribution to a biome's tree count (see TreeFeatures.CountNoise). */
+    record Term(int species, double base, TreeFeatures.CountNoise noise) {}
+
+    /**
+     * Tree cover of a biome. terms (null when the count does not depend on position) give the local count at a
+     * chunk: groves and glades where the biome's own features put them; total is the mean trees per chunk.
+     */
+    record Cover(double density, double cell, Species[] species, double[] weights, Term[] terms, double total) {
+        Cover(double density, double cell, Species[] species, double[] weights) { this(density, cell, species, weights, null, 0); }
+
+        /** Local tree count relative to the mean, at the chunk holding (x, z) (vanilla evaluates it at the chunk origin). */
+        double local(int x, int z) {
+            if (terms == null) return 1;
+            int x0 = x & ~15, z0 = z & ~15;
+            double s = 0;
+            for (Term t : terms) s += t.base * (t.noise == null ? 1 : t.noise.at(x0, z0));
+            return s / total;
+        }
+
+        /** Species pick with the local mix (one grove's species where the noise favours it). */
+        Species pick(long h, int x, int z) {
+            if (terms == null) return pickSpecies(this, h);
+            int x0 = x & ~15, z0 = z & ~15;
+            double tot = 0;
+            for (Term t : terms) tot += t.base * (t.noise == null ? 1 : t.noise.at(x0, z0));
+            if (tot <= 0) return pickSpecies(this, h);
+            double u = Hash.unit(h) * tot;
+            for (Term t : terms) if ((u -= t.base * (t.noise == null ? 1 : t.noise.at(x0, z0))) < 0) return species[t.species];
+            return species[terms[terms.length - 1].species];
+        }
+    }
 
     static final Species OAK = new Species(Blocks.OAK_LOG.defaultBlockState(), Blocks.OAK_LEAVES.defaultBlockState(), 5, 7, 2.6, Shape.ROUND);
     static final Species BIG_OAK = new Species(Blocks.OAK_LOG.defaultBlockState(), Blocks.OAK_LEAVES.defaultBlockState(), 8, 12, 4.0, Shape.ROUND);
@@ -46,16 +92,22 @@ final class LodTrees {
         return new Cover(density, cell, s, w);
     }
 
-    private final Map<Holder<Biome>, Cover> cache = new ConcurrentHashMap<>();
+    private final Map<Holder<Biome>, Built> cache = new ConcurrentHashMap<>();
 
     /** Tree cover for a biome, read from its own tree features (vanilla and modded); built-in guesses as fallback. */
     Cover cover(Holder<Biome> b) {
-        return cache.computeIfAbsent(b, h -> {
-            Cover c;
-            try { c = TreeFeatures.cover(h); } catch (RuntimeException e) { c = null; }
-            return c != null && (c != NONE || !hasGuess(h)) ? c : classify(h);
-        });
+        // rebuilt as the calibration of this biome grows (first measurement, then each doubling)
+        double area = com.geoforge.mod.world.TreeCalibration.area(b);
+        Built built = cache.get(b);
+        if (built != null && !(area >= TreeFeatures.MIN_CAL_AREA && area >= 2 * built.area)) return built.cover;
+        Cover c;
+        try { c = TreeFeatures.cover(b); } catch (RuntimeException e) { c = null; }
+        c = c != null && (c != NONE || !hasGuess(b)) ? c : classify(b);
+        cache.put(b, new Built(c, Math.max(area, built == null ? 0 : built.area)));
+        return c;
     }
+
+    private record Built(Cover cover, double area) {}
 
     /** Biomes the guesses consider wooded (used when the feature reader found nothing it understands). */
     private static boolean hasGuess(Holder<Biome> h) { return classify(h) != NONE; }
@@ -126,11 +178,11 @@ final class LodTrees {
      * Fine detail: trunk/crown slice for the block column at (gx,gz) (ground = surface y). Coarse detail
      * (columnSize >= 3): canopy mass at the right coverage.
      */
-    static void query(Cover cov, long seed, int gx, int gz, int columnSize, double factor, Column out) {
+    static void query(Cover cov, long seed, int gx, int gz, int columnSize, double factor, double grad, Column out) {
         out.trunkTop = -1; out.leafBottom = -1; out.leafTop = -1; out.species = null;
         if (cov.density <= 0 || factor <= 0.01) return;
-        double dens = cov.density * Math.min(1, factor);    // stand age, burns, windthrow, avalanche tracks
-        if (columnSize >= 3) { coarse(cov, dens, seed, gx, gz, columnSize, out); return; }
+        double dens = cov.density * Math.min(1, factor);    // treeline, stand age, burns, windthrow, avalanche tracks, walls
+        if (columnSize >= 3) { coarse(cov, dens, seed, gx, gz, columnSize, grad, out); return; }
         double cell = cov.cell;
         int ci = (int) Math.floor(gx / cell), cj = (int) Math.floor(gz / cell);
         for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) for (int c2 = 0; c2 < 2; c2++) {
@@ -138,8 +190,10 @@ final class LodTrees {
             long h = Hash.hash(seed ^ (0x7EE5L + c2 * 0x9E37L), i, j);
             // two candidates anywhere in the cell, kept with the local stand density: groves, thickets and glades
             double tx = (i + Hash.unit(Hash.mix(h ^ 1))) * cell, tz = (j + Hash.unit(Hash.mix(h ^ 2))) * cell;
-            if (Hash.unit(h) >= 0.5 * dens * cellClump(seed, i, j, cell)) continue;
-            Species sp = pickSpecies(cov, Hash.mix(h));
+            double keep = 0.5 * dens * cellLocal(cov, i, j, cell, tx, tz);
+            if (Hash.unit(h) >= keep) continue;
+            Species sp = cov.pick(Hash.mix(h), (int) Math.floor(tx), (int) Math.floor(tz));
+            if (Hash.unit(Hash.mix(h ^ 9)) >= sp.success(grad)) continue;      // would not fit on this slope
             int height = sp.hMin + (int) (Hash.unit(Hash.mix(h ^ 3)) * (sp.hMax - sp.hMin + 1));
             double dx = gx + 0.5 - tx, dz = gz + 0.5 - tz;
             double d = Math.sqrt(dx * dx + dz * dz);
@@ -163,14 +217,19 @@ final class LodTrees {
         if (out.trunkTop >= 0 && out.leafBottom > 0) out.trunkTop = Math.min(out.trunkTop, Math.max(out.leafBottom, out.trunkTop));
     }
 
-    private static void coarse(Cover cov, double dens, long seed, int gx, int gz, int columnSize, Column out) {
+    private static void coarse(Cover cov, double dens, long seed, int gx, int gz, int columnSize, double grad, Column out) {
         // fraction of ground under crowns, from density and crown size relative to the cell
-        Species main = cov.species[0];
-        double crown = Math.PI * main.radius * main.radius / (cov.cell * cov.cell);
-        double coverage = Math.min(0.95, dens * crown * 1.1 * clump(seed, gx + columnSize * 0.5, gz + columnSize * 0.5));
+        // mean crown footprint of the biome's tree mix
+        double ca = 0, cw = 0;
+        for (int i = 0; i < cov.species.length; i++) { ca += cov.weights[i] * Math.PI * cov.species[i].radius * cov.species[i].radius; cw += cov.weights[i]; }
+        double crown = (cw > 0 ? ca / cw : 0) / (cov.cell * cov.cell);
+        int cx = gx + columnSize / 2, cz = gz + columnSize / 2;
+        double ok = 0, wt = 0;
+        for (int i = 0; i < cov.species.length; i++) { ok += cov.weights[i] * cov.species[i].success(grad); wt += cov.weights[i]; }
+        double coverage = 1 - Math.exp(-dens * crown * cov.local(cx, cz) * (wt > 0 ? ok / wt : 1));   // overlapping crowns (Poisson)
         long h = Hash.hash(seed ^ 0xC0A5L, Math.floorDiv(gx, columnSize), Math.floorDiv(gz, columnSize));
         if (Hash.unit(h) >= coverage) return;
-        Species sp = pickSpecies(cov, Hash.mix(h));
+        Species sp = cov.pick(Hash.mix(h), cx, cz);
         int height = sp.hMin + (int) (Hash.unit(Hash.mix(h ^ 3)) * (sp.hMax - sp.hMin + 1));
         out.species = sp;
         // a coarse column is many trees seen from afar: one canopy mass from the ground up (no trunk pillars)
@@ -178,26 +237,22 @@ final class LodTrees {
         out.leafTop = height + (sp.shape == Shape.CONE ? 1 : 0) - (int) (Hash.unit(Hash.mix(h ^ 5)) * 2);
     }
 
-    // per-thread direct-mapped cache of the stand density per tree cell (shared by all columns near that cell)
+    // per-thread direct-mapped cache of the local count factor per tree cell (shared by all columns near that cell)
     private static final ThreadLocal<long[]> CK = ThreadLocal.withInitial(() -> { long[] a = new long[2048]; java.util.Arrays.fill(a, Long.MIN_VALUE); return a; });
     private static final ThreadLocal<double[]> CV = ThreadLocal.withInitial(() -> new double[2048]);
+    private static final ThreadLocal<Cover[]> CC = ThreadLocal.withInitial(() -> new Cover[2048]);
 
-    private static double cellClump(long seed, int i, int j, double cell) {
-        long key = (((long) i) << 32) ^ (j & 0xFFFFFFFFL) ^ ((long) Double.hashCode(cell) << 52) ^ seed;
-        int slot = (int) (Hash.mix(key) & 2047);
+    private static double cellLocal(Cover cov, int i, int j, double cell, double tx, double tz) {
+        if (cov.terms == null) return 1;
+        long key = (((long) i) << 32) ^ (j & 0xFFFFFFFFL) ^ ((long) Double.hashCode(cell) << 52);
+        int slot = (int) (Hash.mix(key ^ System.identityHashCode(cov)) & 2047);
         long[] k = CK.get();
         double[] v = CV.get();
-        if (k[slot] == key) return v[slot];
-        double c = clump(seed, (i + 0.5) * cell, (j + 0.5) * cell);
-        k[slot] = key; v[slot] = c;
-        return c;
-    }
-
-    /** Stand density factor (mean ~1, 0..2): clumps and gaps on ~40 and ~120 block scales. */
-    static double clump(long seed, double x, double z) {
-        double n = 0.75 * com.geoforge.core.math.Noise.fbm(seed ^ 0xC1A1L, x / 38.0, z / 38.0, 2)
-                + 0.55 * com.geoforge.core.math.Noise.fbm(seed ^ 0xC1A2L, x / 120.0, z / 120.0, 2);
-        return 2 * com.geoforge.core.math.Noise.smoothstep(-0.55, 0.55, n);
+        Cover[] c = CC.get();
+        if (k[slot] == key && c[slot] == cov) return v[slot];
+        double f = cov.local((int) Math.floor(tx), (int) Math.floor(tz));
+        k[slot] = key; v[slot] = f; c[slot] = cov;
+        return f;
     }
 
     private static Species pickSpecies(Cover cov, long h) {

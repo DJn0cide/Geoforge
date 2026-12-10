@@ -35,6 +35,9 @@ public abstract class OrePlacementMixin {
         // no random surface lava ponds in Geoforge worlds (lava belongs to volcanoes and the deep underground)
         if (ctx != null && OreContext.isSurfaceLavaLake(pf, level)) return false;
         if (ctx == null || OreContext.DISABLED) return op.call(pf, level, gen, rand, pos);
+        if (ctx.skipCliffPaint(pf, level)) return false;
+        if (com.geoforge.mod.world.FeatureBudget.pointless(pf, level, pos)) return false;
+        if (com.geoforge.mod.world.FastFeatures.handle(pf, level, pos, rand, false)) return true;
         double prevBudget = com.geoforge.mod.world.FeatureBudget.enter(pf, level);
         try { return geoforge$ores1(pf, level, gen, rand, pos, op, ctx); }
         finally { com.geoforge.mod.world.FeatureBudget.set(prevBudget); }
@@ -44,6 +47,7 @@ public abstract class OrePlacementMixin {
                                    Operation<Boolean> op, OreContext ctx) {
         OreProvinces.Category c = OreContext.categoryOf(pf);
         if (c == null) return op.call(pf, level, gen, rand, pos);
+        if (c == OreProvinces.Category.DIAMOND) return false;      // diamonds: by absolute depth only (DeepOres)
         double m = ctx.multiplier(c);
         int runs = (int) m;
         double frac = m - runs;

@@ -34,7 +34,7 @@ public final class Roads {
 
     private static ColumnSampler sampler(WorldModel m) {
         ColumnSampler cs = SAMPLER.get();
-        if (cs == null || cs.model() != m) { cs = new ColumnSampler(m, -944, 1568); cs.noErosion = true; SAMPLER.set(cs); }
+        if (cs == null || cs.model() != m) { cs = new ColumnSampler(m, ColumnSampler.WORLD_MIN, ColumnSampler.WORLD_MAX); cs.noErosion = true; SAMPLER.set(cs); }
         return cs;
     }
 
@@ -52,7 +52,7 @@ public final class Roads {
             int x = c.getMiddleBlockX(), z = c.getMiddleBlockZ();
             ColumnSampler cs = sampler(gen.model());
             cs.prepare(x, z, 1, 1);
-            if (!StructureGroups.settlementSuitable(cs.surfaceY[0] - 63, cs.slope[0], cs.kind[0], cs.riverDist[0], seed, c.x, c.z))
+            if (!StructureGroups.settlementSuitable(cs.surfaceY[0] - 63, cs.slope[0], cs.kind[0], cs.riverDist[0], cs.iceDepth[0], seed, c.x, c.z))
                 return Optional.empty();
             Holder<Biome> b = gen.geoBiomes().surface(gen.model(), cs, 0, x, z);
             if (!StructureGroups.siteHasMember(g, seed, c.x, c.z, b)) return Optional.empty();
@@ -125,6 +125,47 @@ public final class Roads {
             mp.setY(y + 1);
             if (!chunk.getBlockState(mp).isAir()) chunk.setBlockState(mp, Blocks.AIR.defaultBlockState(), false);
         }
+    }
+
+    /** Village sites {x, z, k, l} whose centre lies in the block rectangle grown by {@code margin} (LODs). */
+    public static List<int[]> sitesIn(GeoChunkGenerator gen, long seed, int x0, int z0, int x1, int z1, int margin) {
+        List<int[]> out = new ArrayList<>();
+        StructureGroups.Group g = settlements();
+        if (g == null) return out;
+        double mul = GeoState.structureSpacing * StructureRarity.mul(g.placement0);
+        int cellB = Math.max(2, (int) Math.round(g.spacing * mul)) * 16;
+        for (int l = Math.floorDiv(z0 - margin, cellB); l <= Math.floorDiv(z1 + margin, cellB); l++)
+            for (int k = Math.floorDiv(x0 - margin, cellB); k <= Math.floorDiv(x1 + margin, cellB); k++) {
+                int[] a = site(gen, g, seed, mul, k, l);
+                if (a != null && a[0] >= x0 - margin && a[0] <= x1 + margin && a[1] >= z0 - margin && a[1] <= z1 + margin) out.add(a);
+            }
+        return out;
+    }
+
+    /** Routed road polylines crossing the block rectangle (same routes the chunks paint; LODs). */
+    public static List<double[]> pathsIn(GeoChunkGenerator gen, long seed, int x0, int z0, int x1, int z1) {
+        List<double[]> paths = new ArrayList<>();
+        StructureGroups.Group g = settlements();
+        if (g == null) return paths;
+        double mul = GeoState.structureSpacing * StructureRarity.mul(g.placement0);
+        int sp = Math.max(2, (int) Math.round(g.spacing * mul));
+        double cellBlocks = sp * 16.0, linkMax = 4.5 * cellBlocks;
+        int R = 5;
+        for (int l = Math.floorDiv(z0, sp * 16) - R; l <= Math.floorDiv(z1, sp * 16) + R; l++)
+            for (int k = Math.floorDiv(x0, sp * 16) - R; k <= Math.floorDiv(x1, sp * 16) + R; k++) {
+                int[] a = site(gen, g, seed, mul, k, l);
+                if (a == null) continue;
+                for (int[] b : nearest(gen, g, seed, mul, a, linkMax)) {
+                    if (b[2] < a[2] || (b[2] == a[2] && b[3] < a[3])) continue;
+                    double minX = Math.min(a[0], b[0]) - 400, maxX = Math.max(a[0], b[0]) + 400;
+                    double minZ = Math.min(a[1], b[1]) - 400, maxZ = Math.max(a[1], b[1]) + 400;
+                    if (x1 < minX || x0 > maxX || z1 < minZ || z0 > maxZ) continue;
+                    long key = Hash.hash(seed ^ 0x40ADL, a[2] * 31 + b[2], a[3] * 31 + b[3]);
+                    double[] p = PATHS.computeIfAbsent(key, kk -> route(gen.model(), a, b));
+                    if (p.length >= 4) paths.add(p);
+                }
+            }
+        return paths;
     }
 
     /** Dev summary: village sites and road links within {@code r} grid cells of a block position. */

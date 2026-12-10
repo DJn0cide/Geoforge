@@ -33,6 +33,8 @@ public final class BiomeClassifier {
         public double forestN, clearN;
         /** Forest stand age 0 (young regrowth) .. 1 (old growth). */
         public double age;
+        /** Mean temperature of the warmest month (degC), from landscape(); decides the treeline. */
+        public double warm = 99;
     }
 
     /** Forest stand age at a game position, 0 (young) .. 1 (old growth); shared by the sampler and the biome picker. */
@@ -214,8 +216,9 @@ public final class BiomeClassifier {
         r.forestN = 0; r.clearN = 0; r.age = 0;
         r.slope = slope;
         r.aspect = 0;
-        if (r.terrain != LOWLAND && r.terrain != UPLAND && r.terrain != PLATEAU && r.terrain != MOUNTAIN) return;
         double mx = m.toMapX(gx), mz = m.toMapZ(gz);
+        r.warm = l0.warmestMonth(mx, mz, r.temp);
+        if (r.terrain != LOWLAND && r.terrain != UPLAND && r.terrain != PLATEAU && r.terrain != MOUNTAIN) return;
         // jitter the zone boundaries so they wander instead of following contour lines
         double qx = mx * invWs, qz = mz * invWs;
         double j = 0.12 * Noise.fbm(sClear ^ 0x5L, qx / 180.0, qz / 180.0, 2);

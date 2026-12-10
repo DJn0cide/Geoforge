@@ -167,7 +167,8 @@ public final class StructureGroups {
     }
 
     /** Villages go where people settle: gentle ground below the high mountains; valleys and coasts preferred. */
-    public static boolean settlementSuitable(double elev, double slope, byte kind, double riverDist, long seed, int cx, int cz) {
+    public static boolean settlementSuitable(double elev, double slope, byte kind, double riverDist, double ice, long seed, int cx, int cz) {
+        if (ice >= 1) return false;                 // nobody lives on an ice sheet
         if (kind != com.geoforge.core.model.ColumnSampler.LAND && kind != com.geoforge.core.model.ColumnSampler.BEACH) return false;
         if (elev > 650 || slope > 0.22) return false;
         boolean favoured = riverDist < 400 || elev < 18;
@@ -193,7 +194,7 @@ public final class StructureGroups {
         Group g = GROUPS.get(gm[0]);
         if (isSettlementGroup(g)) {
             float[] t = GeoChunkGenerator.siteTerrain(cx * 16 + 8, cz * 16 + 8);
-            if (t != null && !settlementSuitable(t[0], t[1], (byte) t[2], t[3], seed, cx, cz)) return false;
+            if (t != null && !settlementSuitable(t[0], t[1], (byte) t[2], t[3], t[4], seed, cx, cz)) return false;
         }
         Holder<Biome> biome = GeoChunkGenerator.surfaceBiomeAt(cx * 16 + 8, cz * 16 + 8);
         int picked;

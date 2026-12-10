@@ -13,3 +13,6 @@ core/core/out-png/
 mod/libs/compat/
 mod/libs/perf/
 mod/libs/perf-orig/
+mod/libs/candidates/
+mod/libs/perf-old/
+mod/libs/removed/

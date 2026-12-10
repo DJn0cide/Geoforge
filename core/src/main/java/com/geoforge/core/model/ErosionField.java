@@ -3,10 +3,12 @@ package com.geoforge.core.model;
 import com.geoforge.core.math.Hash;
 import com.geoforge.core.math.Noise;
 
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Fine-grid hydraulic erosion. The land is cut into 512-block tiles; each tile (plus a 96-block margin) samples the
+ * Fine-grid hydraulic erosion. The land is cut into 512-block tiles; each tile (plus a 64-block margin) samples the
  * dry terrain on a 4-block grid and runs a deterministic water-droplet erosion simulation (Beyer 2015): drops follow
  * the slope, pick up sediment where they speed up and drop it where they slow down. The result is a height delta -
  * gullies and sharp spurs on slopes, debris fans where streams leave the hills, smoothed valley floors - blended
@@ -15,27 +17,39 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class ErosionField {
     public static final int CELL = 4;                 // blocks per grid cell
     public static final int TILE = 128;               // cells per tile core (512 blocks)
-    public static final int MARGIN = 24;              // cells of margin (96 blocks)
+    public static final int MARGIN = 16;              // cells of margin (64 blocks); a multiple of BLOCK, see sample()
     private static final int N = TILE + 2 * MARGIN;   // computed grid size
     private static final int MAX_TILES = 768;
 
     private final WorldModel model;
     private final long seed;
-    private final ConcurrentHashMap<Long, float[]> tiles = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Long, Tile> tiles = new ConcurrentHashMap<>();
+    private volatile int clock;              // advances with every tile built; stamps tiles for eviction
+    private final ConcurrentHashMap<Long, float[]> blocks = new ConcurrentHashMap<>();
+    private static final int MAX_BLOCKS = 8192;      // 2 KB each
     private final ThreadLocal<ColumnSampler> builders;
 
     ErosionField(WorldModel model) {
         this.model = model;
         this.seed = Hash.hash(model.settings.seed(), 0xE205L);
         this.builders = ThreadLocal.withInitial(() -> {
-            ColumnSampler cs = new ColumnSampler(model, -944, 1568);
+            ColumnSampler cs = new ColumnSampler(model, ColumnSampler.WORLD_MIN, ColumnSampler.WORLD_MAX);
             cs.noErosion = true;
+            cs.dryOnly = true;
             return cs;
         });
     }
 
     /** Height delta (blocks) at a game position; 0 where no erosion applies. */
-    public double delta(double gx, double gz) {
+    public double delta(double gx, double gz) { return delta(gx, gz, new Cursor()); }
+
+    /** Per-sampler memory of the last tiles used (columns come in runs). */
+    static final class Cursor {
+        private final int[] x = new int[4], z = new int[4];
+        private final float[][] d = new float[4][];
+    }
+
+    double delta(double gx, double gz, Cursor cur) {
         // tiles overlap by 2*MARGIN cells; weight each covering tile by a ramp across its margin
         double cx = gx / CELL, cz = gz / CELL;
         int t0x = (int) Math.floor((cx - MARGIN) / TILE), t1x = (int) Math.floor((cx + MARGIN) / TILE);
@@ -47,8 +61,9 @@ public final class ErosionField {
             double wx = Math.min(1, Math.min(lx, N - 1 - lx) / (2.0 * MARGIN)), wz = Math.min(1, Math.min(lz, N - 1 - lz) / (2.0 * MARGIN));
             double w = wx * wz;
             if (w <= 0) continue;
-            float[] t = tile(tx, tz);
-            if (t == null) continue;
+            int c = (tx & 1) | (tz & 1) << 1;
+            float[] t = cur.d[c];
+            if (t == null || cur.x[c] != tx || cur.z[c] != tz) { t = tile(tx, tz); cur.x[c] = tx; cur.z[c] = tz; cur.d[c] = t; }
             sum += w * bilinear(t, lx, lz);
             wsum += w;
         }
@@ -62,30 +77,96 @@ public final class ErosionField {
         return (a[k] * (1 - fx) + a[k + 1] * fx) * (1 - fz) + (a[k + N] * (1 - fx) + a[k + N + 1] * fx) * fz;
     }
 
+    private static final int BLOCK = 16, BLOCKS = (N + BLOCK - 1) / BLOCK, PARTS = BLOCKS * BLOCKS;
+
+    /** A tile and, while it is being built, the shared state of its build. */
+    private static final class Tile {
+        volatile float[] delta;
+        volatile int used;
+        float[] h = new float[N * N], strength = new float[N * N];
+        final AtomicInteger next = new AtomicInteger(), left = new AtomicInteger(PARTS);
+        final CompletableFuture<float[]> ready = new CompletableFuture<>();
+    }
+
+    /**
+     * The tile, built on first use. Every thread that needs a tile under construction helps sampling its terrain (most
+     * of the work) instead of waiting for it; whoever finishes the last part runs the simulation.
+     */
     private float[] tile(int tx, int tz) {
         long key = ((long) tx << 32) ^ (tz & 0xFFFFFFFFL);
-        float[] t = tiles.get(key);
-        if (t != null) return t;
-        if (tiles.size() > MAX_TILES) tiles.clear();
-        return tiles.computeIfAbsent(key, k -> build(tx, tz));
+        Tile t = tiles.get(key);
+        if (t == null) {
+            if (tiles.size() >= MAX_TILES) evict();
+            Tile fresh = new Tile();
+            fresh.used = clock;
+            t = tiles.putIfAbsent(key, fresh);
+            if (t == null) t = fresh;
+        }
+        float[] d = t.delta;
+        if (d != null) { int c = clock; if (t.used != c) t.used = c; return d; }
+        int part;
+        while ((part = t.next.getAndIncrement()) < PARTS) {
+            try {
+                sample(t, tx, tz, part);
+            } catch (Throwable e) {
+                tiles.remove(key, t);
+                t.ready.completeExceptionally(e);
+                throw e;
+            }
+            if (t.left.decrementAndGet() == 0) {
+                try {
+                    t.delta = erode(t.h, t.strength, tx, tz);
+                } catch (Throwable e) {
+                    tiles.remove(key, t);
+                    t.ready.completeExceptionally(e);
+                    throw e;
+                }
+                t.h = null; t.strength = null;
+                t.used = ++clock;
+                t.ready.complete(t.delta);
+            }
+        }
+        return t.ready.join();
+    }
+
+    /** Make room: drop the quarter of the tiles that has not been used for longest. */
+    private synchronized void evict() {
+        if (tiles.size() < MAX_TILES) return;
+        int[] ages = tiles.values().stream().filter(t -> t.delta != null).mapToInt(t -> t.used).sorted().toArray();
+        if (ages.length == 0) return;
+        int cut = ages[ages.length / 4];
+        tiles.values().removeIf(t -> t.delta != null && t.used <= cut);
     }
 
     // ------------------------------------------------------------------ simulation
-    private float[] build(int tx, int tz) {
-        ColumnSampler cs = builders.get();
-        int gx0 = (tx * TILE - MARGIN) * CELL, gz0 = (tz * TILE - MARGIN) * CELL;
-        float[] h = new float[N * N];
-        float[] strength = new float[N * N];
-        boolean anyLand = false;
-        for (int bz = 0; bz < N; bz += 16) for (int bx = 0; bx < N; bx += 16) {
-            cs.prepare(gx0 + bx * CELL, gz0 + bz * CELL, 16, CELL);
-            for (int z = 0; z < 16 && bz + z < N; z++) for (int x = 0; x < 16 && bx + x < N; x++) {
-                int k = z * 16 + x, o = (bz + z) * N + bx + x;
-                h[o] = cs.dryE[k];
-                strength[o] = cs.erodibility[k];
-                if (cs.dryE[k] > 2) anyLand = true;
+    private void sample(Tile t, int tx, int tz, int part) {
+        int bx = part % BLOCKS * BLOCK, bz = part / BLOCKS * BLOCK;
+        // blocks lie on one world-wide grid, so overlapping tiles share them
+        int wx = (tx * TILE - MARGIN + bx) / BLOCK, wz = (tz * TILE - MARGIN + bz) / BLOCK;
+        long key = ((long) wx << 32) ^ (wz & 0xFFFFFFFFL);
+        float[] b = blocks.get(key);
+        if (b == null) {
+            ColumnSampler cs = builders.get();
+            cs.prepare(wx * BLOCK * CELL, wz * BLOCK * CELL, BLOCK, CELL);
+            b = new float[2 * BLOCK * BLOCK];
+            System.arraycopy(cs.dryE, 0, b, 0, BLOCK * BLOCK);
+            System.arraycopy(cs.erodibility, 0, b, BLOCK * BLOCK, BLOCK * BLOCK);
+            // only the rim of a tile is used by its neighbours
+            int ix = Math.floorMod(wx, TILE / BLOCK), iz = Math.floorMod(wz, TILE / BLOCK), last = TILE / BLOCK - 1;
+            if (ix == 0 || iz == 0 || ix == last || iz == last) {
+                if (blocks.size() > MAX_BLOCKS) blocks.clear();
+                blocks.put(key, b);
             }
         }
+        for (int z = 0; z < BLOCK; z++) {
+            System.arraycopy(b, z * BLOCK, t.h, (bz + z) * N + bx, BLOCK);
+            System.arraycopy(b, (BLOCK + z) * BLOCK, t.strength, (bz + z) * N + bx, BLOCK);
+        }
+    }
+
+    private float[] erode(float[] h, float[] strength, int tx, int tz) {
+        boolean anyLand = false;
+        for (float v : h) if (v > 2) { anyLand = true; break; }
         float[] delta = new float[N * N];
         if (!anyLand) return delta;
         float[] h0 = h.clone();
@@ -188,7 +269,7 @@ public final class ErosionField {
     }
 
     /** Drop all cached tiles (settings change). */
-    public void clear() { tiles.clear(); }
+    public void clear() { tiles.clear(); blocks.clear(); }
 
     @SuppressWarnings("unused")
     private static double smooth(double v) { return Noise.smoothstep(0, 1, v); }

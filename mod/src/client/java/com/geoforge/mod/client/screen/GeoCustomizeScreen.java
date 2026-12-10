@@ -45,7 +45,7 @@ public final class GeoCustomizeScreen extends Screen {
     static final String[] LAYER_TIPS = {"Climate zones (biome families)", "Elevation (colour)",
             "Heightmap: black = sea level, white = world height limit, purple = above the limit (clipped)", "Shaded relief",
             "Temperature at the surface", "Humidity / rainfall",
-            "Landform types: plains, hill country, karst plateaus, rifts, volcanic hills, mountains, cliff coasts, mesas",
+            "Landform types: plains, hill country, karst plateaus, rifts, volcanic hills, mountains, cliff coasts, mesas, horn country (violet: lone peaks)",
             "Tectonic plates", "Ore provinces: volcanic arcs, cratons, rifts", "Geothermal heat (magma depth)", "Local datum (structure / cave baseline)"};
     static final MapRender.Layer[] LAYERS = {MapRender.Layer.CLIMATE, MapRender.Layer.HEIGHT, MapRender.Layer.HEIGHTMAP, MapRender.Layer.RELIEF,
             MapRender.Layer.TEMPERATURE, MapRender.Layer.HUMIDITY, MapRender.Layer.LANDFORM, MapRender.Layer.PLATES,
@@ -111,7 +111,7 @@ public final class GeoCustomizeScreen extends Screen {
         sliderIndex = 0;
         sx0 = left; sy0 = 46; sliderW = sw; perCol = twoCols ? (rows + 1) / 2 : rows;
         slider("Land", 0.15, 0.75, settings.landFraction(), v -> pct(v), v -> set(s -> with(s, "land", v)));
-        slider("Plates", 8, 60, settings.plateCount(), v -> String.valueOf((int) Math.round(v)), v -> set(s -> with(s, "plates", v)));
+        slider("Plates", 4, 20, settings.plateCount(), v -> String.valueOf((int) Math.round(v)), v -> set(s -> with(s, "plates", v)));
         slider("Mountains", 0.3, 2.0, settings.mountainHeight(), v -> String.format("%.2fx", v), v -> set(s -> with(s, "mountain", v)));
         slider("Erosion", 0.0, 2.0, settings.erosion(), v -> String.format("%.2f", v), v -> set(s -> with(s, "erosion", v)));
         slider("Rivers", 0.25, 4.0, settings.riverDensity(), v -> String.format("%.2fx", v), v -> set(s -> with(s, "rivers", v)));
@@ -345,7 +345,7 @@ public final class GeoCustomizeScreen extends Screen {
             double[] gtmp = new double[com.geoforge.core.model.Geology.NF];
             int[] img = new int[px * px];
             int[] hgt = new int[px * px];
-            ColumnSampler cs = new ColumnSampler(m, -944, 1568);
+            ColumnSampler cs = new ColumnSampler(m, ColumnSampler.WORLD_MIN, ColumnSampler.WORLD_MAX);
             for (int bz = 0; bz < px; bz += 16) for (int bx = 0; bx < px; bx += 16) {
                 cs.prepare(-px * step / 2 + bx * step, -px * step / 2 + bz * step, 16, step);
                 for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {

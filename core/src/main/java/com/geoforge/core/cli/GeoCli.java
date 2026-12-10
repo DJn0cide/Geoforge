@@ -18,6 +18,9 @@ public final class GeoCli {
         Path out = Path.of(args.length > 2 ? args[2] : "out-png");
         int down = args.length > 3 ? Integer.parseInt(args[3]) : 1;
         GeoSettings s = GeoSettings.defaults(seed);
+        if (Integer.getInteger("plates") != null) { GeoSettings d = s; s = new GeoSettings(d.seed(), d.mapWidth(), d.mapHeight(), d.landFraction(), Integer.getInteger("plates"),
+                d.mountainHeight(), d.erosion(), d.riverDensity(), d.lakeDensity(), d.temperatureOffset(), d.humidityOffset(), d.polarExtent(), d.polarLayout(),
+                d.biomeSize(), d.structureSpacing(), d.oreStrength(), d.geothermalStrength(), d.spawnX(), d.spawnZ(), d.horizontalScale(), d.worldScale()); }
         Runtime rt = Runtime.getRuntime();
         long t0 = System.nanoTime();
         MacroL0 m = new L0Sim(s, cell, (stage, f) -> System.out.printf("  [%5.1f%%] %s%n", f * 100, stage)).run();

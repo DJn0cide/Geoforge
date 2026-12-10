@@ -45,8 +45,15 @@ public final class KarstRivers {
             int gx = bx + x, gz = bz + z;
             int s = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
             if (chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, z) > s + 1) continue;     // under surface water
-            // regional water table: a little under the local base level, changing slowly
-            int wl = datum - 12 + (int) Math.round(8 * Noise.fbm(s6, gx / 3000.0, gz / 3000.0, 2));
+            // next to surface water (lake, river, sea): no openings that would drain it or stand below it
+            boolean wetNear = false;
+            for (int d = 0; d < 4 && !wetNear; d++) {
+                int xx = Math.max(0, Math.min(15, x + (d == 0 ? -2 : d == 1 ? 2 : 0))), zz = Math.max(0, Math.min(15, z + (d == 2 ? -2 : d == 3 ? 2 : 0)));
+                wetNear = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, xx, zz) > chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, xx, zz) + 1;
+            }
+            // regional water table: a little under the local base level, changing slowly - and never under the sea:
+            // groundwater drains to the rivers and the sea, it does not stand below them
+            int wl = Math.max(GeoChunkGenerator.SEA + 1, datum - 12 + (int) Math.round(8 * Noise.fbm(s6, gx / 3000.0, gz / 3000.0, 2)));
             // ---- cenotes
             if (warm) {
                 double cell = 230;
@@ -78,6 +85,13 @@ public final class KarstRivers {
             double q = n / hw, c = Math.sqrt(1 - q * q);
             int bed = wl - 1 - (int) Math.round(2.5 * c);
             int ceil = wl + 2 + (int) Math.round(3 * c);
+            // where the roof is thin it has fallen in only in places (short karst windows, not the river's whole
+            // course): elsewhere the passage stays under at least 3 blocks of rock, or is not there at all
+            boolean window = !wetNear && Noise.fbm(s5 ^ 0x3D1L, gx / 22.0, gz / 22.0, 2) > 0.45;
+            if (s - ceil < 3 && !window) {
+                ceil = s - 3;
+                if (ceil < wl + 1) continue;
+            }
             boolean open = s - ceil < 3;                    // roof too thin: collapsed (karst window, spring mouth)
             int top = open ? s : ceil;
             for (int y = Math.max(minY, bed); y <= top; y++) {

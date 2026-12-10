@@ -36,6 +36,7 @@ public final class WorldModel {
             spawnX = settings.spawnX();
             spawnZ = settings.spawnZ();
         }
+        l0.continentality(0, 0);      // build its grid now, not while every worker thread waits for it
     }
 
     public static WorldModel build(GeoSettings s, L0Sim.Progress p) {

@@ -12,13 +12,13 @@ import com.geoforge.core.model.WorldModel;
 public final class LandformCensus {
     static final String[] NAMES = {"none", "spring pool", "sinter", "avalanche track", "landslide scar", "burn", "windthrow",
             "bog", "salt marsh", "mangrove", "reef", "kelp", "seagrass", "desert pavement", "wadi", "oasis", "yardang",
-            "polygon ground", "pingo", "lava flow", "obsidian", "fumaroles", "tor", "inselberg"};
+            "polygon ground", "pingo", "lava flow", "obsidian", "fumaroles", "tor", "inselberg", "horn", "crag"};
 
     public static void main(String[] a) {
         long seed = a.length > 0 ? Long.parseLong(a[0]) : 12345L;
         int tiles = a.length > 1 ? Integer.parseInt(a[1]) : 6000;
         WorldModel m = WorldModel.build(GeoSettings.defaults(seed), null);
-        ColumnSampler cs = new ColumnSampler(m, -944, 1568);
+        ColumnSampler cs = new ColumnSampler(m, ColumnSampler.WORLD_MIN, ColumnSampler.WORLD_MAX);
         cs.noErosion = true;
         long[] count = new long[NAMES.length];
         int[][] ex = new int[NAMES.length][];

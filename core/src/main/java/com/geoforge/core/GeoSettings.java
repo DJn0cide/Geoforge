@@ -35,7 +35,7 @@ public record GeoSettings(
     public static final double DEFAULT_HSCALE = 2.0;
     public static final double DEFAULT_WSCALE = 2.0;
     /** Bump whenever ANY algorithm change would alter generated output. Never reuse. */
-    public static final int WORLDGEN_VERSION = 10;
+    public static final int WORLDGEN_VERSION = 16;
 
     public static final int DEFAULT_WIDTH = 5_000_000;
     public static final int DEFAULT_HEIGHT = 2_500_000;
@@ -43,7 +43,7 @@ public record GeoSettings(
     public static final int AUTO = Integer.MIN_VALUE;
 
     public static GeoSettings defaults(long seed) {
-        return new GeoSettings(seed, DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.42, 24, 1.0, 1.0, 1.0, 1.0,
+        return new GeoSettings(seed, DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.35, 7, 1.0, 1.0, 1.0, 1.0,
                 0.0, 0.0, 1.0, -1, 12_000, 1.0, 1.0, 1.0, AUTO, AUTO, DEFAULT_HSCALE, DEFAULT_WSCALE);
     }
 

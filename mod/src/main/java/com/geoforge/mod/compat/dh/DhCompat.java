@@ -26,7 +26,10 @@ public final class DhCompat {
                 if (!(mc instanceof ServerLevel sl) || sl.dimension() != Level.OVERWORLD) return;
                 if (!(sl.getChunkSource().getGenerator() instanceof GeoChunkGenerator gen)) return;
                 var res = DhApi.worldGenOverrides.registerWorldGeneratorOverride(lw, new GeoDhGenerator(lw, gen));
-                if (res.success) Geoforge.LOG.info("Geoforge: Distant Horizons LOD generator registered for {}", lw.getDimensionName());
+                if (res.success) {
+                    Geoforge.LOG.info("Geoforge: Distant Horizons LOD generator registered for {}", lw.getDimensionName());
+                    if (Boolean.TRUE.equals(DhApi.Delayed.configs.worldGenerator().enableDistantWorldGeneration().getValue())) LodRebuild.start(sl);
+                }
                 else Geoforge.LOG.warn("Geoforge: Distant Horizons override refused: {}", res.message);
             }
         });

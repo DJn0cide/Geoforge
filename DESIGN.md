@@ -53,10 +53,11 @@ altitude; structures/ores/caves use the datum. Biome temperature for snow/rain u
 `GeoChunkGenerator extends NoiseBasedChunkGenerator` (access widener; `CarvingContext` needs an NBCG). Standard stage
 order kept. Fill writes single-value stone/deepslate sections where possible; deepslate below D−63; bedrock gradient.
 Own surface builder (biome specs + table overrides; slope → stone, snow/ice by temperature, salt flats, badlands bands).
-Carvers from the registry with a disabled aquifer (lava below D−117). Static water, no fluid ticks.
-**Geothermal** post-pass: hot rock from ~350 blocks below datum to ~40 % by ~700 (magma where it borders air/lava,
-mostly smooth basalt when buried: every magma block is a light source and 2512-tall chunks overloaded the light
-engine); lava pools on cave floors from ~500 down (deeper = deeper pools). **Caves**: vanilla/modded carvers are kept
+Carvers from the registry with a disabled aquifer (lava below the lava line). Static water, no fluid ticks.
+**Geothermal** post-pass (v13: absolute levels): hot rock from y −400, rare at first and growing (quadratically) to
+~45 % at the lava line y −495; hot crust (rifts, arcs, hotspots) lifts the whole zone by up to 60 blocks. Magma where
+it borders air/lava, one in four buried (the rest smooth basalt: every magma block is a light source); lava pools on
+cave floors below the lava line, carver lava from the lava line. **Caves**: vanilla/modded carvers are kept
 7–14 blocks below the surface except ~2.5 % of carver starts (cave mouths, open ravines); a deep cavern pass adds
 chambers from ~60 blocks down, halls a few hundred down and enormous caverns around mid-crust (35–40 % air at
 500–600 below datum). YUNG's Better Caves carvers are skipped in Geoforge worlds (they need vanilla's noise aquifer
@@ -350,3 +351,186 @@ chunk wall (was ~44). `LandformCensus` (core CLI) reports how common each landfo
 - Below the top of the lava zone each column keeps one cave biome (no per-cell 3D lookups) and is not deep-decorated.
 - Deep sculk patches, YUNG lost-caves sandstone spheres and ceiling patches, and Nature's Spirit cliff outcrops run
   fewer times. Spawn: 49.5 -> 36.9 ms per chunk (wall, C2ME).
+
+### v11: LOD trees match the real chunks; ponds, springs, cave mouths, LOD villages
+
+- One tree cover factor for both: `ColumnSampler.treeF` now includes the climatic treeline, and the tree mixin applies
+  only that factor (plus no trees on walls). The treeline is the warmest month ~10 degC (`MacroL0.warmestMonth`: half
+  the annual swing grows with latitude and continentality - land share within 100/300/700 km), not an annual-mean
+  cut: continental boreal forest at -10 degC annual mean keeps its trees; the alpine meadow belt in `BiomePicker`
+  uses the same warmth. Before, real chunks lost every tree above an annual -1.5 degC while the LODs drew full forest.
+- Snowfields (snow-block ground) only where trees cannot grow; below the treeline winter snow lies as layers on soil.
+- LOD tree counts: the biome's own placement noises (noise_threshold_count, noise_based_count, evaluated at the chunk
+  origin like vanilla) instead of an invented clumping; each tree type grown once in an empty world with its own
+  trunk/foliage placers to measure its true crown footprint and height; per-type slope tolerance from its clearance
+  box (`minimumSize`); Poisson canopy saturation at coarse detail. `TreeCalibration` counts the placements real
+  decoration actually makes per biome and tree type (filters that need a real world: sapling survival, modded
+  predicates) and the LOD scales its estimate to them; saved in `config/geoforge/lod_tree_calibration.txt`.
+  Self-test `-PtreeSites=n` compares real and LOD canopy per biome.
+- Ponds: the level comes from the real ground on the rim (hills, valley cuts), not the smooth macro surface - a pond
+  in a valley stood on a raised platform at the macro level, a cliff-sided mound in the LODs.
+- Vanilla lakes (any fluid) and single-block springs are off. `Springs`: water seeps out of cave walls above the
+  water table under wet, unfrozen ground (most in limestone), lava springs only in hot rock (the band above the lava
+  zone, volcanic arcs and hotspots).
+- Cave mouths: carver starts may break through by lithology (limestone ~27%, hard rock ~5%, soft sediment ~1.5%) and
+  only where a passage can meet daylight: valley sides and cliff feet (rise >= 4 within 2 blocks), flat limestone
+  (dolines); never under water.
+- LOD villages and roads: village sites and road routes are the chunks' own (`Roads`); the LOD draws a stand-in
+  layout (houses along a few lanes, walls and roofs in the biome's village materials) until the real chunks exist.
+
+### v12: river forms, shallower world
+
+- Floodplains vs gorges by what really decides them. Aggradation (the river builds a plain): subsiding rift grabens and
+  foreland basins at the foot of high ranges (macro relief within ~100 km), low ground, big rivers - floodplains up to
+  ~10x wider (Upper Rhine, Danube, Po). Incision (gorges): the land standing above the river (`cut` at the nodes),
+  not the river's own height - limestone and dry plateaus 80-400 m above a low river now cut gorges (Ardeche, Verdon).
+- Underground rivers (`KarstRivers`): the water table never stands below sea level (it was datum - 12, y ~51 in
+  lowlands: open trenches of water below the sea and the rivers next to them, curving with the noise that traces the
+  passages - the white-walled crescents); the roof only falls in as short windows, elsewhere the passage keeps 3 blocks
+  of rock or is not there; no openings next to surface water.
+- Gorges also need the plateau held up to the rim: the macro surface slopes gently into every valley, so cutting walls
+  alone never made one (banks never rose more than 16 blocks within 40 blocks of a channel; now up to ~60). The land
+  above a river is measured on the two rings of L1 cells around its node (the node's own cell is the valley floor).
+- Oxbow lakes only on floodplain ground at the river's level (a loop on ground below the nearest river stood on a ring
+  of rock). Fjords only between high walls (a glacial river reaching a flat coast left a 70-block slot in the sea).
+- World bottom y -944 -> -512 (height 2080, `ColumnSampler.WORLD_MIN/MAX`). The heat gradient keeps its depths below
+  the datum (magma from ~350, lava from ~500 / geothermal factor), so the deepest hot zones are cut off where the
+  datum is low; caverns scale with the datum-to-bedrock span. ~30% fewer sections: 50 -> 35 ms per chunk at spawn.
+
+## v14: ice sheets, seamount slopes, lake walls, performance
+**Ice sheets** (`ColumnSampler.iceSheet`): where the warmest month stays below freezing (evaluated at no more than 120
+blocks of altitude, so mountain glaciers stay with the snow model) an ice cap of ~15-50 blocks over the macro surface
+buries valleys, rivers and lakes; peaks stick out; it thins towards its margin and the coast. `iceDepth` drives the
+materials (snow, packed ice, blue ice), the biome (snowy plains) and keeps villages away. `SnowModel.deepen` turns
+vanilla's single snow layer into 1-8 layers by snow score. The LOD shows snow layers and frozen water like the chunks.
+**Seamounts and atolls** stand on a broad cone (about 45 degrees under the top, flattening to the sea floor) sized by the
+depth at their centre. **Lakes**: the river loop follows the valley side across a lake (`lakeTop`); where it lies below
+the lake's level the lake ends there instead of standing behind a wall. `containLakes` no longer raises the sea floor to
+y 0, and pools that would need a bank of more than 2 blocks dry out. **Geodes** sink below the lowest ground around them.
+
+**Performance.** Per-sampler caches for L1 nodes, river reaches and drainage points; nearest point on a river with a
+distance bound; bounding circles for drainage links; `Noise.cosTurn/sinTurn/powUnit` and `Cell3` (deterministic, fast).
+Erosion tiles sample only the dry terrain (`dryOnly`), share samples between neighbours (world-aligned blocks, margin 16
+cells) and are built by all threads that need them instead of one. The surface step reuses the fill step's columns
+(`Snapshot`). Stronghold biome search every 28 blocks. `WorldGenRegion` remembers the last chunk it read from.
+Measure with `-Pselftest=r,x,z -Pwarmup=9 -PgroundOnly` (all chunks at once, cores saturated), `-Pjfr=file`, `-Pg1`.
+
+**Distant Horizons on dedicated servers** (`LodRebuild`, `mixin/dh`): DH relights and converts every loaded or saved chunk.
+The server now passes it only chunks with surface structures and chunks whose surface changed (saved in
+`geoforge_lod_edits`; plants, snow, water, leaves and underground changes don't count); the rest keeps the LOD from
+`GeoDhGenerator`, and every client still converts the chunks it has loaded itself. Off in singleplayer; switch:
+`rebuildAllChunks` in config/geoforge/lod.json, dev `-PlodAll=true|false`. Pinned to 2 cores: ~39 -> ~86 chunks/s.
+Deep caverns sample every 8 blocks of height below the small-cave zone; deep cave decoration runs at 40-60 % of its tries.
+
+**Companion mods** (list, versions and settings: MODS.txt). Measured on the jungle benchmark by leaving one out: C2ME 5x,
+ScalableLux 22 %, Lithium 3 %; FerriteCore and ModernFix only memory and start-up. `WorldGenRegionChunkCacheMixin` caches the
+region's last chunk for every access, in front of C2ME's holders (about 5 % less decoration time). Bench switches: `-Ptry=a,b`
+(mods from libs/candidates), `-Pwithout=name`, `-Pj25` (Java 25 as on the server).
+
+**Deep ores** (`DeepOres`): vanilla's ore features keep their curves (relative to the datum: diamonds best around y -59 in
+lowlands) and end 127 blocks below it. From there to the magma level there is only a thin scatter (0.2 of each ore's best
+vanilla-zone density, measured); from the magma level (y -400, higher in hot crust) the factor rises to 2.2 at bedrock. One
+factor for all ores, so their proportions stay the same; `OreProvinces` applies as above (softened beyond 4x). Placed before
+the cave walls are decorated. `deep_richness` in config/geoforge/ores.json scales it (0 = off).
+**Diamonds** (v15) don't follow the datum: vanilla's diamond features are off (`OrePlacementMixin`) and `DeepOres` alone places
+them, by absolute height: none above y -100 (veins reach at most 2 blocks above their centre), then a factor rising as
+((-100 - y) / span)^0.8 to 2.2x vanilla's best density at bedrock, times the regional richness (softened beyond 4). Not
+scaled by `deep_richness`. Self-test: `SELFTEST diamonds by y band` (highest found: y -122 in two 81-chunk areas).
+**Direct features** (`FastFeatures`): one pass over the chunk instead of brute force for YUNG's lost caves lining, sculk
+patches and veins, Nature's Spirit's replace_blobs rock layers (any count >= 1000) and Meadow's limestone skin. The cave
+passes run in two parts (vanilla zone, deep pass) to keep their order with the other features. Compare with
+`-PslowFeatures`; geoforge-slice.png shows a cut through the test area. YUNG's Better Caves is out of the pack: it removed the
+vanilla carvers, and with them the shallow caves and cave mouths.
+
+**Same world, less work** (last pass; blocks and biomes checked identical in 563 of 567 chunks over seven landscapes, the other
+four vary between runs of the same build too). `ColumnSampler.boundSegments`: per grid, the pieces of each river that can be
+nearest, and rivers out of reach looked at last. `PaletteCopyMixin`: a plain rock section that gets its first cave or ore
+isn't copied block by block. `Caverns.Carver` writes the storage directly. `BiomePicker.CaveSearch` keeps its noise cells and
+region centres; sections above ground or in the lava zone copy one biome container. `FastFeatures.airColumns` reads whole
+sections. `PlacementLoop`: feature placement as loops instead of streams, same random order (`-Dgeoforge.placementLoop=false`).
+
+**Baseline** (2026-12-10, seed 12345, seven 25x25 areas, Java 25, ZGC, mean chunks/s; "2 cores" = pinned to 4 threads of the
+7800X3D, 17x17 areas). Geoforge chunks are 2080 blocks tall, vanilla's 384.
+
+| | all cores | 2 cores |
+|---|---|---|
+| Vanilla | 76 | 40 |
+| Vanilla + optimisation mods | 250 | 76 |
+| Vanilla terrain + whole pack (content mods, DH) | 134 | 33 |
+| Geoforge + optimisation mods | 362 | 105 |
+| Geoforge + whole pack, before this pass | 245 | 73 |
+| Geoforge + whole pack | 304 | 86 |
+
+## v15: horn country and island rivers
+Modelled on screenshots the user likes (Conquest Reforged; "very Lord of the Rings").
+**Horn country** (`Geology.F_HORN`, violet on the Landforms map): ~5 % of the land, cool to temperate and wet, outside arcs and
+rifts, in regions of some 15 km. `ColumnSampler.hornSite`: one massif per 1050-block cell at most, on the highest of seven spots
+away from rivers, with 1-4 summits along a bent ridge. A summit is a pyramid of five uneven faces (real aretes, a steep and a
+gentle side) with flutes down the faces, scree at the foot, and a broad concave green shoulder. Drainage valleys and the droplet
+erosion fade out over the whole shoulder: stopping them at the rock's edge leaves a ring of cliffs, and since land sampled every
+8 blocks or more has no erosion, eroded peaks would be 25 blocks lower up close than from afar. `crags`: rows of jointed rock
+towers on shoulders and crests (SP_CRAG) and low cliff bands in the woods, with more waterfalls over them. More lakes (p 0.16).
+Rock (`SurfaceBuilder.hornProvince`): pale dolomite, brown porphyry or grey gabbro per group of peaks, also in the LODs.
+**Island rivers** (`islands`, `island`): stretches of lowland rivers in humid country (from ~9 blocks wide, below ~150 blocks above the sea, not
+in gorges or glacial valleys) spread over their floodplain in shallow arms around lens-shaped islands drawn out along the current.
+**Lakes**: the basin blend around L1 lakes is smooth (it left straight creases along the cell borders), each lake holds its own rim.
+
+### v15: Ardeche, canyons, waterfalls, massifs, branching rivers
+Modelled on the user's photos of the Ardeche and the Vercors.
+- **Ardeche country** (`ardeche`: limestone, not volcanic arcs, not arid, rivers 8+ blocks below the land around them; about 5 % of the
+  bigger river nodes): rivers are held in cliff-walled gorges through the whole plateau, with entrenched meanders (meander amplitude
+  up to 3.4x, a third harmonic for tight loops). In a gorge the outside of a bend is a cliff and the inside a slip-off slope with a beach
+  (turning measured at the vertices of the course and interpolated, fading out 90 blocks from the channel). Wide beaches wherever a
+  bank is barely above a river 12+ blocks wide.
+- **Rock arches** (Pont d'Arc): rare (7 % of the gorge reaches times their Ardeche share), a fin of rock across the river 20-26
+  blocks thick with an opening over the channel. The sampler gives the opening as `archLo`/`archHi` (water up to `waterY`, which
+  then lies below `surfaceY`); `fillFromNoise` and the DH columns leave it open.
+- **Slot canyons** (valley `cn`): small torrents in hard rock (granite, gneiss, basalt), wet climate, 12+ blocks below the land
+  around: steep smooth walls (no ledges), a narrow floor, boulders in the stream, nearly always waterfalls.
+- **Waterfalls**: steep reaches (and canyons) drop in 1-4 steps of 5-12 blocks; the level between steps is flat (pools), a plunge pool
+  below each step, falling water in the column below the lip (`fallTop`, written by `fillFromNoise`).
+- **Limestone massifs** (`massif`, ~3 % of land, humid limestone below ~400 blocks): tables 1-3 km across rising 95-190 blocks,
+  wooded concave slopes, a crowning cliff band (~half the height) and sometimes a lower band; erosion and valleys left smoother.
+- **Rivers**: island reaches in every climate (no humidity condition), and side channels (`branch`: 30 % of slow rivers 8+ blocks
+  wide with room on their plain) that leave the river and join it again 35-65 % of a reach further down.
+Cost: chunk sampling ~3 % more (1267 -> 1310 us per 16x16 in the core benchmark).
+**Gorge walls, second pass** (after the user's Ardeche photos): no more ledges. A wall is a wooded slope (25-70 % of the height,
+slope 0.8-1.4), one band of cliff (12-48 %, 4.5-8.5 per block) and wooded ground again up to the rim, the shares wandering along the
+river (260/190-block noise), buttresses and gullies at 16 blocks, sometimes a small second band in the lower slope; the outside of a
+bend loses most of the lower slope (cliff into the water). Limestone (`rockProvince`: lith > 0.54 outside volcanic arcs) is painted
+pale - stone, diorite, calcite, a little andesite - in 9-block beds broken into vertical streaks. In limestone and chalk chunks
+Nature's Spirit's `*_cliff` features and vanilla's granite blobs are left out (`OreContext.skipCliffPaint`): they painted gorge walls
+terracotta-pink. The arch is a rib of rock out of one wall whose crest falls towards the other bank, ridge-shaped in section, with a
+tall vault over the channel and a thin lintel; only on rivers 10-45 blocks wide.
+**Arch, third pass**: a vertical-sided wall of rock across the gorge (~14-18 blocks thick), a semicircular vault over the river and
+the beach beside it (span = channel + ~12 blocks, 0.8x the arch height), a lintel ~5 blocks thick; one end rises into the gorge
+wall, the other runs down to the far bank as a spur.
+
+## v16: Earth-like continents
+Why the continents were blobs: (1) the crust field was dominated by one smooth noise at ~1.1x the plate spacing with weak detail,
+so continents were round, with smooth coasts; (2) microplates always inherited their parent's crust type, so they added mountain
+belts but never a separate landmass or sea; (3) all continental crust stood above the sea (no flooded platforms), and the land share
+was taken against the whole map, polar caps included.
+`L0Sim.crustAndUplift` now:
+- warps the crust field twice (0.4 and 0.1 of the plate spacing) and mixes energy at three scales (1.1 / 0.32 / 0.09 spacing) plus a
+  ridged term: peninsulas, gulfs, inland seas, capes;
+- sets the crust threshold by percentile so continental crust is ~1.15x the land share; freeboard varies (52 +- 34 blocks), so the
+  lowest platforms lie under shallow epicontinental seas (Hudson Bay, North Sea, Baltic, Sunda shelf);
+- lets microplates differ from their parent: 20 % of those on continents are oceanic basins (marginal seas), 25 % of those in oceans
+  are continental fragments (Madagascar, New Zealand, Japan-sized terranes); minor plates weigh more in the crust field (0.15);
+- builds crust along ocean-ocean subduction arcs: island arcs broken into strings of islands (Japan, Aleutians, Antilles).
+`L0Sim.seaLevel` counts the land share between 70 S and 70 N only, so polar land doesn't take land from the other continents.
+Default land share 0.42 -> 0.35 (in mid latitudes; Earth 0.29). Model time unchanged (~7 s L0, ~4 s hydrology).
+**Plate hierarchy and plate-independent shapes** (after the user found 7-plate worlds blobby): the plate setting is the number
+of major plates (default 7, slider 4-20, capped at 30); 2x minor plates (additive-bias cells) and 4x microplates (small weighted,
+roundish cells) come on top, like Earth's 7 majors, ~10 minors and dozens of microplates. All continental shapes (crust noise,
+freeboard, relief, cratons, old ranges, hotspots) use a fixed planet scale (`featureScale`: the spacing of a 24-plate world), so
+coasts don't get smoother with fewer plates. Each plate's type pulls the crust up or down (`plateBias`, 0.11-0.12), blended with
+the neighbour's towards a border so continental plates join and no plate outline shows. Enclosed seas of 1500+ cells with a
+quarter deeper than 80 blocks stay seas (a sea shut in by a continent and a polar ice cap used to be filled into a dead-flat plain);
+smaller or shallower hollows still become land. `GeoCli` takes `-Dplates=n`.
+**Horns, rarer** (user: they littered the view for kilometres, even over flat land): horn country needs a stronger regional signal
+(smoothstep 0.10-0.24); peaks come only in groups - one group per ~10 km cell at most (probability 0.35 x horn country), a group
+~2.6 km across holding the 1050-block peak cells inside it; a site needs 45+ blocks of relief across 5 km of the L1 surface; rock
+towers and crag bands only within ~1 km of a group (`oNearHorn`). Measured: 4 of 1500 random 512-block tiles in horn country hold
+a horn.

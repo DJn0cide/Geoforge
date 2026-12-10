@@ -4,6 +4,8 @@ import com.geoforge.mod.Geoforge;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
@@ -26,14 +28,23 @@ public final class SelfTest {
     private static void oreReport(ServerLevel level, int cx0, int cz0, int r) {
         if (r < 0 || !(level.getChunkSource().getGenerator() instanceof GeoChunkGenerator gen)) return;
         Map<String, Integer> counts = new TreeMap<>();
+        Map<Integer, Integer> diamonds = new TreeMap<>();        // diamond ore by 50-block band of absolute y
+        int topDiamond = Integer.MIN_VALUE;
         for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++) {
             ChunkAccess c = level.getChunk(cx0 + dx, cz0 + dz, ChunkStatus.FULL, true);
-            for (net.minecraft.world.level.chunk.LevelChunkSection sec : c.getSections()) {
+            net.minecraft.world.level.chunk.LevelChunkSection[] secs = c.getSections();
+            for (int si = 0; si < secs.length; si++) {
+                net.minecraft.world.level.chunk.LevelChunkSection sec = secs[si];
+                int sy = level.getMinBuildHeight() + 16 * si;
                 if (sec.hasOnlyAir() || !sec.maybeHas(st -> { String d = st.getBlock().getDescriptionId(); return d.endsWith("_ore") || d.endsWith("_log"); })) continue;
                 for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
                     BlockState st = sec.getBlockState(x, y, z);
                     String id = st.getBlock().getDescriptionId();
                     if (id.endsWith("_ore") || id.endsWith("_log")) counts.merge(id.substring(id.lastIndexOf('.') + 1), 1, Integer::sum);
+                    if (st.is(Blocks.DIAMOND_ORE) || st.is(Blocks.DEEPSLATE_DIAMOND_ORE)) {
+                        diamonds.merge(Math.floorDiv(sy + y, 50) * 50, 1, Integer::sum);
+                        topDiamond = Math.max(topDiamond, sy + y);
+                    }
                 }
             }
         }
@@ -47,6 +58,7 @@ public final class SelfTest {
         int n = 2 * r + 1;
         Geoforge.LOG.info("SELFTEST ores in {} chunks: {}", n * n, counts);
         Geoforge.LOG.info("SELFTEST ore multipliers at centre: {}", sb);
+        Geoforge.LOG.info("SELFTEST diamonds by y band: {} (highest at y {})", diamonds, topDiamond);
     }
 
     /** Air fraction per 100-block depth band below the datum, and surface breaches, over the inner chunks. */
@@ -130,6 +142,262 @@ public final class SelfTest {
             cb.merge(id, 1, Integer::sum);
         }
         Geoforge.LOG.info("SELFTEST underground biomes (60-700 below datum): {}", cb);
+    }
+
+    /** Snow depth and ice, white ground in chunks vs LOD, rock over geodes, hot rock by depth. */
+    private static void groundReport(ServerLevel level, GeoChunkGenerator gen, int cx0, int cz0, int r) {
+        int[] layers = new int[9];
+        long cols = 0, white = 0, lodWhite = 0, agree = 0, iceCols = 0, iceSum = 0, iceMax = 0, wet = 0;
+        int geodeMin = Integer.MAX_VALUE, geodeBlocks = 0;
+        long[] magma = new long[14], lava = new long[14], basalt = new long[14], rock = new long[14];
+        Object lod = null;
+        java.lang.reflect.Method snowM = null;
+        try {
+            lod = Class.forName("com.geoforge.mod.compat.dh.GeoDhGenerator").getConstructor(
+                    Class.forName("com.seibel.distanthorizons.api.interfaces.world.IDhApiLevelWrapper"), GeoChunkGenerator.class).newInstance(null, gen);
+            snowM = lod.getClass().getMethod("benchSnow", int.class, int.class, int.class, int.class);
+        } catch (Throwable t) { Geoforge.LOG.info("SELFTEST ground: no LOD comparison (run with -PwithDH)"); }
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++) {
+            ChunkAccess c = level.getChunk(cx0 + dx, cz0 + dz, ChunkStatus.FULL, true);
+            int bx = c.getPos().getMinBlockX(), bz = c.getPos().getMinBlockZ();
+            byte[] lw = null;
+            try { if (snowM != null) lw = (byte[]) snowM.invoke(lod, bx, bz, 0, 16); } catch (Exception e) { throw new RuntimeException(e); }
+            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                int y = c.getHeight(Heightmap.Types.WORLD_SURFACE, x, z);
+                cols++;
+                BlockState st = c.getBlockState(p.set(bx + x, y, bz + z));
+                if (!st.getFluidState().isEmpty() || st.is(Blocks.ICE)) { wet++; continue; }
+                if (st.is(Blocks.SNOW)) { layers[st.getValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS)]++; y--; }
+                boolean w = st.is(Blocks.SNOW) || st.is(Blocks.SNOW_BLOCK);
+                int th = 0;
+                while (true) {
+                    BlockState b = c.getBlockState(p.set(bx + x, y - th, bz + z));
+                    if (!(b.is(Blocks.SNOW_BLOCK) || b.is(Blocks.PACKED_ICE) || b.is(Blocks.BLUE_ICE))) break;
+                    th++;
+                }
+                if (th > 0) { iceCols++; iceSum += th; iceMax = Math.max(iceMax, th); }
+                if (w) white++;
+                if (lw != null) { boolean l = lw[z * 16 + x] != 0; if (l) lodWhite++; if (l == w) agree++; }
+            }
+            var secs = c.getSections();
+            for (int si = 0; si < secs.length; si++) {
+                int y0 = c.getMinBuildHeight() + si * 16;
+                var sec = secs[si];
+                if (sec.hasOnlyAir()) continue;
+                boolean geode = sec.maybeHas(b -> b.is(Blocks.BUDDING_AMETHYST) || b.is(Blocks.AMETHYST_BLOCK));
+                if (!geode && y0 > -300) continue;
+                for (int yy = 0; yy < 16; yy++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                    BlockState b = sec.getBlockState(x, yy, z);
+                    if (geode && (b.is(Blocks.BUDDING_AMETHYST) || b.is(Blocks.AMETHYST_BLOCK))) {
+                        geodeBlocks++;
+                        geodeMin = Math.min(geodeMin, c.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z) - (y0 + yy));
+                    }
+                    int band = (-300 - (y0 + yy)) / 16;
+                    if (y0 + yy > -300 || band > 13) continue;
+                    if (b.is(Blocks.MAGMA_BLOCK)) magma[band]++;
+                    else if (b.is(Blocks.SMOOTH_BASALT)) basalt[band]++;
+                    else if (b.is(Blocks.LAVA)) lava[band]++;
+                    else if (!b.isAir()) rock[band]++;
+                }
+            }
+        }
+        long land = Math.max(1, cols - wet);
+        Geoforge.LOG.info(String.format("SELFTEST ground: white %.1f%% of dry columns, LOD white %.1f%%, same in %.1f%%; snow layers 1..8 %s; snow/ice blocks on %.1f%% of columns, mean %.1f, max %d",
+                100.0 * white / land, 100.0 * lodWhite / land, 100.0 * agree / land, java.util.Arrays.toString(layers), 100.0 * iceCols / land, iceCols == 0 ? 0 : iceSum / (double) iceCols, iceMax));
+        Geoforge.LOG.info("SELFTEST geodes: {} amethyst blocks, thinnest cover {}", geodeBlocks, geodeBlocks == 0 ? "-" : geodeMin);
+        StringBuilder sb = new StringBuilder();
+        for (int b = 0; b < 14; b++) {
+            double t = Math.max(1, magma[b] + basalt[b] + lava[b] + rock[b]);
+            sb.append(String.format("%n  y %d: magma %.2f%% smooth basalt %.2f%% lava %.2f%%", -300 - b * 16, 100 * magma[b] / t, 100 * basalt[b] / t, 100 * lava[b] / t));
+        }
+        Geoforge.LOG.info("SELFTEST hot rock by depth:{}", sb);
+        sideBySide(level, gen, cx0, cz0, r);
+        mouthReport(level, gen, cx0, cz0, r);
+        oreDepthReport(level, cx0, cz0, r);
+        slice(level, cx0, cz0, r);
+        lodEditTest(level, cx0, cz0);
+    }
+
+    /** Ores by height: blocks per 10 000 rock blocks, and how much of it is exposed in caves; plus what lines special caves. */
+    private static void oreDepthReport(ServerLevel level, int cx, int cz, int r) {
+        var cats = com.geoforge.core.ore.OreProvinces.Category.values();
+        int size = 25, bands = 36, top = 388;                                 // y 388 .. -512
+        long[][] n = new long[bands][cats.length];
+        long[] rock = new long[bands], exposed = new long[bands];
+        Map<String, int[]> lining = new TreeMap<>();
+        for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++) {
+            ChunkAccess c = level.getChunk(cx + dx, cz + dz, ChunkStatus.FULL, true);
+            var secs = c.getSections();
+            for (int si = 0; si < secs.length; si++) {
+                var sec = secs[si];
+                int y0 = c.getMinBuildHeight() + si * 16;
+                if (sec.hasOnlyAir() || y0 > top) continue;
+                boolean hasAir = sec.maybeHas(BlockState::isAir);
+                for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                    BlockState st = sec.getBlockState(x, y, z);
+                    int b = (top - (y0 + y)) / size;
+                    if (b < 0 || b >= bands || st.isAir() || !st.getFluidState().isEmpty()) continue;
+                    rock[b]++;
+                    boolean open = hasAir && x > 0 && x < 15 && y > 0 && y < 15 && z > 0 && z < 15 && (sec.getBlockState(x - 1, y, z).isAir() || sec.getBlockState(x + 1, y, z).isAir()
+                            || sec.getBlockState(x, y - 1, z).isAir() || sec.getBlockState(x, y + 1, z).isAir() || sec.getBlockState(x, y, z - 1).isAir() || sec.getBlockState(x, y, z + 1).isAir());
+                    String id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock()).getPath();
+                    if (open) {
+                        String bio = sec.getNoiseBiome(x >> 2, y >> 2, z >> 2).unwrapKey().map(k -> k.location().getPath()).orElse("?");
+                        if (bio.equals("lost_caves") || bio.equals("deep_dark") || bio.equals("frosted_caves")) lining.computeIfAbsent(bio + " " + id, k -> new int[1])[0]++;
+                    }
+                    if (!id.endsWith("_ore")) continue;
+                    n[b][com.geoforge.core.ore.OreProvinces.categorize(id).ordinal()]++;
+                    if (open) exposed[b]++;
+                }
+            }
+        }
+        StringBuilder sb = new StringBuilder(String.format("%n  %-14s", "y"));
+        for (var c : cats) sb.append(String.format("%9s", c.name().toLowerCase()));
+        sb.append("      all  seen in caves/chunk");
+        double ch = (2 * r + 1) * (2 * r + 1);
+        for (int b = 0; b < bands; b++) {
+            if (rock[b] < 1000) continue;
+            long all = 0;
+            sb.append(String.format("%n  %4d..%-8d", top - b * size, top - (b + 1) * size + 1));
+            for (int q = 0; q < cats.length; q++) { all += n[b][q]; sb.append(String.format("%9.2f", 1e4 * n[b][q] / rock[b])); }
+            sb.append(String.format("%9.1f %9.1f", 1e4 * all / rock[b], exposed[b] / ch));
+        }
+        Geoforge.LOG.info("SELFTEST ores per 10000 rock blocks:{}", sb);
+        StringBuilder lb = new StringBuilder();
+        for (String bio : new String[]{"lost_caves", "deep_dark", "frosted_caves"}) {
+            int tot = lining.entrySet().stream().filter(e -> e.getKey().startsWith(bio)).mapToInt(e -> e.getValue()[0]).sum();
+            if (tot == 0) continue;
+            lb.append(String.format("%n  %s (%d exposed blocks):", bio, tot));
+            lining.entrySet().stream().filter(e -> e.getKey().startsWith(bio)).sorted((a, b) -> b.getValue()[0] - a.getValue()[0]).limit(16)
+                    .forEach(e -> lb.append(String.format(" %s %.2f%%", e.getKey().substring(bio.length() + 1), 100.0 * e.getValue()[0] / tot)));
+        }
+        Geoforge.LOG.info("SELFTEST cave linings:{}", lb);
+        // rock near the surface: blocks per chunk in the top 60 blocks, and what is seen from above or on steps
+        Map<String, int[]> near = new TreeMap<>(), seen = new TreeMap<>();
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        int tops = 0;
+        for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++) {
+            ChunkAccess c = level.getChunk(cx + dx, cz + dz, ChunkStatus.FULL, true);
+            for (int z = 1; z < 15; z += 2) for (int x = 1; x < 15; x += 2) {
+                int g = c.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z);
+                int low = Math.min(Math.min(c.getHeight(Heightmap.Types.OCEAN_FLOOR, x - 1, z), c.getHeight(Heightmap.Types.OCEAN_FLOOR, x + 1, z)),
+                        Math.min(c.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z - 1), c.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z + 1)));
+                for (int d = 0; d < 60; d++) {
+                    String id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(c.getBlockState(p.set(c.getPos().getMinBlockX() + x, g - d, c.getPos().getMinBlockZ() + z)).getBlock()).getPath();
+                    near.computeIfAbsent(id, q -> new int[1])[0]++;
+                    if (d == 0 || g - d > low) { seen.computeIfAbsent(id, q -> new int[1])[0]++; tops++; }
+                }
+            }
+        }
+        double cols = 49.0 * ch;
+        StringBuilder nb = new StringBuilder(String.format("%n  blocks per column, top 60:"));
+        near.entrySet().stream().sorted((a, b) -> b.getValue()[0] - a.getValue()[0]).limit(12).forEach(e -> nb.append(String.format(" %s %.2f", e.getKey(), e.getValue()[0] / cols)));
+        nb.append(String.format("%n  visible surface:"));
+        int tt = tops;
+        seen.entrySet().stream().sorted((a, b) -> b.getValue()[0] - a.getValue()[0]).limit(14).forEach(e -> nb.append(String.format(" %s %.1f%%", e.getKey(), 100.0 * e.getValue()[0] / tt)));
+        Geoforge.LOG.info("SELFTEST surface rock:{}", nb);
+    }
+
+    /** Picture: a vertical cut through the world from the surface to bedrock, caves black, ores in bright colours. */
+    private static void slice(ServerLevel level, int cx, int cz, int r) {
+        int n = (2 * r + 1) * 16, top = Integer.MIN_VALUE, z = cz * 16 + 8, x0 = (cx - r) * 16, min = level.getMinBuildHeight();
+        for (int x = 0; x < n; x += 8) top = Math.max(top, level.getHeight(Heightmap.Types.OCEAN_FLOOR, x0 + x, z) + 6);
+        int h = Math.min(700, top - min);
+        BufferedImage img = new BufferedImage(n * 2, h * 2, BufferedImage.TYPE_INT_RGB);
+        Map<String, Integer> ore = Map.of("coal", 0x202020, "iron", 0xE8B088, "copper", 0xFF7A30, "gold", 0xFFE000, "redstone", 0xFF2020, "lapis", 0x3050FF, "diamond", 0x40FFFF, "emerald", 0x20FF40);
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        for (int x = 0; x < n; x++) {
+            ChunkAccess c = level.getChunk(x0 + x >> 4, z >> 4);
+            for (int y = 0; y < h; y++) {
+                BlockState st = c.getBlockState(p.set(x0 + x, min + h - 1 - y, z));
+                String id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock()).getPath();
+                int col = st.isAir() ? 0 : st.is(Blocks.DEEPSLATE) ? 0x55555C : st.is(Blocks.LAVA) ? 0xFF9000 : st.is(Blocks.MAGMA_BLOCK) ? 0xB03808 : st.is(Blocks.SCULK) || st.is(Blocks.SCULK_VEIN) ? 0x0A5A66 : st.getMapColor(level, p).col;
+                if (id.endsWith("_ore")) for (var e : ore.entrySet()) if (id.contains(e.getKey())) col = e.getValue();
+                for (int q = 0; q < 4; q++) img.setRGB(x * 2 + (q & 1), y * 2 + (q >> 1), col);
+            }
+        }
+        try { javax.imageio.ImageIO.write(img, "png", level.getServer().getServerDirectory().resolve("geoforge-slice.png").toFile()); } catch (java.io.IOException e) { Geoforge.LOG.error("slice", e); }
+    }
+
+    /** Cave mouths: ground that is missing where the terrain model has it, and whether water stands at the edge. */
+    private static void mouthReport(ServerLevel level, GeoChunkGenerator gen, int cx, int cz, int r) {
+        int cols = 0, open = 0, wetEdge = 0;
+        java.util.Set<Long> chunks = new java.util.HashSet<>();
+        String where = "-";
+        int deepest = 0;
+        for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++) {
+            ChunkAccess c = level.getChunk(cx + dx, cz + dz, ChunkStatus.FULL, true);
+            int bx = c.getPos().getMinBlockX(), bz = c.getPos().getMinBlockZ();
+            var cs = gen.sampler();
+            cs.prepare(bx, bz, 16, 1);
+            for (int k = 0; k < 256; k++) {
+                cols++;
+                if (cs.waterY[k] != com.geoforge.core.model.ColumnSampler.NO_WATER) continue;
+                int d = cs.surfaceY[k] - c.getHeight(Heightmap.Types.OCEAN_FLOOR, k & 15, k >> 4);
+                if (d < 5) continue;
+                open++; chunks.add(c.getPos().toLong());
+                if (d > deepest) { deepest = d; where = (bx + (k & 15)) + " " + cs.surfaceY[k] + " " + (bz + (k >> 4)); }
+                for (int q : new int[]{k - 1, k + 1, k - 16, k + 16})
+                    if (q >= 0 && q < 256 && cs.waterY[q] != com.geoforge.core.model.ColumnSampler.NO_WATER && cs.waterY[q] > cs.surfaceY[k] - d) { wetEdge++; break; }
+            }
+        }
+        Geoforge.LOG.info("SELFTEST cave mouths: {} open columns in {} of {} chunks, deepest {} blocks at {}; {} next to open water",
+                open, chunks.size(), (2 * r + 1) * (2 * r + 1), deepest, where, wetEdge);
+    }
+
+    /** Picture: real chunks (left) and the LOD generated for the same ground (right), from above. */
+    private static void sideBySide(ServerLevel level, GeoChunkGenerator gen, int cx, int cz, int r) {
+        try {
+            Object g = Class.forName("com.geoforge.mod.compat.dh.GeoDhGenerator").getConstructor(
+                    Class.forName("com.seibel.distanthorizons.api.interfaces.world.IDhApiLevelWrapper"), GeoChunkGenerator.class).newInstance(null, gen);
+            var m = g.getClass().getMethod("benchTops", int.class, int.class, int[].class);
+            int n = (2 * r + 1) * 16, gap = 8;
+            int[][] col = new int[2][n * n], hgt = new int[2][n * n];
+            BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+            for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++) {
+                ChunkAccess c = level.getChunk(cx + dx, cz + dz, ChunkStatus.FULL, true);
+                int bx = c.getPos().getMinBlockX(), bz = c.getPos().getMinBlockZ();
+                int[] h = new int[256];
+                BlockState[] t = (BlockState[]) m.invoke(g, bx, bz, h);
+                for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                    int o = ((dz + r) * 16 + z) * n + (dx + r) * 16 + x, y = c.getHeight(Heightmap.Types.WORLD_SURFACE, x, z);
+                    p.set(bx + x, y, bz + z);
+                    BlockState st = c.getBlockState(p);
+                    while (st.getMapColor(level, p).col == 0 && y > c.getMinBuildHeight()) st = c.getBlockState(p.setY(--y));
+                    col[0][o] = st.getMapColor(level, p).col; hgt[0][o] = y;
+                    col[1][o] = t[z * 16 + x].getMapColor(level, p).col; hgt[1][o] = h[z * 16 + x];
+                }
+            }
+            BufferedImage img = new BufferedImage(2 * n + gap, n, BufferedImage.TYPE_INT_RGB);
+            for (int q = 0; q < 2; q++) for (int z = 0; z < n; z++) for (int x = 0; x < n; x++) {
+                int o = z * n + x, d = x > 0 && z > 0 ? hgt[q][o] - hgt[q][o - n - 1] : 0;
+                double f = Math.max(0.55, Math.min(1.3, 1 + d * 0.06));
+                int c = col[q][o], rr = Math.min(255, (int) ((c >> 16 & 255) * f)), gg = Math.min(255, (int) ((c >> 8 & 255) * f)), bb = Math.min(255, (int) ((c & 255) * f));
+                img.setRGB(q * (n + gap) + x, z, rr << 16 | gg << 8 | bb);
+            }
+            javax.imageio.ImageIO.write(img, "png", level.getServer().getServerDirectory().resolve("geoforge-lod-compare.png").toFile());
+        } catch (Throwable t) { Geoforge.LOG.info("SELFTEST no LOD picture: {}", t.toString()); }
+    }
+
+    /** Distant Horizons chunk filter: which changes mark a chunk for conversion. */
+    private static void lodEditTest(ServerLevel level, int cx, int cz) {
+        Geoforge.LOG.info("SELFTEST lod filter: {}, {} chunk events skipped, {} converted", com.geoforge.mod.compat.dh.LodRebuild.active != null ? "on" : "off",
+                com.geoforge.mod.compat.dh.LodRebuild.SKIPPED.get(), com.geoforge.mod.compat.dh.LodRebuild.CONVERTED.get());
+        if (com.geoforge.mod.compat.dh.LodRebuild.active == null) return;
+        String[] what = {"snow layer on the ground (expect no)", "stone deep underground (no)", "stone block on the ground, also under trees (yes)", "three blocks dug out (yes)", "leaves removed (no)", "flowing water (no)"};
+        StringBuilder sb = new StringBuilder();
+        for (int q = 0; q < what.length; q++) {
+            ChunkPos c = new ChunkPos(cx + q, cz);
+            boolean before = com.geoforge.mod.compat.dh.LodRebuild.isChanged(c);
+            int x = c.getMinBlockX() + 8, z = c.getMinBlockZ() + 8, y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+            if (q >= 4) { BlockPos p = new BlockPos(x, y, z); level.setBlock(p, (q == 4 ? Blocks.OAK_LEAVES : Blocks.WATER).defaultBlockState(), 2); level.setBlock(p, Blocks.AIR.defaultBlockState(), 2); }
+            else if (q == 1) { level.setBlock(new BlockPos(x, y - 60, z), Blocks.AIR.defaultBlockState(), 2); level.setBlock(new BlockPos(x, y - 60, z), Blocks.STONE.defaultBlockState(), 2); }
+            else if (q == 3) { for (int d = 1; d <= 3; d++) level.setBlock(new BlockPos(x, y - d, z), Blocks.AIR.defaultBlockState(), 2); }
+            else level.setBlock(new BlockPos(x, y, z), (q == 0 ? Blocks.SNOW : Blocks.STONE).defaultBlockState(), 2);
+            sb.append(String.format("%n  %s: %s -> %s", what[q], before, com.geoforge.mod.compat.dh.LodRebuild.isChanged(c)));
+        }
+        Geoforge.LOG.info("SELFTEST chunk marked for conversion before -> after:{}", sb);
     }
 
     /** Surface biome histogram over the whole map (land only) plus a local 250 km square. */
@@ -263,6 +531,147 @@ public final class SelfTest {
         }
     }
 
+    /**
+     * Tree cover of the real (decorated) chunks against the LOD of the same ground, per biome: share of columns under
+     * a canopy or trunk. Detail 0 (fine trees) and detail 2 (coarse canopy mass) are both measured.
+     */
+    private static void treeReport(ServerLevel level, GeoChunkGenerator gen, int cx0, int cz0, int r) {
+        treeReport(level, gen, cx0, cz0, r, new TreeMap<>(), new double[4], true);
+    }
+
+    /** Tree survey (-Dgeoforge.selftest.treeSites=n): the tree report over n random land sites, per biome. */
+    private static void treeSurvey(ServerLevel level, GeoChunkGenerator gen, int n) {
+        var m = gen.model();
+        Map<String, double[]> per = new TreeMap<>();
+        double[] all = new double[4];
+        com.geoforge.core.math.Hash.Rng rng = new com.geoforge.core.math.Hash.Rng(77);
+        int done = 0;
+        for (int tries = 0; done < n && tries < n * 50; tries++) {
+            int gx = rng.nextInt(400_000) - 200_000, gz = rng.nextInt(400_000) - 200_000;
+            if (m.l0.elevation(m.toMapX(gx), m.toMapZ(gz)) < 8) continue;
+            double[] before = all.clone();
+            treeReport(level, gen, gx >> 4, gz >> 4, 2, per, all, false);
+            double cols = all[0] - before[0];
+            Geoforge.LOG.info(String.format("SELFTEST tree site %d,%d: real %.0f%% lod0 %.0f%% (%s)", gx, gz, 100 * (all[1] - before[1]) / cols,
+                    100 * (all[2] - before[2]) / cols, level.getBiome(new BlockPos(gx, 100, gz)).unwrapKey().map(k -> k.location().getPath()).orElse("?")));
+            done++;
+        }
+        StringBuilder sb = new StringBuilder();
+        per.entrySet().stream().sorted((a, b) -> Double.compare(b.getValue()[0], a.getValue()[0])).forEach(e -> {
+            double[] a = e.getValue();
+            sb.append(String.format("%n  %-48s %6.0f cols  real %5.1f%%  lod0 %5.1f%%  lod2 %5.1f%%", e.getKey(), a[0],
+                    100 * a[1] / a[0], 100 * a[2] / a[0], 100 * a[3] / a[0]));
+        });
+        StringBuilder dc = new StringBuilder();
+        for (var h : gen.geoBiomes().picker().holders()) {
+            String id = h.unwrapKey().map(k -> k.location().toString()).orElse("?");
+            if (per.containsKey(id)) dc.append(System.lineSeparator()).append("  ").append(com.geoforge.mod.compat.dh.TreeFeatures.describe(h));
+        }
+        Geoforge.LOG.info("SELFTEST LOD tree covers:{}", dc);
+        StringBuilder st = new StringBuilder();
+        TreeMask.STATS.forEach((k, a) -> st.append(String.format("%n  %-28s returned %d (failed %d), rejected by cover %d (no mask %d)", k, a[0], a[2], a[1], a[3])));
+        Geoforge.LOG.info("SELFTEST tree placements:{}", st);
+        Geoforge.LOG.info(String.format("SELFTEST tree survey, %d sites: all real %.1f%% lod0 %.1f%% lod2 %.1f%%%s", done,
+                100 * all[1] / all[0], 100 * all[2] / all[0], 100 * all[3] / all[0], sb));
+    }
+
+    private static final Map<String, Integer> GROUND = new TreeMap<>();
+    private static final long[] TRUNKS = new long[2];
+
+    private static void treeReport(ServerLevel level, GeoChunkGenerator gen, int cx0, int cz0, int r, Map<String, double[]> per, double[] all, boolean print) {
+        try {
+            Object g = Class.forName("com.geoforge.mod.compat.dh.GeoDhGenerator").getConstructor(
+                    Class.forName("com.seibel.distanthorizons.api.interfaces.world.IDhApiLevelWrapper"), GeoChunkGenerator.class).newInstance(null, gen);
+            var bt = g.getClass().getMethod("benchTrees", int.class, int.class, int.class, int.class);
+            StringBuilder grid = new StringBuilder();
+            for (int dz = -r; dz <= r; dz++) {
+                grid.append(System.lineSeparator()).append("  ");
+                for (int dx = -r; dx <= r; dx++) {
+                    ChunkAccess c = level.getChunk(cx0 + dx, cz0 + dz, ChunkStatus.FULL, true);
+                    int bx = c.getPos().getMinBlockX(), bz = c.getPos().getMinBlockZ();
+                    byte[] l0 = (byte[]) bt.invoke(g, bx, bz, 0, 16);
+                    byte[] l2 = (byte[]) bt.invoke(g, bx, bz, 2, 4);
+                    if (print) {   // trunks: real logs standing on the ground vs LOD trunks (detail 0 without 2-block sampling)
+                        byte[] f0 = (byte[]) g.getClass().getMethod("benchTreesFull", int.class, int.class).invoke(g, bx, bz);
+                        BlockPos.MutableBlockPos tp = new BlockPos.MutableBlockPos();
+                        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                            if ((f0[z * 16 + x] & 2) != 0) TRUNKS[1]++;
+                            int gy = c.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+                            // walk down the log column to the ground
+                            tp.set(bx + x, gy, bz + z);
+                            if (!c.getBlockState(tp).is(net.minecraft.tags.BlockTags.LOGS)) continue;
+                            while (c.getBlockState(tp).is(net.minecraft.tags.BlockTags.LOGS)) tp.move(0, -1, 0);
+                            BlockState under = c.getBlockState(tp);
+                            if (under.is(net.minecraft.tags.BlockTags.DIRT) && gy - tp.getY() >= 3) TRUNKS[0]++;
+                        }
+                    }
+                    int real = 0, lod = 0;
+                    BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+                    for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                        int top = c.getHeight(Heightmap.Types.WORLD_SURFACE, x, z);   // the top block itself
+                        mp.set(bx + x, top, bz + z);
+                        BlockState s = c.getBlockState(mp);
+                        if (s.is(net.minecraft.world.level.block.Blocks.SNOW)) { mp.setY(top - 1); s = c.getBlockState(mp); }
+                        boolean tree = s.is(net.minecraft.tags.BlockTags.LEAVES) || s.is(net.minecraft.tags.BlockTags.LOGS);
+                        int yy = mp.getY();
+                        if (tree) {   // a tree, not a bush: canopy at least 4 blocks over the ground
+                            while (yy > top - 48) {
+                                mp.setY(--yy);
+                                BlockState b2 = c.getBlockState(mp);
+                                if (!(b2.isAir() || b2.is(net.minecraft.tags.BlockTags.LEAVES) || b2.is(net.minecraft.tags.BlockTags.LOGS)
+                                        || b2.is(net.minecraft.world.level.block.Blocks.VINE) || b2.is(net.minecraft.world.level.block.Blocks.SNOW))) break;
+                            }
+                            tree = top - yy >= 4;
+                        }
+                        int ground = tree ? yy : top;
+                        if (!tree && print) {
+                            mp.setY(top);
+                            BlockState gs = c.getBlockState(mp);
+                            if (!gs.isSolid()) { mp.setY(top - 1); gs = c.getBlockState(mp); }
+                            GROUND.merge(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(gs.getBlock()).getPath(), 1, Integer::sum);
+                        }
+                        String b = c.getNoiseBiome(x >> 2, (ground) >> 2, z >> 2).unwrapKey().map(k -> k.location().toString()).orElse("?");
+                        double[] a = per.computeIfAbsent(b, k -> new double[4]);
+                        a[0]++; all[0]++;
+                        if (tree) { a[1]++; all[1]++; real++; }
+                        if (l0[z * 16 + x] != 0) { a[2]++; all[2]++; lod++; }
+                        if (l2[(z >> 2) * 4 + (x >> 2)] != 0) { a[3]++; all[3]++; }
+                    }
+                    grid.append(String.format("%3d/%-3d", real * 100 / 256, lod * 100 / 256));
+                }
+            }
+            if (!print) return;
+            Geoforge.LOG.info("SELFTEST ground under tree-free columns: {}; trunk columns real {} lod {}", GROUND, TRUNKS[0], TRUNKS[1]);
+            Map<String, Integer> fate = new TreeMap<>();
+            int x0b = (cx0 - r) * 16, z0b = (cz0 - r) * 16, x1b = (cx0 + r) * 16 + 15, z1b = (cz0 + r) * 16 + 15;
+            for (BlockPos o : TreeMask.PLACED) {
+                if (o.getX() < x0b || o.getX() > x1b || o.getZ() < z0b || o.getZ() > z1b) continue;
+                BlockState at = level.getBlockState(o), below = level.getBlockState(o.below());
+                String f = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(at.getBlock()).getPath() + " on "
+                        + net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(below.getBlock()).getPath();
+                fate.merge(f, 1, Integer::sum);
+            }
+            Geoforge.LOG.info("SELFTEST placed spruce origins now hold: {}", fate);
+            for (var h : gen.geoBiomes().picker().holders()) {
+                String id = h.unwrapKey().map(k -> k.location().toString()).orElse("?");
+                if (per.containsKey(id)) Geoforge.LOG.info("SELFTEST tree sources {}:{}", id, com.geoforge.mod.compat.dh.TreeFeatures.sources(h, level.registryAccess()));
+            }
+            StringBuilder st = new StringBuilder();
+            TreeMask.STATS.forEach((k, a) -> st.append(String.format("%n  %-28s returned %d (failed %d), rejected by cover %d", k, a[0], a[2], a[1])));
+            Geoforge.LOG.info("SELFTEST tree placements here:{}", st);
+            StringBuilder sb = new StringBuilder();
+            per.entrySet().stream().sorted((a, b) -> Double.compare(b.getValue()[0], a.getValue()[0])).forEach(e -> {
+                double[] a = e.getValue();
+                sb.append(String.format("%n  %-48s %6.0f cols  real %5.1f%%  lod0 %5.1f%%  lod2 %5.1f%%", e.getKey(), a[0],
+                        100 * a[1] / a[0], 100 * a[2] / a[0], 100 * a[3] / a[0]));
+            });
+            Geoforge.LOG.info(String.format("SELFTEST tree cover real vs LOD: all real %.1f%% lod0 %.1f%% lod2 %.1f%%%s%nper chunk real/lod0 %%:%s",
+                    100 * all[1] / all[0], 100 * all[2] / all[0], 100 * all[3] / all[0], sb, grid));
+        } catch (Throwable t) {
+            Geoforge.LOG.error("tree report failed", t);
+        }
+    }
+
     /** DH LOD benchmark (-Dgeoforge.selftest.dhbench=true): time the LOD computation per detail level. */
     private static void dhBench(MinecraftServer server) {
         if (!(server.overworld().getChunkSource().getGenerator() instanceof GeoChunkGenerator gen)) return;
@@ -270,6 +679,8 @@ public final class SelfTest {
             Object g = Class.forName("com.geoforge.mod.compat.dh.GeoDhGenerator").getConstructor(
                     Class.forName("com.seibel.distanthorizons.api.interfaces.world.IDhApiLevelWrapper"), GeoChunkGenerator.class).newInstance(null, gen);
             var m = g.getClass().getMethod("benchFill", int.class, int.class, int.class, int.class);
+            Geoforge.LOG.info("SELFTEST LOD settlements within 20 km of spawn: {}", com.geoforge.mod.compat.dh.LodSettlements.debug(gen,
+                    gen.model().settings.seed(), -20000, -20000, 20000, 20000));
             for (int i = 0; i < 24; i++) m.invoke(g, -60_000 + i * 128, 40_000, 1, 64);     // JIT warm-up, elsewhere
             ((java.util.concurrent.atomic.AtomicLong) g.getClass().getField("PREP_NS").get(null)).set(0);
             for (int detail : new int[]{0, 1, 2, 3, 4, 6, 8}) {
@@ -289,6 +700,21 @@ public final class SelfTest {
         }
     }
 
+    /** Request a square of chunks at once and wait for all of them. */
+    private static void loadAll(MinecraftServer server, ServerLevel level, int cx, int cz, int r) {
+        var src = level.getChunkSource();
+        for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++) {
+            ChunkPos p = new ChunkPos(cx + dx, cz + dz);
+            src.addRegionTicket(net.minecraft.server.level.TicketType.FORCED, p, 0, p);
+        }
+        for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++)
+            while (src.getChunkNow(cx + dx, cz + dz) == null) if (!src.pollTask()) java.util.concurrent.locks.LockSupport.parkNanos(100_000);
+    }
+
+    private static long cpuTime() {
+        return ((com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getProcessCpuTime();
+    }
+
     public static void run(MinecraftServer server) {
         if (Boolean.getBoolean("geoforge.selftest.dhbench")) { dhBench(server); server.halt(false); return; }
         String travelProp = System.getProperty("geoforge.selftest.travel");
@@ -297,15 +723,30 @@ public final class SelfTest {
             if (!Boolean.getBoolean("geoforge.selftest.keep")) server.halt(false);
             return;
         }
+        int treeSites = Integer.getInteger("geoforge.selftest.treeSites", 0);
+        if (treeSites > 0 && server.overworld().getChunkSource().getGenerator() instanceof GeoChunkGenerator tg) {
+            treeSurvey(server.overworld(), tg, treeSites);
+            server.halt(false);
+            return;
+        }
         String prop = System.getProperty("geoforge.selftest");
         if (prop == null || prop.isEmpty()) return;
         String[] parts = prop.split(",");
         int r = Integer.parseInt(parts[0]);
         int cx0 = parts.length > 2 ? Integer.parseInt(parts[1]) >> 4 : 0, cz0 = parts.length > 2 ? Integer.parseInt(parts[2]) >> 4 : 0;
         ServerLevel level = server.overworld();
+        // warm-up (-Dgeoforge.selftest.warmup=r): compile the generator elsewhere first, then measure steady state
+        int warm = Integer.getInteger("geoforge.selftest.warmup", 0);
+        if (warm > 0) loadAll(server, level, cx0 + 200, cz0 + 200, warm);
         Perf.reset();
+        long cpu0 = cpuTime();
         long t0 = System.nanoTime();
         int n = 2 * r + 1;
+        if (warm > 0) loadAll(server, level, cx0, cz0, r);      // all at once: the cores are busy, as with players exploring
+        double loadSecs = (System.nanoTime() - t0) / 1e9, loadCpu = (cpuTime() - cpu0) / 1e6;
+        if (warm > 0) Geoforge.LOG.info("SELFTEST window {} {}", System.currentTimeMillis() - (long) (loadSecs * 1000), System.currentTimeMillis());
+        if (warm > 0) Geoforge.LOG.info(String.format("SELFTEST throughput: %d chunks in %.2f s = %.1f chunks/s; %.1f ms of CPU time per chunk (%d cores seen)",
+                n * n, loadSecs, n * n / loadSecs, loadCpu / (n * n), Runtime.getRuntime().availableProcessors()));
         BufferedImage img = new BufferedImage(n * 16, n * 16, BufferedImage.TYPE_INT_RGB);
         Map<String, Integer> biomes = new TreeMap<>();
         int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
@@ -337,7 +778,7 @@ public final class SelfTest {
         Geoforge.LOG.info("SELFTEST stage timings:\n{}", Perf.report());
         if (Perf.PROFILE_FEATURES) {
             var freg = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.PLACED_FEATURE);
-            Geoforge.LOG.info("SELFTEST slowest features (total):{}", Perf.topFeatures(25, o -> o instanceof String str ? str : String.valueOf(freg.getKey((net.minecraft.world.level.levelgen.placement.PlacedFeature) o))));
+            Geoforge.LOG.info("SELFTEST slowest features (total):{}", Perf.topFeatures(500, o -> o instanceof String str ? str : String.valueOf(freg.getKey((net.minecraft.world.level.levelgen.placement.PlacedFeature) o))));
         }
         Geoforge.LOG.info("SELFTEST biomes (samples): {}", biomes);
         try {
@@ -347,6 +788,10 @@ public final class SelfTest {
         } catch (Exception e) {
             Geoforge.LOG.error("SELFTEST image failed", e);
         }
+        if (level.getChunkSource().getGenerator() instanceof GeoChunkGenerator gt) treeReport(level, gt, cx0, cz0, r - 1);
+        if (Boolean.getBoolean("geoforge.selftest.treesOnly")) { server.halt(false); return; }
+        if (level.getChunkSource().getGenerator() instanceof GeoChunkGenerator gg) groundReport(level, gg, cx0, cz0, r - 1);
+        if (Boolean.getBoolean("geoforge.selftest.groundOnly")) { server.halt(false); return; }
         oreReport(level, cx0, cz0, Math.min(4, r - 1));
         caveReport(level, cx0, cz0, Math.min(4, r - 1));
         if (level.getChunkSource().getGenerator() instanceof GeoChunkGenerator gr && Boolean.getBoolean("geoforge.selftest.roads"))

@@ -136,7 +136,7 @@ public final class BiomePicker {
                 || r.clearN > 0.42 - 0.8 * temperate * (0.35 + 0.65 * gentle));
         // alpine meadows: around the treeline the forest gives way to open grassland, not to bare thinned woods
         if (forest && (r.terrain == BiomeClassifier.MOUNTAIN || r.terrain == BiomeClassifier.UPLAND || r.terrain == BiomeClassifier.HIGH_ALPINE)
-                && r.temp < 1.0 + 1.5 * r.clearN) {
+                && r.warm < 11.5 + 1.5 * r.clearN) {
             Holder<Biome> open = closest(list, r.temp, r.hum, false);
             if (open != null) return open;
         }
@@ -238,27 +238,62 @@ public final class BiomePicker {
      * @param depthBelowDatum blocks below the local datum
      */
     public Holder<Biome> cave(long seed, int gx, int y, int gz, double depthBelowDatum, double temp, double hum) {
-        if (depthBelowDatum < 8 || (caves.isEmpty() && deepDark == null)) return null;
-        // warp so region borders wander
-        double wx = 60 * Noise.gradient3(Hash.hash(seed, 0xCA70L), gx / 200.0, y / 120.0, gz / 200.0);
-        double wz = 60 * Noise.gradient3(Hash.hash(seed, 0xCA71L), gx / 200.0, y / 120.0, gz / 200.0);
-        double cx = (gx + wx) / 300.0, cy = y / 140.0, cz = (gz + wz) / 300.0;
-        int ix = Noise.fastFloor(cx), iy = Noise.fastFloor(cy), iz = Noise.fastFloor(cz);
-        long best = 0; double bd = Double.MAX_VALUE;
-        for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
-            long h = Hash.hash(seed ^ 0xCA72L, ix + dx, iy + dy, iz + dz);
-            double px = ix + dx + Hash.unit(h), py = iy + dy + Hash.unit(Hash.mix(h)), pz = iz + dz + Hash.unit(Hash.mix(h ^ 7));
-            double d = (cx - px) * (cx - px) + (cy - py) * (cy - py) * 1.5 + (cz - pz) * (cz - pz);
-            if (d < bd) { bd = d; best = h; }
+        return new CaveSearch(seed, temp, hum).at(gx, y, gz, depthBelowDatum);
+    }
+
+    /** {@link #cave} for many positions of one chunk: keeps the noise cells, the region centres and the last draw. */
+    public final class CaveSearch {
+        private final long seed;
+        private final double temp, hum;
+        private final Noise.Cell3 warpX, warpZ;
+        private int ix, iy, iz;
+        private boolean set;
+        private final long[] h = new long[27];
+        private final double[] px = new double[27], py = new double[27], pz = new double[27];
+        private long drawnFor;
+        private Holder<Biome> drawn;
+
+        public CaveSearch(long seed, double temp, double hum) {
+            this.seed = seed; this.temp = temp; this.hum = hum;
+            warpX = new Noise.Cell3(Hash.hash(seed, 0xCA70L));
+            warpZ = new Noise.Cell3(Hash.hash(seed, 0xCA71L));
         }
-        double r = Hash.unit(Hash.mix(best ^ 0x51L));
-        // share of regions that stay "surface biome" shrinks with depth
-        double keepSurface = 0.55 * (1 - Noise.smoothstep(40, 220, depthBelowDatum));
-        if (r < keepSurface) return null;
-        double ddChance = deepDark == null ? 0 : 0.05 + 0.3 * Noise.smoothstep(150, 600, depthBelowDatum);
-        double r2 = Hash.unit(Hash.mix(best ^ 0x52L));
-        if (r2 < ddChance || caves.isEmpty()) return deepDark;
-        // climate-weighted draw (soft): local climate matters, but every cave biome stays possible
+
+        public Holder<Biome> at(int gx, int y, int gz, double depthBelowDatum) {
+            if (depthBelowDatum < 8 || (caves.isEmpty() && deepDark == null)) return null;
+            // warp so region borders wander
+            double wx = 60 * warpX.at(gx / 200.0, y / 120.0, gz / 200.0);
+            double wz = 60 * warpZ.at(gx / 200.0, y / 120.0, gz / 200.0);
+            double cx = (gx + wx) / 300.0, cy = y / 140.0, cz = (gz + wz) / 300.0;
+            int x0 = Noise.fastFloor(cx), y0 = Noise.fastFloor(cy), z0 = Noise.fastFloor(cz);
+            if (!set || x0 != ix || y0 != iy || z0 != iz) {
+                set = true; ix = x0; iy = y0; iz = z0;
+                int q = 0;
+                for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++, q++) {
+                    long hh = Hash.hash(seed ^ 0xCA72L, ix + dx, iy + dy, iz + dz);
+                    h[q] = hh;
+                    px[q] = ix + dx + Hash.unit(hh); py[q] = iy + dy + Hash.unit(Hash.mix(hh)); pz[q] = iz + dz + Hash.unit(Hash.mix(hh ^ 7));
+                }
+            }
+            long best = 0; double bd = Double.MAX_VALUE;
+            for (int q = 0; q < 27; q++) {
+                double d = (cx - px[q]) * (cx - px[q]) + (cy - py[q]) * (cy - py[q]) * 1.5 + (cz - pz[q]) * (cz - pz[q]);
+                if (d < bd) { bd = d; best = h[q]; }
+            }
+            double r = Hash.unit(Hash.mix(best ^ 0x51L));
+            // share of regions that stay "surface biome" shrinks with depth
+            double keepSurface = 0.55 * (1 - Noise.smoothstep(40, 220, depthBelowDatum));
+            if (r < keepSurface) return null;
+            double ddChance = deepDark == null ? 0 : 0.05 + 0.3 * Noise.smoothstep(150, 600, depthBelowDatum);
+            double r2 = Hash.unit(Hash.mix(best ^ 0x52L));
+            if (r2 < ddChance || caves.isEmpty()) return deepDark;
+            if (drawn == null || drawnFor != best) { drawn = draw(best, temp, hum); drawnFor = best; }
+            return drawn;
+        }
+    }
+
+    /** Climate-weighted draw (soft): local climate matters, but every cave biome stays possible. */
+    private Holder<Biome> draw(long best, double temp, double hum) {
         double total = 0;
         for (Candidate c : caves) total += c.entry.weight() * Math.exp(-0.1 * dist2(c.entry, temp, hum));
         double x = Hash.unit(Hash.mix(best ^ 0x53L)) * total;

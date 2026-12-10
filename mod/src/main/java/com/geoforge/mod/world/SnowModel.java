@@ -28,7 +28,9 @@ public final class SnowModel {
         double t = m.l0.temperature(mx, mz, y - ColumnSampler.SEA_Y);
         if (t > 4) return 0;
         double hum = m.l0.humidity(mx, mz);
-        double base = Noise.smoothstep(2.0, -10.0, t) * (0.55 + 0.45 * Noise.clamp(hum / 0.6, 0, 1));
+        // dry cold keeps little snow, but in deep cold nothing melts: the polar deserts are white all the same
+        double keep = Math.max(Noise.clamp(hum / 0.6, 0, 1), Noise.smoothstep(-8, -16, t));
+        double base = Noise.smoothstep(2.0, -10.0, t) * (0.55 + 0.45 * keep);
         // shade: pole-facing slopes (north in the northern hemisphere)
         double hemi = mz < m.settings.mapHeight() / 2.0 ? 1 : -1;
         double facing = slope > 1e-3 ? Noise.clamp(dhdz / slope, -1, 1) * hemi : 0;
@@ -39,6 +41,41 @@ public final class SnowModel {
                 + 0.12 * Noise.fbm(Hash.hash(seed, 0x5A0L), gx / 34.0, gz / 34.0, 2)
                 + 0.06 * Noise.fbm(Hash.hash(seed, 0x5A1L), gx / 9.0, gz / 9.0, 1);
         return sc;
+    }
+
+    /**
+     * Snow layers (1-8) lying on a column with this score: a dusting at the snow line, knee-deep drifts in cold country,
+     * up to a full block on snowfields and ice. On leaves at most two.
+     */
+    public static int layers(double score, boolean onLeaves) {
+        int n = score < FIELD ? 1 + (int) (5.5 * Math.max(0, score - LAYER) / (FIELD - LAYER))
+                : 2 + (int) (5.99 * Noise.clamp((score - FIELD) / 0.4, 0, 1));
+        return onLeaves ? Math.min(2, n) : Math.max(1, Math.min(8, n));
+    }
+
+    /** After the vanilla freeze step: turn its single snow layers into real snow depth. */
+    static void deepen(net.minecraft.world.level.WorldGenLevel level, net.minecraft.world.level.chunk.ChunkAccess chunk) {
+        float[] sc = get(chunk.getPos().x, chunk.getPos().z);
+        if (sc == null) return;
+        boolean any = false;
+        for (float v : sc) if (v >= LAYER + 0.04) { any = true; break; }
+        if (!any) return;
+        int bx = chunk.getPos().getMinBlockX(), bz = chunk.getPos().getMinBlockZ();
+        var p = new net.minecraft.core.BlockPos.MutableBlockPos();
+        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+            double s = sc[z * 16 + x];
+            if (s < LAYER + 0.04) continue;
+            int y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx + x, bz + z);
+            for (int yy = y; yy >= y - 1; yy--) {             // deep layers count as motion blocking, single ones don't
+                var st = chunk.getBlockState(p.set(bx + x, yy, bz + z));
+                if (!st.is(net.minecraft.world.level.block.Blocks.SNOW)) continue;
+                boolean leaves = chunk.getBlockState(p.set(bx + x, yy - 1, bz + z)).is(net.minecraft.tags.BlockTags.LEAVES);
+                int n = layers(s, leaves);
+                if (n > st.getValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS))
+                    chunk.setBlockState(p.set(bx + x, yy, bz + z), st.setValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS, n), false);
+                break;
+            }
+        }
     }
 
     // per-chunk scores computed while building the surface, consumed by the vanilla snow-layer feature

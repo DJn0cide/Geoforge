@@ -9,6 +9,9 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class TreeMask {
     private TreeMask() {}
 
+    public static final boolean DEBUG = System.getProperty("geoforge.selftest.treeSites") != null || Boolean.getBoolean("geoforge.selftest.treesOnly");
+    public static final ConcurrentHashMap<String, long[]> STATS = new ConcurrentHashMap<>();
+    public static final java.util.Queue<net.minecraft.core.BlockPos> PLACED = new java.util.concurrent.ConcurrentLinkedQueue<>();
     private static final ConcurrentHashMap<Long, float[]> CACHE = new ConcurrentHashMap<>();
 
     static void put(int cx, int cz, float[] f) {
@@ -16,10 +19,10 @@ public final class TreeMask {
         CACHE.put(key(cx, cz), f);
     }
 
-    /** Factor at a block position, or 1 when the chunk's mask is not known (saplings, chunks from older sessions). */
+    /** Factor at a block position, or NaN when the chunk's mask is not known (saplings, chunks from older sessions). */
     public static float at(int x, int z) {
         float[] f = CACHE.get(key(x >> 4, z >> 4));
-        return f == null ? 1f : f[((z & 15) << 4) | (x & 15)];
+        return f == null ? Float.NaN : f[((z & 15) << 4) | (x & 15)];
     }
 
     static void drop(int cx, int cz) { CACHE.remove(key(cx, cz)); }

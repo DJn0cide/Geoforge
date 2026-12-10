@@ -79,7 +79,7 @@ public final class L0Sim {
 
     // ------------------------------------------------------------------ plates
     private void plates() {
-        int np = Math.max(4, Math.min(200, s.plateCount()));
+        int np = Math.max(4, Math.min(30, s.plateCount()));   // majors; 2x minors and 4x microplates come on top
         Hash.Rng rng = new Hash.Rng(Hash.hash(seed, 0x91A7E5L));
         plates = new Plate[np];
         double W = s.mapWidth(), H = s.mapHeight();
@@ -104,18 +104,20 @@ public final class L0Sim {
             pl.age = rng.nextDouble();
             plates[p] = pl;
         }
-        // minor plates (microplates): small weighted cells that break up the majors with extra, moderate boundaries
-        int nMinor = Math.max(8, (int) Math.round(np * 1.5));
-        Plate[] all = java.util.Arrays.copyOf(plates, np + nMinor);
-        for (int q = 0; q < nMinor; q++) {
+        // like Earth (7 majors, ~10 minors, dozens of microplates): 2x minor plates and 4x microplates, smaller cells cut
+        // out of the majors by an additive distance bias (hyperbolic, not circular, edges)
+        int nMinor = 2 * np, nMicro = 4 * np;
+        Plate[] all = java.util.Arrays.copyOf(plates, np + nMinor + nMicro);
+        for (int q = 0; q < nMinor + nMicro; q++) {
             Plate pl = new Plate();
             pl.cx = rng.range(0.02, 0.98) * W; pl.cz = rng.range(0.05, 0.95) * H;
-            pl.weight = 1.0;
-            pl.bias = rng.range(0.12, 0.3) * Math.sqrt(W * H / np);
+            if (q < nMinor) { pl.weight = 1.0; pl.bias = rng.range(0.18, 0.32) * Math.sqrt(W * H / np); }
+            else { pl.weight = rng.range(0.1, 0.2); pl.bias = 0; }        // microplates: small, roundish cells
             pl.age = rng.nextDouble();
             all[np + q] = pl;
         }
         majors = np;
+        minors = np + nMinor;
         plates = all;
         final double spacing = Math.sqrt(W * H / np);
         final double wl = 0.35 * spacing, wa = 0.12 * spacing;
@@ -170,11 +172,17 @@ public final class L0Sim {
             plates[p].continental = true;
             acc += plates[p].area;
         }
-        for (int q = np; q < plates.length; q++) plates[q].continental = plates[plates[q].parent].continental;
+        // microplates are not just slices of their parent: some are continental fragments in an ocean (Madagascar, New
+        // Zealand, the terranes accreted to North America), some oceanic basins inside a continent (back-arc and marginal seas)
+        for (int q = np; q < plates.length; q++) {
+            boolean pc = plates[plates[q].parent].continental;
+            double u = Hash.unit(Hash.hash(seed ^ 0xC5L, q));
+            plates[q].continental = q < minors ? (pc ? u > 0.2 : u < 0.25) : (pc ? u > 0.3 : u < 0.3);
+        }
         this.nb = nbId;
     }
 
-    private int majors;
+    private int majors, minors;
 
     private short[] nb;
 
@@ -185,13 +193,51 @@ public final class L0Sim {
         elev = new float[n];
         arcF = new float[n];
         riftF = new float[n];
-        final double spacing = Math.sqrt((double) s.mapWidth() * s.mapHeight() / majors);
+        // the size of continental features is a property of the planet, not of the plate count (Earth's coasts are not
+        // smoother for having only 7 major plates): the scale of a 24-plate world
+        final double spacing = featureScale();
         final long sc = Hash.hash(seed, 0xC1L), sseg = Hash.hash(seed, 0xC2L), srel = Hash.hash(seed, 0xC3L);
         final int polar = s.effectivePolarLayout();
         final double polarN = (polar == 1 || polar == 3) ? 1 : -1; // north cap: +1 land, -1 ocean
         final double polarS = (polar == 0 || polar == 3) ? 1 : -1;
         final double mh = s.mountainHeight();
-        final long swid = Hash.hash(seed, 0xC4L);
+        final long swid = Hash.hash(seed, 0xC4L), scw = Hash.hash(seed, 0xC6L), sfree = Hash.hash(seed, 0xC7L), sarc = Hash.hash(seed, 0xC8L);
+        // pass 1: the crust field; its threshold is set so that continental crust covers ~1.15x the land share - the
+        // lowest platforms then lie under shallow seas, as about a quarter of Earth's continental crust does
+        final float[] rawA = new float[n], freeA = new float[n];
+        par(h, j -> {
+            double z = cz(j);
+            double lat = 90.0 - 180.0 * z / s.mapHeight();
+            double capN = Noise.smoothstep(66, 80, lat), capS = Noise.smoothstep(66, 80, -lat);
+            for (int i = 0; i < w; i++) {
+                double x = cx(i);
+                int k = j * w + i;
+                Plate p1 = plates[plateId[k]];
+                // continents: stretched and torn by two levels of domain warp (no round blobs), with energy at the scale of
+                // peninsulas, gulfs and inland seas, a tectonic grain (long capes, island strings) and the plates' own type
+                double wx1 = 0.4 * spacing * Noise.fbm(scw, x / (1.5 * spacing), z / (1.5 * spacing), 3);
+                double wz1 = 0.4 * spacing * Noise.fbm(scw ^ 0x1L, x / (1.5 * spacing), z / (1.5 * spacing), 3);
+                double xa = x + wx1, za = z + wz1;
+                double xb = xa + 0.1 * spacing * Noise.fbm(scw ^ 0x2L, xa / (0.4 * spacing), za / (0.4 * spacing), 3);
+                double zb = za + 0.1 * spacing * Noise.fbm(scw ^ 0x3L, xa / (0.4 * spacing), za / (0.4 * spacing), 3);
+                // the plate's own type pulls the crust up or down, fading towards its edges (coasts follow the noise, never the
+                // outline of a plate cell)
+                // which plates carry continents sets the big picture (a few large landmasses, open oceans); towards a border
+                // the pull blends with the neighbour's, so two continental plates join and a fragment's outline never shows
+                double b1 = plateBias(plateId[k]), b2 = plateBias(nb[k]);
+                double bias = b2 + (b1 - b2) * (0.5 + 0.5 * Noise.smoothstep(0, 0.3 * spacing, bdist[k]));
+                double raw = 0.5 + bias
+                        + 0.44 * Noise.fbm(sc, xb / (1.1 * spacing), zb / (1.1 * spacing), 4)
+                        + 0.27 * Noise.fbm(sc + 2, xb / (0.32 * spacing), zb / (0.32 * spacing), 4)
+                        + 0.09 * Noise.fbm(sc + 1, xb / (0.09 * spacing), zb / (0.09 * spacing), 4)
+                        + 0.1 * (Noise.ridged(sc + 3, xb / (0.2 * spacing), zb / (0.2 * spacing), 3) - 0.5);
+                rawA[k] = (float) raw;
+                // freeboard: continental crust does not all stand above the sea - low platforms are flooded as shallow seas
+                // (Hudson Bay, the Baltic, the North Sea, the Sunda shelf)
+                freeA[k] = (float) (52 + 34 * Noise.fbm(sfree, xb / (0.45 * spacing), zb / (0.45 * spacing), 3));
+            }
+        });
+        final float crustT = percentileLevel(rawA, Math.min(0.95, s.landFraction() * 1.15));
         par(h, j -> {
             double z = cz(j);
             double lat = 90.0 - 180.0 * z / s.mapHeight();
@@ -201,13 +247,10 @@ public final class L0Sim {
                 int k = j * w + i;
                 Plate p1 = plates[plateId[k]], p2 = plates[nb[k]];
                 // continental crust field
-                double raw = 0.5 + (p1.continental ? 0.06 : -0.06)
-                        + 0.75 * Noise.fbm(sc, x / (1.1 * spacing), z / (1.1 * spacing), 7)
-                        + 0.10 * Noise.fbm(sc + 1, x / (0.15 * spacing), z / (0.15 * spacing), 4);
-                raw += 0.55 * (capN * polarN + capS * polarS);
-                double c = Noise.smoothstep(0.43, 0.57, raw);
+                double c = Noise.smoothstep(crustT - 0.05, crustT + 0.05, rawA[k] + 0.55 * (capN * polarN + capS * polarS));
+                double free = freeA[k];
                 crustC[k] = (float) c;
-                double base = Noise.lerp(-560.0, 28.0, c);
+                double base = Noise.lerp(-560.0, free, c);
                 base += c * 70.0 * Noise.fbm(srel, x / (0.18 * spacing), z / (0.18 * spacing), 5);
                 // boundary interaction
                 double dkm = bdist[k] * 0.008;
@@ -251,7 +294,13 @@ public final class L0Sim {
                     } else {
                         boolean subducting = p1.age > p2.age;
                         if (subducting) u = -cv * 620.0 * Noise.gauss(dkm, 40);
-                        else { up = cv * seg * 560.0 * Noise.gauss(dkm - 110, 45); arc = cv * Noise.gauss(dkm - 110, 90); }
+                        else {
+                            up = cv * seg * 560.0 * Noise.gauss(dkm - 110, 45); arc = cv * Noise.gauss(dkm - 110, 90);
+                            // island arcs (Japan, the Aleutians, the Lesser Antilles): the arc builds crust of its own, a
+                            // string of volcanic islands broken by straits
+                            double isl = cv * Noise.gauss(dkm - 110, 35) * Noise.smoothstep(-0.1, 0.35, Noise.fbm(sarc, x / (0.06 * spacing), z / (0.06 * spacing), 3));
+                            if (isl > 0.05) { c = Math.max(c, Noise.smoothstep(0.1, 0.5, isl)); crustC[k] = (float) c; base = Noise.lerp(-560.0, free, c); }
+                        }
                     }
                 } else if (conv < -0.05) {
                     double dv = Math.min(1.5, -conv);
@@ -284,7 +333,7 @@ public final class L0Sim {
     private void hotspotsAndOldRanges() {
         geoF = new float[n];
         cratonF = new float[n];
-        final double spacing = Math.sqrt((double) s.mapWidth() * s.mapHeight() / majors);
+        final double spacing = featureScale();
         final long sk = Hash.hash(seed, 0xD1L), so = Hash.hash(seed, 0xD2L), sd = Hash.hash(seed, 0xD3L);
         final double mh = s.mountainHeight();
         final double widen = Math.sqrt(Math.max(1, s.worldScale()));
@@ -310,7 +359,7 @@ public final class L0Sim {
         });
         // hotspot chains (sequential: overlapping writes)
         Hash.Rng rng = new Hash.Rng(Hash.hash(seed, 0x407L));
-        int count = 3 + majors / 4;
+        int count = 9;
         for (int hs = 0; hs < count; hs++) {
             double x0 = rng.range(0.03, 0.97) * s.mapWidth(), z0 = rng.range(0.08, 0.92) * s.mapHeight();
             int pi = Math.min(w - 1, (int) (x0 / cs)), pj = Math.min(h - 1, (int) (z0 / cs));
@@ -326,6 +375,13 @@ public final class L0Sim {
             }
         }
     }
+
+    private double plateBias(int p) {
+        double b = p >= minors ? 0.12 : p >= majors ? 0.11 : 0.12;
+        return plates[p].continental ? b : -b;
+    }
+
+    private double featureScale() { return Math.sqrt((double) s.mapWidth() * s.mapHeight() / 24.0); }
 
     /** Flat-topped bell: ~1 across the core, then a steep front (exp(-|d/w|^3)). */
     static double superGauss(double d, double w) {
@@ -353,7 +409,7 @@ public final class L0Sim {
     // ------------------------------------------------------------------ erosion
     private void erode() {
         // initial sea level
-        float sea = percentileLevel(elev, s.landFraction());
+        float sea = seaLevel();
         for (int k = 0; k < n; k++) elev[k] -= sea;
         int iters = s.erosion() <= 0 ? 0 : 8;
         double kEro = 0.010 * s.erosion() * Math.sqrt(1024.0 / cs);
@@ -399,7 +455,7 @@ public final class L0Sim {
             });
             System.arraycopy(tmp, 0, elev, 0, n);
         }
-        sea = percentileLevel(elev, s.landFraction());
+        sea = seaLevel();
         for (int k = 0; k < n; k++) {
             float v = elev[k] - sea;
             // soft ceiling: the highest ranges approach ~1250 blocks smoothly (no clipped, flat-topped summits)
@@ -408,6 +464,27 @@ public final class L0Sim {
         }
         // inland basins below sea level (not connected to the ocean) become low land
         boolean[] ocean = oceanMask(w, h, elev);
+        // enclosed seas: big ones stay seas (Caspian, Black Sea - or a sea shut in by a polar ice cap), joining the ocean;
+        // small hollows below sea level become low land
+        {
+            int[] q = new int[n];
+            boolean[] seen = new boolean[n];
+            int big = Math.max(200, (int) (1500.0 * (1024.0 * 1024.0) / ((double) cs * cs)));
+            for (int st = 0; st < n; st++) {
+                if (ocean[st] || seen[st] || elev[st] > 0) continue;
+                int qt = 0, qh = 0, deep = 0;
+                q[qt++] = st; seen[st] = true;
+                while (qh < qt) {
+                    int c = q[qh++], x = c % w, z = c / w;
+                    if (elev[c] < -80) deep++;
+                    if (x > 0 && !seen[c - 1] && elev[c - 1] <= 0) { seen[c - 1] = true; q[qt++] = c - 1; }
+                    if (x < w - 1 && !seen[c + 1] && elev[c + 1] <= 0) { seen[c + 1] = true; q[qt++] = c + 1; }
+                    if (z > 0 && !seen[c - w] && elev[c - w] <= 0) { seen[c - w] = true; q[qt++] = c - w; }
+                    if (z < h - 1 && !seen[c + w] && elev[c + w] <= 0) { seen[c + w] = true; q[qt++] = c + w; }
+                }
+                if (qt >= big && deep >= big / 4) for (int i = 0; i < qt; i++) ocean[q[i]] = true;
+            }
+        }
         for (int k = 0; k < n; k++) if (!ocean[k] && elev[k] <= 0) elev[k] = 1f;
         // sediment-fill depressions; only deep tectonic basins keep a residual depth (future lakes)
         for (int k = 0; k < n; k++) key[k] = Math.round(elev[k] * 16f);
@@ -444,6 +521,17 @@ public final class L0Sim {
             if (z < h - 1 && !m[c + w] && wet.test(c + w)) { m[c + w] = true; q[qt++] = c + w; }
         }
         return m;
+    }
+
+    /**
+     * Sea level: the land share is counted outside the polar ice caps (latitudes above ~70 degrees), so a world with land at
+     * the poles doesn't take that land from the other continents.
+     */
+    private float seaLevel() {
+        int jn = 0, js = h;
+        for (int j = 0; j < h; j++) { double lat = 90.0 - 180.0 * cz(j) / s.mapHeight(); if (lat > 70) jn = j + 1; if (lat < -70 && js == h) js = j; }
+        float[] mid = java.util.Arrays.copyOfRange(elev, jn * w, js * w);
+        return percentileLevel(mid, s.landFraction());
     }
 
     /** Elevation t such that the fraction of cells with elev > t equals landFraction (1/8-block histogram). */

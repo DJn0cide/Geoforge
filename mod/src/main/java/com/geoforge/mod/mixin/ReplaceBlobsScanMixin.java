@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * replace_blobs features (used by mods on surface strata, e.g. Nature's Spirit terracotta/kaolin layers) scan down
- * the whole column for their target block. In a 2512-block Geoforge column that is ~1800 reads per attempt and
+ * the whole column for their target block. In a 2080-block Geoforge column that is ~1800 reads per attempt and
  * thousands of attempts per chunk; bound the search to 64 blocks in Geoforge worlds.
  */
 @Mixin(ReplaceBlobsFeature.class)

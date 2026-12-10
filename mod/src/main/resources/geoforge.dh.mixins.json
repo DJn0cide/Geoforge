@@ -1,0 +1,14 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.geoforge.mod.mixin.dh",
+  "plugin": "com.geoforge.mod.mixin.dh.DhMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "DhServerChunkMixin",
+    "ChunkEditMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

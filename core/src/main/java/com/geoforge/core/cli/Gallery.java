@@ -23,7 +23,7 @@ public final class Gallery {
         WorldModel m = WorldModel.build(GeoSettings.defaults(seed), null);
         MacroL0 l0 = m.l0;
         HydroL1 hy = m.hydro;
-        ColumnSampler cs = new ColumnSampler(m, -944, 1568);
+        ColumnSampler cs = new ColumnSampler(m, ColumnSampler.WORLD_MIN, ColumnSampler.WORLD_MAX);
         render(m, cs, 0, 0, size, step, out.resolve("spawn.png"));
         int si = m.spawnX / hy.cellSize, sj = m.spawnZ / hy.cellSize;
         String[] names = {"old_river", "dry_plateau_river", "gorge_candidate", "rift", "coast_a", "coast_b", "upland"};

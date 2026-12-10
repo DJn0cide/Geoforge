@@ -20,6 +20,7 @@ import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeGenerationSettings;
 import net.minecraft.world.level.biome.BiomeManager;
+import net.minecraft.world.level.biome.BiomeResolver;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -44,7 +45,8 @@ import java.util.function.Function;
  * fill, biomes, surface and heights with the macro-model driven implementation.
  */
 public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
-    public static final int MIN_Y = -944, HEIGHT = 2512, SEA = 63;
+    public static final int MIN_Y = com.geoforge.core.model.ColumnSampler.WORLD_MIN,
+            HEIGHT = com.geoforge.core.model.ColumnSampler.WORLD_MAX - com.geoforge.core.model.ColumnSampler.WORLD_MIN, SEA = 63;
 
     public static final MapCodec<GeoChunkGenerator> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
             GeoCodecs.SETTINGS.fieldOf("settings").forGetter(g -> g.settings),
@@ -150,6 +152,8 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
     }
 
     private final ThreadLocal<Scratch> scratch = ThreadLocal.withInitial(Scratch::new);
+    /** Columns sampled by the fill step, kept for the surface step of the same chunk. */
+    private final java.util.concurrent.ConcurrentHashMap<Long, ColumnSampler.Snapshot> sampled = new java.util.concurrent.ConcurrentHashMap<>();
 
     ColumnSampler sampler() {
         WorldModel m = model();
@@ -164,14 +168,14 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
     public static volatile GeoChunkGenerator ACTIVE;
 
     /** Surface biome at a game position, or null if no Geoforge world is active. */
-    /** {elevation above sea, slope, kind, river distance} of a column, or null outside a Geoforge world. */
+    /** {elevation above sea, slope, kind, river distance, ice thickness} of a column, or null outside a Geoforge world. */
     public static float[] siteTerrain(int gx, int gz) {
         GeoChunkGenerator g = ACTIVE;
         if (g == null) return null;
         ColumnSampler cs = g.sampler();
         cs.noErosion = true;   // site checks far from generated land: no erosion tiles
         try { cs.prepare(gx, gz, 1, 1); } finally { cs.noErosion = false; }
-        return new float[]{cs.surfaceY[0] - SEA, cs.slope[0], cs.kind[0], cs.riverDist[0]};
+        return new float[]{cs.surfaceY[0] - SEA, cs.slope[0], cs.kind[0], cs.riverDist[0], cs.iceDepth[0]};
     }
 
     public static Holder<Biome> surfaceBiomeAt(int gx, int gz) {
@@ -202,18 +206,11 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         int bx = pos.getMinBlockX(), bz = pos.getMinBlockZ();
         cs.prepare(bx, bz, 4, 4);
         BiomePicker picker = geoBiomes.picker();
-        BiomeClassifier cl = geoBiomes.classifier(m);
-        BiomeClassifier.Result r = new BiomeClassifier.Result();
         @SuppressWarnings("unchecked") Holder<Biome>[] surface = new Holder[16];
         int[] surfY = new int[16];
         for (int k = 0; k < 16; k++) {
             int gx = bx + (k & 3) * 4, gz = bz + (k >> 2) * 4;
-            cl.classify(gx, gz, cs.surfaceY[k], cs.kind[k], r);
-            cl.riparian(gx, gz, cs.surfaceY[k], cs.riverDist[k], cs.riverRise[k], cs.riverWidth[k], r);
-            cl.landscape(gx, gz, cs.topo[k], cs.slope[k], r);
-            BiomeClassifier.special(cs.special[k], r);
-            r.aspect = cs.aspect[k];
-            surface[k] = picker.pick(r);
+            surface[k] = geoBiomes.surface(m, cs, k, gx, gz);
             surfY[k] = cs.surfaceY[k];
         }
         long seed = m.settings.seed();
@@ -223,30 +220,44 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         double hum = m.l0.humidity(m.toMapX(bx + 8), m.toMapZ(bz + 8));
         // below the top of the lava zone (geothermal: molten rock, lava lakes, almost no open caves) there is nothing
         // for cave biomes to decorate: each column keeps the cave biome found at that depth, no per-cell lookups
-        double geoF = m.settings.geothermalStrength() * (0.5 + m.l0.geothermal(m.toMapX(bx + 8), m.toMapZ(bz + 8)));
-        int yDeep = geoF > 0 ? datum - (int) (Geothermal.lavaCaves / geoF) : Integer.MIN_VALUE;
+        int yDeep = Geothermal.lavaY(m, bx + 8, bz + 8);
         @SuppressWarnings("unchecked") Holder<Biome>[] deep = new Holder[16];
+        BiomePicker.CaveSearch caves = picker.new CaveSearch(seed, temp, hum);
         if (yDeep > GeoChunkGenerator.MIN_Y) for (int k = 0; k < 16; k++) {
             int y = Math.min(yDeep, surfY[k] - 20) & ~3;
-            Holder<Biome> cave = picker.cave(seed, bx + (k & 3) * 4, y, bz + (k >> 2) * 4, datum - y, temp, hum);
+            Holder<Biome> cave = caves.at(bx + (k & 3) * 4, y, bz + (k >> 2) * 4, datum - y);
             deep[k] = cave != null ? cave : surface[k];
         }
-        chunk.fillBiomesFromNoise((qx, qy, qz, sampler) -> {
+        BiomeResolver resolver = (qx, qy, qz, sampler) -> {
             int k = ((qz - qz0) & 3) * 4 + ((qx - qx0) & 3);
             int y = qy << 2;
             if (y < yDeep && deep[k] != null) return deep[k];
             if (y < surfY[k] - 16) {
-                Holder<Biome> cave = picker.cave(seed, qx << 2, y, qz << 2, datum - y, temp, hum);
+                Holder<Biome> cave = caves.at(qx << 2, y, qz << 2, datum - y);
                 if (cave != null) return cave;
             }
             return surface[k];
-        }, randomState.sampler());
+        };
+        // most sections are the same stack of columns: everything above the ground, and everything in the lava zone
+        int high = Integer.MIN_VALUE;
+        for (int k = 0; k < 16; k++) high = Math.max(high, surfY[k] - 16);
+        PalettedContainer<Holder<Biome>> above = null, molten = null;
+        LevelChunkSection[] secs = chunk.getSections();
+        for (int si = 0; si < secs.length; si++) {
+            int y0 = MIN_Y + si * 16;
+            boolean up = y0 >= high && y0 >= yDeep, down = y0 + 15 < yDeep;
+            PalettedContainer<Holder<Biome>> same = up ? above : down ? molten : null;
+            if (same != null) { secs[si].biomes = same.copy(); continue; }
+            secs[si].fillBiomesFromNoise(resolver, randomState.sampler(), qx0, QuartPos.fromBlock(y0), qz0);
+            if (up) above = (PalettedContainer<Holder<Biome>>) secs[si].biomes;
+            else if (down) molten = (PalettedContainer<Holder<Biome>>) secs[si].biomes;
+        }
         return CompletableFuture.completedFuture(chunk);
     }
 
     // ------------------------------------------------------------------ terrain fill
     static final BlockState STONE = Blocks.STONE.defaultBlockState(), DEEPSLATE = Blocks.DEEPSLATE.defaultBlockState(),
-            WATER = Blocks.WATER.defaultBlockState(), BEDROCK = Blocks.BEDROCK.defaultBlockState(),
+            WATER = Blocks.WATER.defaultBlockState(), FALLING = Blocks.WATER.defaultBlockState().setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL, 8), BEDROCK = Blocks.BEDROCK.defaultBlockState(),
             AIR = Blocks.AIR.defaultBlockState(), ICE = Blocks.ICE.defaultBlockState();
 
     @Override
@@ -256,6 +267,8 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         ChunkPos pos = chunk.getPos();
         int bx = pos.getMinBlockX(), bz = pos.getMinBlockZ();
         cs.prepare(bx, bz, 16, 1);
+        if (sampled.size() > 2048) sampled.clear();          // chunks whose surface step never came
+        sampled.put(pos.toLong(), cs.save());
         int dsTop = cs.datumY(bx + 8, bz + 8) - 63; // vanilla y=0 equivalent: deepslate below
         long seed = model().settings.seed();
         int minSurf = Integer.MAX_VALUE, maxTop = Integer.MIN_VALUE, minWaterTop = Integer.MAX_VALUE;
@@ -263,7 +276,8 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
             int s = cs.surfaceY[k];
             minSurf = Math.min(minSurf, s);
             int top = Math.max(s, cs.waterY[k] == ColumnSampler.NO_WATER ? s : cs.waterY[k]);
-            maxTop = Math.max(maxTop, top);
+            maxTop = Math.max(maxTop, Math.max(top, cs.fallTop[k]));
+            if (cs.archHi[k] != ColumnSampler.NO_WATER) minSurf = Math.min(minSurf, cs.archLo[k]);
         }
         Heightmap hmOcean = chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.OCEAN_FLOOR_WG);
         Heightmap hmSurf = chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.WORLD_SURFACE_WG);
@@ -291,10 +305,13 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
                     int surf = cs.surfaceY[k];
                     int wy = cs.waterY[k];
                     int top = Math.max(surf, wy == ColumnSampler.NO_WATER ? surf : wy);
-                    int yEnd = Math.min(y1, top);
+                    int fall = cs.fallTop[k], aLo = cs.archLo[k], aHi = cs.archHi[k];
+                    int yEnd = Math.min(y1, Math.max(top, fall));
                     for (int y = y0; y <= yEnd; y++) {
                         BlockState st;
-                        if (y <= surf) {
+                        if (y > aLo && y <= aHi) st = y <= wy ? WATER : AIR;            // under a rock arch
+                        else if (y > top) st = FALLING;                                  // a waterfall onto the pool below
+                        else if (y <= surf) {
                             if (y == MIN_Y || (y <= bedrockTop && (Hash.hash(seed, bx + x, y, bz + z) >>> 61) < (bedrockTop - y + 1) * 8 / 5)) st = BEDROCK;
                             else if (y < dsTop - 8) st = DEEPSLATE;
                             else if (y < dsTop) st = ((Hash.hash(seed ^ 0xD5L, bx + x, y, bz + z) >>> 61) < (dsTop - y)) ? DEEPSLATE : STONE;
@@ -328,7 +345,8 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         ColumnSampler cs = sampler();
         ChunkPos pos = chunk.getPos();
         int bx = pos.getMinBlockX(), bz = pos.getMinBlockZ();
-        cs.prepare(bx, bz, 16, 1);
+        ColumnSampler.Snapshot done = sampled.remove(pos.toLong());
+        if (done != null) cs.restore(done); else cs.prepare(bx, bz, 16, 1);
         BiomePicker picker = geoBiomes.picker();
         BlockState[] mat = scratch.get().mat;
         long seed = m.settings.seed();
@@ -386,13 +404,15 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
                     double p = com.geoforge.core.math.Noise.smoothstep(6, 16, hiN - y);
                     if (p > 0 && ((hh >>> 40) & 1023) / 1023.0 < p) { mat[0] = SurfaceBuilder.scree(province, hh); mat[1] = SurfaceBuilder.GRAVEL; scree[k] = true; }
                 }
+                boolean ice = cs.iceDepth[k] >= 1 && cs.waterY[k] == ColumnSampler.NO_WATER;
+                int iceJit = ice ? (int) (Hash.hash(seed ^ 0x1CEL, bx + x, bz + z) >>> 62) : 0;
                 for (int d = 0; d < depth; d++) {
                     int yy = y - d;
                     if (yy <= MIN_Y + 5) break;
                     mp.set(bx + x, yy, bz + z);
                     BlockState cur = chunk.getBlockState(mp);
                     if (!cur.is(Blocks.STONE) && !cur.is(Blocks.DEEPSLATE)) break;
-                    BlockState st = d == 0 ? mat[0] : (banded && d > 1 ? SurfaceBuilder.band(yy, seed) : mat[1]);
+                    BlockState st = ice ? SurfaceBuilder.iceLayer(d, depth, iceJit) : d == 0 ? mat[0] : (banded && d > 1 ? SurfaceBuilder.band(yy, seed) : mat[1]);
                     chunk.setBlockState(mp, st, false);
                 }
                 if (rocky && exposed >= 3) {
@@ -416,7 +436,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         }
         SnowModel.put(pos.x, pos.z, snowScores);
         TreeMask.put(pos.x, pos.z, java.util.Arrays.copyOf(cs.treeF, 256));
-        alpineFlowersAndFalls(chunk, cs, m, seed, snowScores, province);
+        alpineFlowersAndFalls(chunk, cs, m, seed, snowScores, province, gf[com.geoforge.core.model.Geology.F_HORN] > 0.3);
         SurfaceDetails.apply(chunk, cs, m, seed, province, scree, snowScores);
         Roads.paint(this, chunk, cs, seed);
         Perf.record(Perf.SURFACE, System.nanoTime() - t0);
@@ -431,7 +451,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
      * Alpine meadows get flowers just below and above the treeline; and where a rock wall drops into a humid valley,
      * a spring at its lip feeds a waterfall down the face into a plunge pool.
      */
-    private void alpineFlowersAndFalls(ChunkAccess chunk, ColumnSampler cs, WorldModel m, long seed, float[] snow, int province) {
+    private void alpineFlowersAndFalls(ChunkAccess chunk, ColumnSampler cs, WorldModel m, long seed, float[] snow, int province, boolean crags) {
         int bx = chunk.getPos().getMinBlockX(), bz = chunk.getPos().getMinBlockZ();
         BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
         int bestK = -1, bestDrop = 0, bestLow = 0;
@@ -457,7 +477,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         }
         // limestone and chalk: rain sinks into the rock and comes out again as springs at the foot of the walls
         boolean karst = province == 0 || province == 4;
-        if (bestK < 0 || bestDrop < (karst ? 7 : 14)) return;
+        if (bestK < 0 || bestDrop < (karst || crags ? 7 : 14)) return;
         double hum = m.l0.humidity(m.toMapX(bx + 8), m.toMapZ(bz + 8));
         double roll = Hash.unit(Hash.hash(seed ^ 0xFA11L, chunk.getPos().x, chunk.getPos().z));
         int x = bestK & 15, z = bestK >> 4, top = cs.surfaceY[bestK];
@@ -473,7 +493,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
             if (!chunk.getBlockState(mp).isAir()) chunk.setBlockState(mp, Blocks.MOSSY_COBBLESTONE.defaultBlockState(), false);
             return;
         }
-        if (hum < 0.4 || roll > 0.12 + 0.2 * (hum - 0.4)) return;
+        if (hum < 0.4 || (crags ? roll < 0.65 : roll > 0.12 + 0.2 * (hum - 0.4))) return;     // horn country: falls over the low crags
         BlockState falling = Blocks.WATER.defaultBlockState().setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL, 8);
         mp.set(bx + x, top, bz + z);
         chunk.setBlockState(mp, Blocks.WATER.defaultBlockState(), false);              // spring at the lip
@@ -505,6 +525,28 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
             guard.surf[z * 16 + x] = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
             minSurf = Math.min(minSurf, guard.surf[z * 16 + x]);
         }
+        {
+            // where cave mouths can form: slopes of 1 block per block and more (a level passage runs out of them), and
+            // flat limestone (dolines); not under water. How often: by lithology.
+            WorldModel m = model();
+            double[] gf = scratch.get().geo;
+            new com.geoforge.core.model.Geology(m.l0).sample(m.toMapX(cp.getMinBlockX() + 8), m.toMapZ(cp.getMinBlockZ() + 8), gf, 0);
+            double lith = gf[com.geoforge.core.model.Geology.F_LITH], arcF = gf[com.geoforge.core.model.Geology.F_ARC];
+            double karst = com.geoforge.core.model.Geology.karstOf(lith, arcF);
+            double hard = gf[com.geoforge.core.model.Geology.F_HARD];
+            guard.breachP = 0.015 + 0.03 * com.geoforge.core.math.Noise.smoothstep(0.3, 0.6, hard) + 0.25 * karst + 0.03 * com.geoforge.core.math.Noise.smoothstep(0.5, 0.8, arcF);
+            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                int k = z * 16 + x, s0 = guard.surf[k];
+                if (chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, z) > s0 + 1) { guard.open[k] = false; continue; }
+                int lo = s0, hi = s0;
+                for (int d = -2; d <= 2; d += 4) {
+                    int xx = Math.max(0, Math.min(15, x + d)), zz = Math.max(0, Math.min(15, z + d));
+                    lo = Math.min(lo, Math.min(guard.surf[z * 16 + xx], guard.surf[zz * 16 + x]));
+                    hi = Math.max(hi, Math.max(guard.surf[z * 16 + xx], guard.surf[zz * 16 + x]));
+                }
+                guard.open[k] = hi - lo >= 4 || (karst > 0.45 && hi - lo <= 1);
+            }
+        }
         CarveGuard.set(guard);
         try {
         for (int dx = -8; dx <= 8; dx++) {
@@ -513,9 +555,8 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
                 ChunkAccess c2 = region.getChunk(cp2.x, cp2.z);
                 BiomeGenerationSettings gs = c2.carverBiome(() -> this.getBiomeGenerationSettings(
                         this.biomeSource.getNoiseBiome(QuartPos.fromBlock(cp2.getMinBlockX()), 0, QuartPos.fromBlock(cp2.getMinBlockZ()), randomState.sampler())));
-                int datum = cs.datumY(cp2.getMinBlockX() + 8, cp2.getMinBlockZ() + 8);
-                int prev = Datum.set(datum);
-                LavaLevel.set(Math.min(datum - 117, minSurf - 40)); // carver lava never near the surface
+                int prev = 0;
+                boolean set = false;          // most chunks start no carver: their datum and lava level are only looked up on demand
                 try {
                     int idx = 0;
                     for (Holder<ConfiguredWorldCarver<?>> h : gs.getCarvers(step)) {
@@ -523,8 +564,14 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
                         if (skipCarver(h)) { idx++; continue; }
                         random.setLargeFeatureSeed(seed + idx, cp2.x, cp2.z);
                         if (carver.isStartChunk(random)) {
-                            // ~2.5% of carver starts may open to the surface (cave mouths, open ravines)
-                            guard.allowBreach = Hash.unit(Hash.hash(seed ^ 0xB4EAL, cp2.x * 31 + idx, cp2.z)) < 0.025;
+                            if (!set) {
+                                prev = Datum.set(cs.datumY(cp2.getMinBlockX() + 8, cp2.getMinBlockZ() + 8));
+                                set = true;
+                                // carver lava: the lava line, never near the surface
+                                LavaLevel.set(Math.min(Geothermal.lavaY(model(), cp2.getMinBlockX() + 8, cp2.getMinBlockZ() + 8), minSurf - 40));
+                            }
+                            // a share of carver starts may open to the surface where the ground allows it (see CarveGuard)
+                            guard.allowBreach = Hash.unit(Hash.hash(seed ^ 0xB4EAL, cp2.x * 31 + idx, cp2.z)) < guard.breachP;
                             try {
                                 carver.carve(ctx, chunk, bm2::getBiome, random, aquifer, cp2, mask);
                             } catch (RuntimeException ex) {
@@ -534,7 +581,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
                         idx++;
                     }
                 } finally {
-                    Datum.restore(prev);
+                    if (set) Datum.restore(prev);
                 }
             }
         }
@@ -599,10 +646,21 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         int datum = datumAt(cp.getMinBlockX() + 8, cp.getMinBlockZ() + 8);
         int prev = Datum.set(datum);
         OreContext.set(model(), cp.getMinBlockX() + 8, cp.getMinBlockZ() + 8);
+        // ground per biome, for the LOD tree calibration (see TreeCalibration)
+        for (int qz = 0; qz < 4; qz++) for (int qx = 0; qx < 4; qx++) {
+            int y = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, qx * 4 + 2, qz * 4 + 2);
+            TreeCalibration.area(chunk.getNoiseBiome(QuartPos.fromBlock(cp.getMinBlockX()) + qx, QuartPos.fromBlock(y), QuartPos.fromBlock(cp.getMinBlockZ()) + qz), 1 / 16.0);
+        }
         try {
+            DeepOres.apply(this, chunk, datum);          // before the cave walls are decorated
+            FastFeatures.begin(chunk, datum);
             super.applyBiomeDecoration(level, chunk, sm);
+            SnowModel.deepen(level, chunk);
             DeepDecoration.apply(this, level, chunk, datum);
+            FastFeatures.finish(level);
+            Springs.apply(this, level, chunk, datum);
         } finally {
+            FastFeatures.end();
             SnowModel.drop(cp.x, cp.z);
             TreeMask.drop(cp.x, cp.z);
             OreContext.clear();

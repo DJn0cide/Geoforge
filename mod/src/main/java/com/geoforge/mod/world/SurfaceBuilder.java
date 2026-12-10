@@ -122,6 +122,13 @@ public final class SurfaceBuilder {
         if (kind == ColumnSampler.SALT_FLAT) {
             out[0] = CALCITE; out[1] = SMOOTH_SANDSTONE; return 2;
         }
+        if (!wet && cs.iceDepth[idx] >= 1) {   // ice sheet: snow and firn over glacier ice (see iceLayer), rock below
+            if (snowOut != null) snowOut[0] = (float) Math.max(SnowModel.GLACIER, SnowModel.score(m, gx, gz, y, slopeF, curv, dhdz, seed));
+            out[0] = SNOW_BLOCK;
+            int thick = Math.max(1, (int) cs.iceDepth[idx]);
+            out[1] = thick > 4 ? PACKED_ICE : SNOW_BLOCK;
+            return thick;
+        }
         if (kind == ColumnSampler.LAVA) { out[0] = BASALT_B; out[1] = BLACKSTONE; return 4; }
         if (wet) {
             int wd = cs.waterY[idx] - y;
@@ -160,7 +167,9 @@ public final class SurfaceBuilder {
             else if (spec.cover == 3 && n > 0.3) top = COARSE;
         }
         // river banks: low ground at the water's edge gets gravel/sand bars and bare soil in patches, grass elsewhere
-        if (top == GRASS && cs.riverWidth[idx] > 0 && cs.riverDist[idx] < 2.5 + 0.08 * cs.riverWidth[idx] && cs.riverRise[idx] < 1.8) {
+        // (flats barely above the water - inside of bends, slip-off slopes - are wide beaches)
+        if (top == GRASS && cs.riverWidth[idx] > 0 && cs.riverRise[idx] < 1.8
+                && cs.riverDist[idx] < (cs.riverRise[idx] < 1.1 && cs.riverWidth[idx] >= 12 ? 5 + 0.25 * cs.riverWidth[idx] : 2.5 + 0.08 * cs.riverWidth[idx])) {
             int r = (int) ((hsh >>> 44) & 15);
             double patch = com.geoforge.core.math.Noise.fbm(seed ^ 0xBA5L, gx / 11.0, gz / 11.0, 2);
             if (patch > 0.05) top = cs.riverWidth[idx] < 15 ? (r < 9 ? GRAVEL : r < 12 ? COARSE : SAND) : (r < 8 ? SAND : r < 11 ? GRAVEL : temp > 12 ? MUD : COARSE);
@@ -190,12 +199,21 @@ public final class SurfaceBuilder {
                 case ColumnSampler.SP_OBSIDIAN -> { top = r < 9 ? Blocks.OBSIDIAN.defaultBlockState() : BLACKSTONE; filler = BLACKSTONE; }
                 case ColumnSampler.SP_VENT -> { top = r < 5 ? Blocks.YELLOW_TERRACOTTA.defaultBlockState() : r < 8 ? CALCITE : r < 12 ? TUFF : r < 13 ? Blocks.MAGMA_BLOCK.defaultBlockState() : Blocks.WHITE_TERRACOTTA.defaultBlockState(); filler = TUFF; }
                 case ColumnSampler.SP_TOR, ColumnSampler.SP_INSELBERG -> { top = outcrop(sp, gx, gz, m, hsh); filler = top; }
+                // ledges and gullies that hold soil stay green, the faces are bare
+                case ColumnSampler.SP_HORN -> { if (slope >= 2 || (slope == 1 && n > -0.1)) { top = STONE; filler = STONE; } else if (n > 0.2) top = GRAVEL; }
+                case ColumnSampler.SP_CRAG -> { top = STONE; filler = STONE; }
                 default -> {}
             }
         }
         // snow from the snow model (slope, exposure, shade), not a height cut-off; biomes whose default top is snow
         // (peaks/slopes) get bare rock or scree where the model says the snow doesn't stay
         double snow = temp > 4 ? 0 : SnowModel.score(m, gx, gz, y, slopeF, curv, dhdz, seed);
+        // below the treeline the ground under winter snow is forest soil (snow layers on grass, where trees root):
+        // snowfields and firn only where trees can't grow
+        if (snow >= SnowModel.FIELD) {
+            double tl = m.l0.treeline(m.toMapX(gx), m.toMapZ(gz), temp);
+            snow = Math.min(snow, SnowModel.FIELD - 0.01 + 1.2 * Math.max(0, 0.6 - tl));
+        }
         // volcanic ground: fresh rock near the summit, ash/scoria lower down, ordinary soil on the lower flanks
         float volc = cs.volcanic[idx];
         if (volc > 1.2) {   // dry crater floor: magma crust, blackstone, ash
@@ -218,10 +236,21 @@ public final class SurfaceBuilder {
             else if (((hsh >>> 33) & 3) == 0 || slopeF > 0.6) { top = GRAVEL; filler = STONE; }
             else if (defaultSnow) { top = STONE; filler = STONE; }
         }
+        if (peakRock(sp) && (top == STONE || filler == STONE)) {
+            BlockState rock = rock(hornProvince(gx, gz, seed), gx, y, gz, seed);
+            if (top == STONE) top = rock;
+            if (filler == STONE) filler = rock;
+        }
         out[0] = top;
         out[1] = filler;
         if (spec.banded && filler == TERRACOTTA) return -depth - 8; // negative => banded terracotta below
         return depth;
+    }
+
+    /** Block of an ice sheet {@code d} blocks below its surface: wind-packed snow, then glacier ice, old blue ice at depth. */
+    static BlockState iceLayer(int d, int thick, int jitter) {
+        if (d < 4 + jitter) return SNOW_BLOCK;
+        return d > 24 + 3 * jitter && d > thick / 2 ? Blocks.BLUE_ICE.defaultBlockState() : PACKED_ICE;
     }
 
     // ------------------------------------------------------------------ rock exposures
@@ -232,11 +261,24 @@ public final class SurfaceBuilder {
     // (columnar basalt: the pillar texture of basalt reads as columns on a cliff), chalk (white, thin flint bands)
     static final BlockState POLISHED_BASALT = Blocks.POLISHED_BASALT.defaultBlockState(), SMOOTH_BASALT = Blocks.SMOOTH_BASALT.defaultBlockState();
     private static final BlockState[][] ROCK = {
-            {STONE, STONE, STONE, SMOOTH_STONE, CALCITE, ANDESITE, STONE, DIORITE},
+            {STONE, DIORITE, STONE, CALCITE, DIORITE, CALCITE, STONE, ANDESITE},
             {STONE, STONE, ANDESITE, DIORITE, GRANITE, STONE, ANDESITE, TUFF},
             {STONE, DEEPSLATE, TUFF, STONE, ANDESITE, DEEPSLATE, STONE, TUFF},
             {BASALT_B, BASALT_B, POLISHED_BASALT, TUFF, BASALT_B, BLACKSTONE, SMOOTH_BASALT, TUFF},
-            {CALCITE, CALCITE, DIORITE, CALCITE, Blocks.WHITE_TERRACOTTA.defaultBlockState(), CALCITE, TUFF, SMOOTH_STONE}};
+            {CALCITE, CALCITE, DIORITE, CALCITE, Blocks.WHITE_TERRACOTTA.defaultBlockState(), CALCITE, TUFF, SMOOTH_STONE},
+            // the peaks of horn country: pale dolomite, brown porphyry, grey gabbro
+            {DIORITE, DIORITE, ANDESITE, DIORITE, CALCITE, ANDESITE, DIORITE, STONE},
+            {Blocks.DRIPSTONE_BLOCK.defaultBlockState(), Blocks.DRIPSTONE_BLOCK.defaultBlockState(), TUFF, Blocks.DRIPSTONE_BLOCK.defaultBlockState(), Blocks.PACKED_MUD.defaultBlockState(), Blocks.DRIPSTONE_BLOCK.defaultBlockState(), TUFF, GRANITE},
+            {STONE, ANDESITE, TUFF, STONE, ANDESITE, DEEPSLATE, COBBLE, ANDESITE}};
+
+    static boolean peakRock(byte sp) { return sp == ColumnSampler.SP_HORN || sp == ColumnSampler.SP_CRAG; }
+
+    /** Palette of the peaks and towers around a place: one rock per group of peaks, with ragged contacts. */
+    static int hornProvince(int gx, int gz, long seed) {
+        double n = com.geoforge.core.math.Noise.fbm(Hash.hash(seed, 0x40C8L), gx / 2600.0, gz / 2600.0, 2)
+                + 0.03 * com.geoforge.core.math.Noise.fbm(Hash.hash(seed, 0x40C9L), gx / 40.0, gz / 40.0, 2);
+        return n > 0.02 ? 5 : n < -0.2 ? 6 : 7;
+    }
 
     static final BlockState[] CORALS = {Blocks.TUBE_CORAL_BLOCK.defaultBlockState(), Blocks.BRAIN_CORAL_BLOCK.defaultBlockState(),
             Blocks.BUBBLE_CORAL_BLOCK.defaultBlockState(), Blocks.FIRE_CORAL_BLOCK.defaultBlockState(), Blocks.HORN_CORAL_BLOCK.defaultBlockState()};
@@ -244,7 +286,7 @@ public final class SurfaceBuilder {
     /** Rock province of a chunk: 0 limestone, 1 crystalline, 2 schist, 3 volcanic (columnar basalt), 4 chalk. */
     public static int rockProvince(double lith, double hard, double arc) {
         if (arc > 0.55) return 3;
-        if (com.geoforge.core.model.Geology.karstOf(lith, arc) > 0.3 || lith > 0.62) return hard < 0.36 && arc < 0.3 ? 4 : 0;
+        if (com.geoforge.core.model.Geology.karstOf(lith, arc) > 0.3 || lith > 0.62 || (lith > 0.54 && arc < 0.3)) return hard < 0.36 && arc < 0.3 ? 4 : 0;
         return hard > 0.55 ? 1 : 2;
     }
 
@@ -263,6 +305,7 @@ public final class SurfaceBuilder {
             case ColumnSampler.SP_TOR, ColumnSampler.SP_INSELBERG -> { return outcrop(sp, gx, gz, m, Hash.hash(seed ^ 0x0C7L, gx, y, gz)); }
             case ColumnSampler.SP_YARDANG -> { return ((y >> 1) & 3) == 0 ? TERRACOTTA : ((y >> 1) & 1) == 0 ? SANDSTONE : SMOOTH_SANDSTONE; }
             case ColumnSampler.SP_LAVAFLOW, ColumnSampler.SP_OBSIDIAN -> { return ((Hash.hash(seed, gx, y, gz) >>> 62) == 0) ? TUFF : BLACKSTONE; }
+            case ColumnSampler.SP_HORN, ColumnSampler.SP_CRAG -> { return rock(hornProvince(gx, gz, seed), gx, y, gz, seed); }
             default -> { return rock(province, gx, y, gz, seed); }
         }
     }
@@ -293,6 +336,9 @@ public final class SurfaceBuilder {
         double fold = 22 * com.geoforge.core.math.Noise.fbm(Hash.hash(seed, 0x40C5L), gx / 420.0, gz / 420.0, 2)
                 + 3 * com.geoforge.core.math.Noise.fbm(Hash.hash(seed, 0x40C6L), gx / 60.0, gz / 60.0, 2);
         double yy = y + tilt + fold;
+        // limestone: massive beds streaked down the face by water and lichen, not a stack of thin stripes
+        if (province == 0 || province == 4) yy = yy / 2.2 + 5 * com.geoforge.core.math.Noise.fbm(Hash.hash(seed, 0x40C9L), gx / 4.0, gz / 4.0, 2)
+                + 3 * com.geoforge.core.math.Noise.fbm(Hash.hash(seed, 0x40CAL), (gx + gz) / 2.0, y / 40.0, 1);
         // variable bed thickness: index beds through an uneven staircase
         int bed = (int) Math.floor(yy / 4.0);
         long bh = Hash.hash(seed ^ 0x40C7L, bed, province);

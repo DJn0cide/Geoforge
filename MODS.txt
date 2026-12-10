@@ -1,0 +1,89 @@
+GEOFORGE - MOD LIST
+Minecraft 1.21.1, Fabric Loader 0.19.3 (0.16.0 or newer), last updated 2026-12-10
+
+Where:  B = server and every player    S = server only    C = players only
+Versions are the ones tested together. All performance mods are on modrinth.com.
+
+
+1. REQUIRED (Geoforge does not start without these)
+---------------------------------------------------
+B  Fabric API                    0.116.17+1.21.1
+   Java                          21 or newer. Use Java 25 on the server (C2ME's native code needs it).
+
+
+2. STRONGLY ADVISED (Geoforge is built to work with these; it warns at startup if one is missing)
+-------------------------------------------------------------------------------------------------
+B  C2ME                          0.4.0-alpha.0.30+1.21.1   https://modrinth.com/mod/c2me-fabric
+     Generates chunks on all CPU cores. Without it generation is about 5x slower (246 -> 46 chunks/s).
+B  ScalableLux                   0.3.0-alpha.0.7+1.21.1    https://modrinth.com/mod/scalablelux
+     Faster, parallel lighting. Without it generation is about 18% slower (246 -> 202 chunks/s).
+B  Distant Horizons              3.4.1                     https://modrinth.com/mod/distanthorizons
+     Distant land. Geoforge draws it itself and spares the server DH's own light + LOD pass.
+     Use 3.4.0 or newer: it fixes a crash with C2ME and a memory leak.
+B  Lithium                       0.15.4                    https://modrinth.com/mod/lithium
+     Game logic (mobs, hoppers, physics); also about 3% faster generation.
+
+
+3. ADVISED
+----------
+S  Structure Layout Optimizer    1.0.13                    https://modrinth.com/mod/structure-layout-optimizer
+     Same structures, laid out about 4% faster now; meant for big structure mods (villages, dungeons).
+S  Resourceful Config            3.0.11                    https://modrinth.com/mod/resourceful-config
+     Library for Structure Layout Optimizer.
+B  FerriteCore                   7.0.3                     https://modrinth.com/mod/ferrite-core
+     Less memory. No effect on generation speed.
+B  ModernFix                     5.25.1                    https://modrinth.com/mod/modernfix
+     Faster start, less memory. No effect on generation speed.
+B  Krypton                       0.2.8                     https://modrinth.com/mod/krypton
+     Lighter networking (not measured: needs several real players).
+S  ServerCore                    1.5.19                    https://modrinth.com/mod/servercore
+     Fewer lag spikes; can lower view distance and mob activity under load (off by default, not measured).
+
+
+4. PLAYERS ONLY (graphics, tested to start together)
+----------------------------------------------------
+C  Sodium 0.8.13, Sodium Extra 0.9.4, Iris 1.8.14-beta.1 (shaders), ImmediatelyFast 1.6.14,
+   EntityCulling 1.10.5, More Culling 1.0.10, BadOptimizations 2.4.1
+
+
+5. CONTENT MODS (the ones you provided; Geoforge places their biomes, trees and caves)
+--------------------------------------------------------------------------------------
+B  Geophilic                     3.6
+B  Missing Wilds                 1.4.0 beta        (bundles Default Resources, MidnightLib)
+B  Nature's Spirit               2.2.5             needs TerraBlender
+B  [Let's Do] Alpine Whispers    1.0.2             needs Architectury
+B  [Let's Do] Blooming Nature    1.1.10            needs Architectury
+B  [Let's Do] Meadow             1.4.8             needs Architectury
+B  YUNG's Cave Biomes            3.1.1             needs YUNG's API, TerraBlender, GeckoLib, Cloth Config
+   Libraries: TerraBlender 4.1.0.8, YUNG's API 5.1.9, Architectury 13.0.11, Cloth Config 15.0.140,
+              GeckoLib 4.9.2, Biolith 3.0.14 (no mod here lists it as needed; kept because everything was tested with it)
+
+
+6. TESTED AND NOT NEEDED
+------------------------
+   YUNG's Better Caves           REMOVED, don't install it: it deletes the normal caves near the surface while its own
+                                 don't work in Geoforge worlds, so there are fewer caves and cave entrances.
+   FastNoise, Noisium (Forked)   No gain: they speed up vanilla terrain noise, which Geoforge replaces.
+   Alternate Current             No gain for us: redstone only. Harmless if you build big redstone machines.
+   C2ME OpenCL (GPU)             Not installed: it only moves vanilla's noise and biome steps to the GPU, and
+                                 Geoforge replaces both. Its page also warns that some worldgen mods break badly.
+
+
+7. SETTINGS FOR THE SERVER (AMD FX-9370, 8 threads)
+---------------------------------------------------
+   Java:  -Xmx12G -XX:+UseZGC -XX:+UseCompactObjectHeaders   (Java 25)
+   config/c2me.toml               defaultGlobalExecutorParallelismExpression = "5"
+   config/DistantHorizons.toml    [common.multiThreading] numberOfThreads = 3
+                                  DH 3.3.3 and newer reset an older config once: set this again after updating.
+   config/geoforge/ores.json      deep_richness = 1.0         (default; ore below the vanilla depths, 0 = none, 2 = double)
+   config/geoforge/lod.json       rebuildAllChunks = false   (default; keeps DH from redoing every new chunk)
+
+
+8. SPEED COMPARED WITH VANILLA (chunks per second, 2026-12-10, dev PC)
+----------------------------------------------------------------------
+                                                  all cores     2 cores (stand-in for a weak CPU)
+   Vanilla, no mods                                   76            40
+   Vanilla + the optimisation mods above             250            76
+   Vanilla terrain + this whole pack                 134            33
+   Geoforge + the optimisation mods                  362           105
+   Geoforge + this whole pack                        304            86

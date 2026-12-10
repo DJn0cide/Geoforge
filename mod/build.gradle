@@ -20,10 +20,20 @@ loom {
     runs {
         server {
             // like the real server (ServeurMinecraft/start.bat): 12 GB, generational ZGC
-            vmArgs '-Xmx12G', '-XX:+UseZGC', '-XX:+ZGenerational'
+            if (project.hasProperty('g1')) vmArgs '-XX:+UnlockExperimentalVMOptions', '-Xmx12G', '-Xms12G', '-XX:+UseG1GC', '-XX:MaxGCPauseMillis=100', '-XX:+ParallelRefProcEnabled', '-XX:G1NewSizePercent=30', '-XX:G1MaxNewSizePercent=50', '-XX:G1HeapRegionSize=16M'
+            else if (project.hasProperty('j25')) vmArgs '-Xmx12G', '-XX:+UseZGC', '-XX:+UseCompactObjectHeaders', '--enable-native-access=ALL-UNNAMED'
+            else vmArgs '-Xmx12G', '-XX:+UseZGC', '-XX:+ZGenerational'
             if (project.hasProperty('structures')) vmArg "-Dgeoforge.selftest.structures=${project.property('structures')}"
             if (project.hasProperty('survey')) vmArg "-Dgeoforge.selftest.survey=true"
             if (project.hasProperty('roads')) vmArg "-Dgeoforge.selftest.roads=true"
+            if (project.hasProperty('treeSites')) vmArg "-Dgeoforge.selftest.treeSites=${project.property('treeSites')}"
+            if (project.hasProperty('treesOnly')) vmArg "-Dgeoforge.selftest.treesOnly=true"
+            if (project.hasProperty('warmup')) vmArg "-Dgeoforge.selftest.warmup=${project.property('warmup')}"
+            if (project.hasProperty('slowFeatures')) vmArg '-Dgeoforge.fastFeatures=false'
+            if (project.hasProperty('lodAll')) vmArg "-Dgeoforge.lod.rebuildAll=${project.property('lodAll')}"
+            if (project.hasProperty('groundOnly')) vmArg "-Dgeoforge.selftest.groundOnly=true"
+            if (project.hasProperty('jfr')) vmArgs "-XX:StartFlightRecording=filename=${project.property('jfr')},settings=profile,dumponexit=true", '-XX:FlightRecorderOptions=stackdepth=128'
+            if (project.hasProperty('cpus')) vmArg "-XX:ActiveProcessorCount=${project.property('cpus')}"
             if (project.hasProperty('dhbench')) vmArg "-Dgeoforge.selftest.dhbench=true"
             if (project.hasProperty('travel')) vmArg "-Dgeoforge.selftest.travel=${project.property('travel')}"
             if (project.hasProperty('radius')) vmArg "-Dgeoforge.selftest.radius=${project.property('radius')}"
@@ -43,7 +53,7 @@ loom {
 }
 
 // Distant Horizons: compile against the jar from the user's modpack (API classes only, no MC refs).
-def dhJar = file('libs/DistantHorizons-3.3.2-1.21.1.jar')
+def dhJar = file('libs/DistantHorizons-3.4.1-1.21.1.jar')
 
 dependencies {
     minecraft "com.mojang:minecraft:${minecraft_version}"
@@ -53,11 +63,15 @@ dependencies {
 
     implementation project(':core')
     compileOnly files(dhJar)
-    if (project.hasProperty('withDH')) modLocalRuntime files(dhJar)
+    // -Ptry=a,b: mods from libs/candidates to benchmark (a candidate c2me or DH replaces the installed one)
+    def trying = (project.findProperty('try') ?: '').toString().split(',').findAll { it }
+    def without = (project.findProperty('without') ?: '').toString().split(',').findAll { it }      // -Pwithout=lithium: leave perf mods out
+    trying.each { c -> fileTree("libs/candidates/$c").include('*.jar', 'nested/*.jar').exclude { !project.hasProperty('j25') && it.name.contains('natives-math') }.each { modLocalRuntime files(it) } }
+    if (project.hasProperty('withDH') && !trying.contains('distanthorizons')) modLocalRuntime files(dhJar)
     // -PwithMods: the user's biome/cave mods + their dependencies (copied from the server's mods folder, not committed)
     if (project.hasProperty('withMods')) fileTree('libs/compat').include('*.jar').each { modLocalRuntime files(it) }
     // -PwithPerf: Sodium, Iris and the optimisation mods from the user's modpack (copied, not committed)
-    if (project.hasProperty('withPerf')) fileTree('libs/perf').include('*.jar', 'nested/*.jar').each { modLocalRuntime files(it) }
+    if (project.hasProperty('withPerf')) fileTree('libs/perf').include('*.jar', 'nested/*.jar').exclude { f -> (trying.contains('c2me-fabric') && f.name.startsWith('c2me')) || (!project.hasProperty('j25') && f.name.contains('natives-math')) || without.any { f.name.toLowerCase().startsWith(it) } }.each { modLocalRuntime files(it) }
 }
 
 processResources {
@@ -69,4 +83,9 @@ processResources {
 jar {
     from(project(':core').sourceSets.main.output)
     from(rootProject.file('DESIGN.md'))
+}
+
+// -Pj25: run the dev server on Java 25 like the real one (compact object headers, newer ZGC)
+if (project.hasProperty('j25')) tasks.named('runServer') {
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
 }

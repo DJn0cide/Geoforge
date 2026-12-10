@@ -54,7 +54,7 @@ public final class TerrainAtlas {
                 put(found, "humid_lowland", x, z, hu > 0.7 && e > 5 && e < 60);
             }
         }
-        ColumnSampler cs = new ColumnSampler(m, -944, 1568);
+        ColumnSampler cs = new ColumnSampler(m, ColumnSampler.WORLD_MIN, ColumnSampler.WORLD_MAX);
         List<Path> files = new ArrayList<>();
         for (Site s : found.values()) {
             files.add(out.resolve(s.name + "_wide.png")); files.add(out.resolve(s.name + "_close.png"));

@@ -8,7 +8,7 @@ import com.geoforge.core.model.WorldModel;
 public final class DetailProbe {
     public static void main(String[] a) {
         WorldModel m = WorldModel.build(GeoSettings.defaults(Long.parseLong(a[0])), null);
-        ColumnSampler cs = new ColumnSampler(m, -944, 1568);
+        ColumnSampler cs = new ColumnSampler(m, ColumnSampler.WORLD_MIN, ColumnSampler.WORLD_MAX);
         String[] names = {"amp", "hills", "valleys", "micro", "broad", "hillReg", "relPot", "basin", "karst"};
         for (int q = 1; q + 2 < a.length; q += 3) {
             int gx = Integer.parseInt(a[q]), gz = Integer.parseInt(a[q + 1]), size = Integer.parseInt(a[q + 2]);

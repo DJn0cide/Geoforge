@@ -1,6 +1,7 @@
 package com.geoforge.mod.world;
 
 import com.geoforge.core.math.Hash;
+import com.geoforge.core.math.Noise;
 import com.geoforge.core.model.WorldModel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
@@ -15,9 +16,28 @@ import net.minecraft.world.level.chunk.LevelChunkSection;
 public final class Geothermal {
     private Geothermal() {}
 
-    // Tunable curve (blocks below datum). Defaults per design: magma from ~350, ~40% at ~700, lava caves from ~500.
-    public static volatile int magmaStart = 350, magmaFull = 700, lavaCaves = 500;
-    public static volatile double magmaMax = 0.40;
+    // Absolute levels (y): magma appears from magmaTop and grows more common down to the lava line, below which deep
+    // caves hold lava lakes. Hot crust (rifts, arcs, hotspots) lifts the whole zone by up to LIFT blocks.
+    public static volatile int magmaTop = -400, lavaLine = -495;
+    public static volatile double magmaMax = 0.45;
+    static final int LIFT = 60;
+
+    /** Local geothermal factor 0.5..1.5 (times the strength setting), at a block position. */
+    public static double factor(WorldModel m, int bx, int bz) {
+        return m.settings.geothermalStrength() * (0.5 + m.l0.geothermal(m.toMapX(bx), m.toMapZ(bz)));
+    }
+
+    /** Blocks the zone is lifted in hot crust (0 in normal and cold crust). */
+    public static int lift(double factor) { return (int) Math.round(Noise.clamp(factor - 1, 0, 0.5) * 2 * LIFT); }
+
+    /** Level where magma starts to appear in the rock at a block position. */
+    public static int magmaY(WorldModel m, int bx, int bz) { return magmaTop + lift(factor(m, bx, bz)); }
+
+    /** Top of the lava zone at a block position (Integer.MIN_VALUE when geothermal is off). */
+    public static int lavaY(WorldModel m, int bx, int bz) {
+        double f = factor(m, bx, bz);
+        return f > 0 ? lavaLine + lift(f) : Integer.MIN_VALUE;
+    }
 
     static final BlockState MAGMA = Blocks.MAGMA_BLOCK.defaultBlockState(), LAVA = Blocks.LAVA.defaultBlockState(),
             BASALT = Blocks.SMOOTH_BASALT.defaultBlockState();
@@ -36,11 +56,9 @@ public final class Geothermal {
         double strength = m.settings.geothermalStrength();
         if (strength <= 0) return;
         ChunkPos cp = chunk.getPos();
-        double geo = m.l0.geothermal(m.toMapX(cp.getMinBlockX() + 8), m.toMapZ(cp.getMinBlockZ() + 8));
-        double factor = strength * (0.5 + geo); // 0.5 .. 1.5
-        // shallower onset where geothermal factor is high
-        int start = (int) (magmaStart / factor), full = (int) (magmaFull / factor), lava = (int) (lavaCaves / factor);
-        int yStart = datum - start;
+        double factor = factor(m, cp.getMinBlockX() + 8, cp.getMinBlockZ() + 8);
+        int lift = lift(factor);
+        int yStart = magmaTop + lift, yLava = lavaLine + lift;
         int minY = GeoChunkGenerator.MIN_Y + 5;
         if (yStart <= minY) return;
         long seed = m.settings.seed();
@@ -51,7 +69,6 @@ public final class Geothermal {
         for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
             surf[z * 16 + x] = chunk.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR_WG, x, z);
         // 1. lava pools on cave floors in the lava zone (deep caverns get lava lakes, not lava to the ceiling)
-        int yLava = datum - lava;
         if (yLava > minY) {
             int[] run = new int[256];          // air blocks above the current floor (-1 = no floor yet)
             java.util.Arrays.fill(run, -1);
@@ -63,9 +80,8 @@ public final class Geothermal {
                 for (int ly = 0; ly < 16; ly++) {
                     int y = y0 + ly;
                     if (y < minY || y > yLava) continue;
-                    int depth = datum - y;
-                    // pool depth grows with depth: 2 blocks at the top of the zone, ~14 near bedrock
-                    int pool = 2 + (int) (12 * Math.min(1.0, (depth - lava) / 400.0));
+                    // pool depth grows with depth: 2 blocks at the lava line, ~8 near bedrock
+                    int pool = 2 + (int) (6 * Math.min(1.0, (yLava - y) / 40.0));
                     for (int i = 0; i < 256; i++) {
                         int x = i & 15, z = i >> 4;
                         BlockState st = sec.getBlockState(x, ly, z);
@@ -87,8 +103,9 @@ public final class Geothermal {
             for (int ly = 0; ly < 16; ly++) {
                 int y = y0 + ly;
                 if (y < minY || y > yStart) continue;
-                int depth = datum - y;
-                double f = magmaMax * Math.min(1.0, (depth - start) / (double) Math.max(1, full - start));
+                // rare at the top, more and more common towards the lava line
+                double t = Math.min(1.0, (yStart - y) / (double) Math.max(1, yStart - yLava));
+                double f = magmaMax * (0.04 + 0.96 * t * t);
                 if (f <= 0) continue;
                 Hash.Rng rng = new Hash.Rng(Hash.hash(seed ^ 0x6E0L, cx, y, cz));
                 double expected = -Math.log(1 - f) * 256; // sampling with replacement: unique coverage = f
@@ -98,11 +115,11 @@ public final class Geothermal {
                     int x = r & 15, z = r >> 4;
                     if (y > surf[r] - 30) continue;
                     BlockState st = sec.getBlockState(x, ly, z);
-                    if (!(st.is(Blocks.DEEPSLATE) || st.is(Blocks.STONE))) continue;
+                    if (!st.is(net.minecraft.tags.BlockTags.BASE_STONE_OVERWORLD)) continue;
                     // magma glows (light 3): every block is a light source the light engine must enqueue. Buried hot rock
-                    // is therefore mostly basalt; full magma only where it borders cave air/lava (where light matters).
+                    // is therefore partly basalt; always magma where it borders cave air/lava (where light matters).
                     boolean exposed = exposed(sec, x, ly, z);
-                    sec.setBlockState(x, ly, z, exposed || ((r * 0x9E37) & 7) == 0 ? MAGMA : BASALT, false);
+                    sec.setBlockState(x, ly, z, exposed || ((r * 0x9E37 + y) & 3) == 0 ? MAGMA : BASALT, false);
                 }
             }
         }

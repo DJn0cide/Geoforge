@@ -13,6 +13,7 @@
   },
   "mixins": [
     "geoforge.mixins.json",
+    "geoforge.dh.mixins.json",
     { "config": "geoforge.client.mixins.json", "environment": "client" }
   ],
   "accessWidener": "geoforge.accesswidener",
@@ -22,5 +23,19 @@
     "java": ">=21",
     "fabric-api": "*"
   },
-  "suggests": { "distanthorizons": ">=3.0.0" }
+  "recommends": {
+    "c2me": "*",
+    "scalablelux": "*",
+    "lithium": "*",
+    "distanthorizons": ">=3.4.0",
+    "structure_layout_optimizer": "*",
+    "ferritecore": "*",
+    "modernfix": "*"
+  },
+  "suggests": {
+    "krypton": "*",
+    "servercore": "*",
+    "sodium": "*",
+    "iris": "*"
+  }
 }

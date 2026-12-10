@@ -21,11 +21,21 @@
     "CountPlacementAccessor",
     "RarityFilterAccessor",
     "NoiseThresholdCountAccessor",
+    "NoiseBasedCountAccessor",
     "JigsawStructureAccessor",
     "JigsawStartHeightMixin",
     "TreelineMixin",
     "OceanMonumentMixin",
-    "CountPlacementMixin"
+    "CountPlacementMixin",
+    "GeodeDepthMixin",
+    "WorldGenRegionChunkCacheMixin",
+    "EveryLayerScanMixin",
+    "PaletteCopyMixin",
+    "PlacedFeatureLoopMixin",
+    "PlacementFilterInvoker",
+    "RepeatingPlacementInvoker",
+    "HeightRangeAccessor",
+    "HeightmapPlacementAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

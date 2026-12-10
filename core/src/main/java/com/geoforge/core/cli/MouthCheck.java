@@ -13,7 +13,7 @@ public final class MouthCheck {
         WorldModel m = WorldModel.build(GeoSettings.defaults(Long.parseLong(a[0])), null);
         int want = a.length > 1 ? Integer.parseInt(a[1]) : 200;
         HydroL1 hy = m.hydro;
-        ColumnSampler cs = new ColumnSampler(m, -944, 1568);
+        ColumnSampler cs = new ColumnSampler(m, ColumnSampler.WORLD_MIN, ColumnSampler.WORLD_MAX);
         int[][] r = hy.rivers.sortedEntries();
         int tested = 0, bad = 0;
         for (int q = 0; q < r[0].length && tested < want; q += 37) {

@@ -162,7 +162,10 @@ public final class Noise {
     }
 
     private static double g3(long seed, int ix, int iy, int iz, double dx, double dy, double dz) {
-        int h = (int) (Hash.hash(seed, ix, iy, iz) >>> 60); // 0..15
+        return dot3((int) (Hash.hash(seed, ix, iy, iz) >>> 60), dx, dy, dz); // 0..15
+    }
+
+    private static double dot3(int h, double dx, double dy, double dz) {
         // 12 cube-edge gradients (+4 repeats)
         switch (h) {
             case 0: case 12: return dx + dy;
@@ -180,6 +183,37 @@ public final class Noise {
         }
     }
 
+    /**
+     * {@link #gradient3} for runs of nearby points: keeps the eight corner gradients of the last noise cell (hashing them
+     * is most of the work). Same results, bit for bit. Not thread-safe.
+     */
+    public static final class Cell3 {
+        private final long seed;
+        private int cx, cy, cz;
+        private boolean set;
+        private final int[] h = new int[8];
+
+        public Cell3(long seed) { this.seed = seed; }
+
+        public double at(double x, double y, double z) {
+            int x0 = fastFloor(x), y0 = fastFloor(y), z0 = fastFloor(z);
+            if (!set || x0 != cx || y0 != cy || z0 != cz) {
+                cx = x0; cy = y0; cz = z0; set = true;
+                for (int q = 0; q < 8; q++) h[q] = (int) (Hash.hash(seed, x0 + (q & 1), y0 + (q >> 1 & 1), z0 + (q >> 2)) >>> 60);
+            }
+            double fx = x - x0, fy = y - y0, fz = z - z0;
+            double u = fade(fx), v = fade(fy), w = fade(fz);
+            double c000 = dot3(h[0], fx, fy, fz), c100 = dot3(h[1], fx - 1, fy, fz);
+            double c010 = dot3(h[2], fx, fy - 1, fz), c110 = dot3(h[3], fx - 1, fy - 1, fz);
+            double c001 = dot3(h[4], fx, fy, fz - 1), c101 = dot3(h[5], fx - 1, fy, fz - 1);
+            double c011 = dot3(h[6], fx, fy - 1, fz - 1), c111 = dot3(h[7], fx - 1, fy - 1, fz - 1);
+            double x00 = c000 + u * (c100 - c000), x10 = c010 + u * (c110 - c010);
+            double x01 = c001 + u * (c101 - c001), x11 = c011 + u * (c111 - c011);
+            double y0v = x00 + v * (x10 - x00), y1v = x01 + v * (x11 - x01);
+            return y0v + w * (y1v - y0v);
+        }
+    }
+
     public static double clamp(double v, double lo, double hi) {
         return v < lo ? lo : (v > hi ? hi : v);
     }
@@ -191,6 +225,45 @@ public final class Noise {
 
     public static double lerp(double a, double b, double t) {
         return a + (b - a) * t;
+    }
+
+    // ------------------------------------------------------------------ fast maths
+    // Polynomial approximations from + - * and bit operations only: as deterministic as StrictMath, several times faster.
+
+    /** cos(2 pi t), error below 1e-7. */
+    public static double cosTurn(double t) {
+        t = Math.abs(t);
+        t -= (long) t;                                    // 0..1
+        if (t > 0.5) t = 1 - t;                           // even: 0..0.5
+        double sign = 1;
+        if (t > 0.25) { t = 0.5 - t; sign = -1; }         // 0..0.25
+        double x = t * 6.283185307179586, x2 = x * x;
+        return sign * (1 + x2 * (-0.5 + x2 * (4.1666666666666664e-2 + x2 * (-1.3888888888888889e-3 + x2 * (2.4801587301587302e-5
+                + x2 * (-2.755731922398589e-7 + x2 * 2.08767569878681e-9))))));
+    }
+
+    /** sin(2 pi t), error below 1e-7. */
+    public static double sinTurn(double t) { return cosTurn(t - 0.25); }
+
+    /** x^e for 0 <= x <= 1 and 0 < e < 4, relative error below 1e-6. */
+    public static double powUnit(double x, double e) {
+        if (x <= 1e-300) return 0;
+        if (x >= 1) return 1;
+        // log2: exponent bits + atanh series on the mantissa in [sqrt(1/2), sqrt(2))
+        long bits = Double.doubleToRawLongBits(x);
+        int ex = (int) (bits >>> 52) - 1023;
+        double m = Double.longBitsToDouble((bits & 0x000FFFFFFFFFFFFFL) | 0x3FF0000000000000L);
+        if (m > 1.4142135623730951) { m *= 0.5; ex++; }
+        double z = (m - 1) / (m + 1), z2 = z * z;
+        double lg = ex + 2.8853900817779268 * z * (1 + z2 * (0.3333333333333333 + z2 * (0.2 + z2 * (0.14285714285714285 + z2 * 0.1111111111111111))));
+        // 2^y: integer part to the exponent, Taylor series for the rest in [-0.5, 0.5]
+        double y = lg * e;
+        if (y < -1000) return 0;
+        long n = (long) (y - 0.5);
+        double f = (y - n) * 0.6931471805599453;
+        double r = 1 + f * (1 + f * (0.5 + f * (0.16666666666666666 + f * (4.1666666666666664e-2 + f * (8.333333333333333e-3
+                + f * (1.3888888888888889e-3 + f * 1.984126984126984e-4))))));
+        return r * Double.longBitsToDouble((n + 1023) << 52);
     }
 
     /** Gaussian-like bump exp(-(d/w)^2) via StrictMath (deterministic). */

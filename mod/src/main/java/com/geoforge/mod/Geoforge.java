@@ -61,6 +61,7 @@ public final class Geoforge implements ModInitializer {
             com.geoforge.mod.world.Roads.clear();
         });
         ServerLifecycleEvents.SERVER_STARTED.register(SelfTest::run);
+        ServerLifecycleEvents.SERVER_STOPPING.register(srv -> com.geoforge.mod.world.TreeCalibration.save());
         ServerLifecycleEvents.SERVER_STARTING.register(s -> { com.geoforge.mod.world.TravelGovernor.load(); com.geoforge.mod.world.TravelGovernor.reset(); });
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(com.geoforge.mod.world.TravelGovernor::tick);
         CommandRegistrationCallback.EVENT.register((d, ctx, env) -> GeoCommands.register(d));
@@ -83,6 +84,7 @@ public final class Geoforge implements ModInitializer {
             try { com.geoforge.mod.compat.dh.DhCompat.init(); }
             catch (Throwable t) { LOG.warn("Geoforge: Distant Horizons integration unavailable: {}", t.toString()); }
         }
+        com.geoforge.mod.compat.dh.LodRebuild.stop();
         GeoState.reset();
         GeoChunkGenerator gen = overworldGenerator(server);
         if (gen == null) return;

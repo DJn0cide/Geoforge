@@ -46,11 +46,40 @@ public final class MacroL0 {
         double gx = x / cellSize - 0.5, gz = z / cellSize - 0.5;
         int i = Noise.fastFloor(gx), j = Noise.fastFloor(gz);
         double tx = gx - i, tz = gz - j;
+        if (i >= 1 && j >= 1 && i < w - 2 && j < h - 2) {       // inside the map: no per-cell bounds
+            short[] e = elev;
+            int o = (j - 1) * w + i - 1;
+            double q0 = Noise.cubic(e[o], e[o + 1], e[o + 2], e[o + 3], tx); o += w;
+            double q1 = Noise.cubic(e[o], e[o + 1], e[o + 2], e[o + 3], tx); o += w;
+            double q2 = Noise.cubic(e[o], e[o + 1], e[o + 2], e[o + 3], tx); o += w;
+            double q3 = Noise.cubic(e[o], e[o + 1], e[o + 2], e[o + 3], tx);
+            return Noise.cubic(q0, q1, q2, q3, tz);
+        }
         double r0 = Noise.cubic(elevAt(i - 1, j - 1), elevAt(i, j - 1), elevAt(i + 1, j - 1), elevAt(i + 2, j - 1), tx);
         double r1 = Noise.cubic(elevAt(i - 1, j), elevAt(i, j), elevAt(i + 1, j), elevAt(i + 2, j), tx);
         double r2 = Noise.cubic(elevAt(i - 1, j + 1), elevAt(i, j + 1), elevAt(i + 1, j + 1), elevAt(i + 2, j + 1), tx);
         double r3 = Noise.cubic(elevAt(i - 1, j + 2), elevAt(i, j + 2), elevAt(i + 1, j + 2), elevAt(i + 2, j + 2), tx);
         return Noise.cubic(r0, r1, r2, r3, tz);
+    }
+
+    private double bytes(byte[] f, double x, double z) {
+        double gx = x / cellSize - 0.5, gz = z / cellSize - 0.5;
+        int i = Noise.fastFloor(gx), j = Noise.fastFloor(gz);
+        double tx = gx - i, tz = gz - j;
+        int i0 = clampX(i), i1 = clampX(i + 1), j0 = clampZ(j) * w, j1 = clampZ(j + 1) * w;
+        double a = (f[j0 + i0] & 0xFF) / 255.0, b = (f[j0 + i1] & 0xFF) / 255.0, c = (f[j1 + i0] & 0xFF) / 255.0, d = (f[j1 + i1] & 0xFF) / 255.0;
+        double top = a + (b - a) * tx, bot = c + (d - c) * tx;
+        return top + (bot - top) * tz;
+    }
+
+    private double shorts(short[] f, double scale, double x, double z) {
+        double gx = x / cellSize - 0.5, gz = z / cellSize - 0.5;
+        int i = Noise.fastFloor(gx), j = Noise.fastFloor(gz);
+        double tx = gx - i, tz = gz - j;
+        int i0 = clampX(i), i1 = clampX(i + 1), j0 = clampZ(j) * w, j1 = clampZ(j + 1) * w;
+        double a = f[j0 + i0] * scale, b = f[j0 + i1] * scale, c = f[j1 + i0] * scale, d = f[j1 + i1] * scale;
+        double top = a + (b - a) * tx, bot = c + (d - c) * tx;
+        return top + (bot - top) * tz;
     }
 
     /** Generic bilinear sampler over a per-cell accessor. */
@@ -73,7 +102,7 @@ public final class MacroL0 {
 
     /** Sea-level temperature (degC), with polar extrapolation outside the map. */
     public double seaTemperature(double x, double z) {
-        return bilinear(k -> tSea[k] * 0.01, x, z);
+        return shorts(tSea, 0.01, x, z);
     }
 
     /** Temperature (degC) at a given height above sea level (blocks): lapse 6.5 K/km at 8 m/block. */
@@ -83,15 +112,79 @@ public final class MacroL0 {
 
     public static final double LAPSE_PER_BLOCK = 0.0065 * 8.0;
 
-    public double humidity(double x, double z) { return bilinear(k -> (hum[k] & 0xFF) / 255.0, x, z); }
-    public double geothermal(double x, double z) { return bilinear(k -> (geo[k] & 0xFF) / 255.0, x, z); }
-    public double arc(double x, double z) { return bilinear(k -> (arc[k] & 0xFF) / 255.0, x, z); }
-    public double craton(double x, double z) { return bilinear(k -> (craton[k] & 0xFF) / 255.0, x, z); }
-    public double rift(double x, double z) { return bilinear(k -> (rift[k] & 0xFF) / 255.0, x, z); }
-    public double crust(double x, double z) { return bilinear(k -> (crust[k] & 0xFF) / 255.0, x, z); }
+    public double humidity(double x, double z) { return bytes(hum, x, z); }
+    public double geothermal(double x, double z) { return bytes(geo, x, z); }
+    public double arc(double x, double z) { return bytes(arc, x, z); }
+    public double craton(double x, double z) { return bytes(craton, x, z); }
+    public double rift(double x, double z) { return bytes(rift, x, z); }
+    public double crust(double x, double z) { return bytes(crust, x, z); }
+
+    // continentality on a grid of CONT_STEP x CONT_STEP cells, built on first use (derived, not stored)
+    private static final int CONT_STEP = 8;
+    private volatile float[] cont;
+    private int cw, ch;
+
+    /**
+     * Continentality 0 (open ocean, small islands, windward coasts) .. 1 (deep inside a large continent): land share
+     * in rings of 100, 300 and 700 km. Drives the size of the seasonal temperature swing (see {@link #warmestMonth}).
+     */
+    public double continentality(double x, double z) {
+        float[] c = cont;
+        if (c == null) c = buildCont();
+        double gx = x / (cellSize * (double) CONT_STEP) - 0.5, gz = z / (cellSize * (double) CONT_STEP) - 0.5;
+        int i = Noise.fastFloor(gx), j = Noise.fastFloor(gz);
+        double tx = gx - i, tz = gz - j;
+        int i0 = Math.max(0, Math.min(cw - 1, i)), i1 = Math.max(0, Math.min(cw - 1, i + 1));
+        int j0 = Math.max(0, Math.min(ch - 1, j)), j1 = Math.max(0, Math.min(ch - 1, j + 1));
+        double a = c[j0 * cw + i0], b = c[j0 * cw + i1], cc = c[j1 * cw + i0], d = c[j1 * cw + i1];
+        double top = a + (b - a) * tx, bot = cc + (d - cc) * tx;
+        return top + (bot - top) * tz;
+    }
+
+    private synchronized float[] buildCont() {
+        if (cont != null) return cont;
+        int nw = (w + CONT_STEP - 1) / CONT_STEP, nh = (h + CONT_STEP - 1) / CONT_STEP;
+        float[] c = new float[nw * nh];
+        double[] radii = {100_000, 300_000, 700_000}, wts = {0.25, 0.35, 0.4};
+        int dirs = 16;
+        for (int j = 0; j < nh; j++) for (int i = 0; i < nw; i++) {
+            double x = (i + 0.5) * CONT_STEP * cellSize, z = (j + 0.5) * CONT_STEP * cellSize;
+            double v = 0;
+            for (int r = 0; r < radii.length; r++) {
+                int land = 0;
+                for (int d = 0; d < dirs; d++) {
+                    double a = 2 * Math.PI * (d + 0.5 * r) / dirs;
+                    int ci = (int) Math.floor((x + radii[r] * Math.cos(a)) / cellSize), cj = (int) Math.floor((z + radii[r] * Math.sin(a)) / cellSize);
+                    if (elevAt(ci, cj) > 0) land++;
+                }
+                v += wts[r] * land / dirs;
+            }
+            c[j * nw + i] = (float) v;
+        }
+        cw = nw; ch = nh;
+        cont = c;
+        return c;
+    }
+
+    /**
+     * Mean temperature of the warmest month (degC) for an annual mean t: half the annual swing grows with latitude
+     * and continentality (Reykjavik ~6 K, London ~7, Moscow ~13, Yakutsk ~28).
+     */
+    public double warmestMonth(double x, double z, double t) {
+        double lat = Math.abs(latitude(z));
+        return t + 1 + 0.25 * lat * (0.4 + 1.2 * continentality(x, z));
+    }
+
+    /**
+     * Climatic tree cover factor 0..1 at annual mean temperature t: trees need a warmest month of about 10 degC (the
+     * polar and alpine treeline); they thin over the last degrees.
+     */
+    public double treeline(double x, double z, double t) {
+        return Noise.smoothstep(8.0, 11.0, warmestMonth(x, z, t));
+    }
 
     /** Datum (blocks above sea level, unquantised). */
-    public double datum(double x, double z) { return bilinear(k -> datum[k], x, z); }
+    public double datum(double x, double z) { return shorts(datum, 1.0, x, z); }
 
     public long contentHash() {
         long hsh = 0x12345L;

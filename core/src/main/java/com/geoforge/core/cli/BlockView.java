@@ -22,7 +22,7 @@ public final class BlockView {
         int px = size / step;
         int[] img = new int[px * px];
         int[] hgt = new int[px * px];
-        ColumnSampler cs = new ColumnSampler(m, -944, 1568);
+        ColumnSampler cs = new ColumnSampler(m, ColumnSampler.WORLD_MIN, ColumnSampler.WORLD_MAX);
         long t1 = System.nanoTime();
         int chunks = 0;
         for (int bz = 0; bz < px; bz += 16) {

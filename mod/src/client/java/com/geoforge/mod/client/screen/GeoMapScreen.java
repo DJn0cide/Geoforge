@@ -162,7 +162,7 @@ public final class GeoMapScreen extends Screen {
         float[] el = new float[w * h];
         Geology geo = new Geology(m.l0);
         int bw = (w + 15) / 16, bh = (h + 15) / 16;
-        ThreadLocal<ColumnSampler> tl = ThreadLocal.withInitial(() -> new ColumnSampler(m, -944, 1568));
+        ThreadLocal<ColumnSampler> tl = ThreadLocal.withInitial(() -> new ColumnSampler(m, ColumnSampler.WORLD_MIN, ColumnSampler.WORLD_MAX));
         IntStream.range(0, bw * bh).parallel().forEach(b -> {
             if (gen.get() != id) return;
             ColumnSampler cs = tl.get();
@@ -346,7 +346,7 @@ public final class GeoMapScreen extends Screen {
         targetX = X; targetZ = Z;
         tpButton.active = true;
         int gx = model.toGameX(X), gz = model.toGameZ(Z);
-        ColumnSampler cs = new ColumnSampler(model, -944, 1568);
+        ColumnSampler cs = new ColumnSampler(model, ColumnSampler.WORLD_MIN, ColumnSampler.WORLD_MAX);
         cs.prepare(gx, gz, 1, 1);
         int y = cs.surfaceY[0];
         BiomeClassifier cl = new BiomeClassifier(model);
