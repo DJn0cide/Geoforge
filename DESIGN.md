@@ -534,3 +534,15 @@ smaller or shallower hollows still become land. `GeoCli` takes `-Dplates=n`.
 ~2.6 km across holding the 1050-block peak cells inside it; a site needs 45+ blocks of relief across 5 km of the L1 surface; rock
 towers and crag bands only within ~1 km of a group (`oNearHorn`). Measured: 4 of 1500 random 512-block tiles in horn country hold
 a horn.
+
+### v16b: Earth-like continents and climate (7 plates, 30 % land)
+- **Plate pull**: each plate's type (continental up, oceanic down, 0.15-0.2) is box-blurred over ~0.22 of the feature scale, so plates
+  decide where the big landmasses and open oceans are and no coast follows a plate border; the large-scale crust noise is weaker (0.34).
+- **Raggedness by region** (`srag`, ~2.2 feature scales): compact continents (Africa, Australia) next to torn ones (Europe,
+  Indonesia) - the mid/fine coast noise and the second warp scale with it.
+- **Freeboard rises inland** (18 + 120 x depth into the crust +- 22): shelf seas along the margins, few inland seas. Crust is 1.18x
+  the land share. Polar ocean caps push less and only from ~74 degrees (land reaches 70-78 degrees like Siberia and Canada).
+- **Climate**: Earth has two desert belts (~30 N and ~30 S); they cover the west sides and interiors of continents only. The dry
+  subtropical term is now cancelled near an ocean to the east (`eastSea`, full within ~500 km, gone by ~2400 km): monsoon east
+  coasts (Florida, south China, eastern Australia, southern Brazil).
+- Default land share 0.30.

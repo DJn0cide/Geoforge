@@ -201,10 +201,16 @@ public final class L0Sim {
         final double polarN = (polar == 1 || polar == 3) ? 1 : -1; // north cap: +1 land, -1 ocean
         final double polarS = (polar == 0 || polar == 3) ? 1 : -1;
         final double mh = s.mountainHeight();
-        final long swid = Hash.hash(seed, 0xC4L), scw = Hash.hash(seed, 0xC6L), sfree = Hash.hash(seed, 0xC7L), sarc = Hash.hash(seed, 0xC8L);
+        final long swid = Hash.hash(seed, 0xC4L), scw = Hash.hash(seed, 0xC6L), srag = Hash.hash(seed, 0xC9L), sfree = Hash.hash(seed, 0xC7L), sarc = Hash.hash(seed, 0xC8L);
         // pass 1: the crust field; its threshold is set so that continental crust covers ~1.15x the land share - the
         // lowest platforms then lie under shallow seas, as about a quarter of Earth's continental crust does
         final float[] rawA = new float[n], freeA = new float[n];
+        // the pull of each plate's type (continental up, oceanic down), blurred over a few hundred km so coasts never
+        // follow a plate border
+        final float[] pull = new float[n];
+        for (int k = 0; k < n; k++) pull[k] = (float) plateBias(plateId[k]);
+        int pr = Math.max(1, (int) Math.round(0.22 * spacing / cs));
+        boxBlur(pull, pr); boxBlur(pull, pr);
         par(h, j -> {
             double z = cz(j);
             double lat = 90.0 - 180.0 * z / s.mapHeight();
@@ -218,26 +224,28 @@ public final class L0Sim {
                 double wx1 = 0.4 * spacing * Noise.fbm(scw, x / (1.5 * spacing), z / (1.5 * spacing), 3);
                 double wz1 = 0.4 * spacing * Noise.fbm(scw ^ 0x1L, x / (1.5 * spacing), z / (1.5 * spacing), 3);
                 double xa = x + wx1, za = z + wz1;
-                double xb = xa + 0.1 * spacing * Noise.fbm(scw ^ 0x2L, xa / (0.4 * spacing), za / (0.4 * spacing), 3);
-                double zb = za + 0.1 * spacing * Noise.fbm(scw ^ 0x3L, xa / (0.4 * spacing), za / (0.4 * spacing), 3);
+                // raggedness varies by region: compact continents (Africa, Australia) and torn ones (Europe, Indonesia)
+                double rg = Noise.smoothstep(-0.35, 0.35, Noise.fbm(srag, x / (2.2 * spacing), z / (2.2 * spacing), 2));
+                double wa2 = (0.03 + 0.13 * rg) * spacing;
+                double xb = xa + wa2 * Noise.fbm(scw ^ 0x2L, xa / (0.4 * spacing), za / (0.4 * spacing), 3);
+                double zb = za + wa2 * Noise.fbm(scw ^ 0x3L, xa / (0.4 * spacing), za / (0.4 * spacing), 3);
                 // the plate's own type pulls the crust up or down, fading towards its edges (coasts follow the noise, never the
                 // outline of a plate cell)
                 // which plates carry continents sets the big picture (a few large landmasses, open oceans); towards a border
                 // the pull blends with the neighbour's, so two continental plates join and a fragment's outline never shows
-                double b1 = plateBias(plateId[k]), b2 = plateBias(nb[k]);
-                double bias = b2 + (b1 - b2) * (0.5 + 0.5 * Noise.smoothstep(0, 0.3 * spacing, bdist[k]));
+                double bias = pull[k];
                 double raw = 0.5 + bias
-                        + 0.44 * Noise.fbm(sc, xb / (1.1 * spacing), zb / (1.1 * spacing), 4)
-                        + 0.27 * Noise.fbm(sc + 2, xb / (0.32 * spacing), zb / (0.32 * spacing), 4)
-                        + 0.09 * Noise.fbm(sc + 1, xb / (0.09 * spacing), zb / (0.09 * spacing), 4)
-                        + 0.1 * (Noise.ridged(sc + 3, xb / (0.2 * spacing), zb / (0.2 * spacing), 3) - 0.5);
+                        + 0.34 * Noise.fbm(sc, xb / (1.1 * spacing), zb / (1.1 * spacing), 4)
+                        + (0.1 + 0.24 * rg) * Noise.fbm(sc + 2, xb / (0.32 * spacing), zb / (0.32 * spacing), 4)
+                        + (0.04 + 0.08 * rg) * Noise.fbm(sc + 1, xb / (0.09 * spacing), zb / (0.09 * spacing), 4)
+                        + (0.04 + 0.08 * rg) * (Noise.ridged(sc + 3, xb / (0.2 * spacing), zb / (0.2 * spacing), 3) - 0.5);
                 rawA[k] = (float) raw;
                 // freeboard: continental crust does not all stand above the sea - low platforms are flooded as shallow seas
                 // (Hudson Bay, the Baltic, the North Sea, the Sunda shelf)
-                freeA[k] = (float) (52 + 34 * Noise.fbm(sfree, xb / (0.45 * spacing), zb / (0.45 * spacing), 3));
+                freeA[k] = (float) Noise.fbm(sfree, xb / (0.45 * spacing), zb / (0.45 * spacing), 3);
             }
         });
-        final float crustT = percentileLevel(rawA, Math.min(0.95, s.landFraction() * 1.15));
+        final float crustT = percentileLevel(rawA, Math.min(0.95, s.landFraction() * 1.18));
         par(h, j -> {
             double z = cz(j);
             double lat = 90.0 - 180.0 * z / s.mapHeight();
@@ -247,8 +255,10 @@ public final class L0Sim {
                 int k = j * w + i;
                 Plate p1 = plates[plateId[k]], p2 = plates[nb[k]];
                 // continental crust field
-                double c = Noise.smoothstep(crustT - 0.05, crustT + 0.05, rawA[k] + 0.55 * (capN * polarN + capS * polarS));
-                double free = freeA[k];
+                double c = Noise.smoothstep(crustT - 0.05, crustT + 0.05, rawA[k] + (capN * (polarN > 0 ? 0.55 : 0.3 * Noise.smoothstep(74, 86, lat) / Math.max(1e-6, capN) * capN) * polarN + capS * (polarS > 0 ? 0.55 : 0.3 * Noise.smoothstep(74, 86, -lat) / Math.max(1e-6, capS) * capS) * polarS));
+                // freeboard rises inland: the shelf seas lie along the margins (North Sea, Sunda shelf), inland seas are
+                // rarer (Hudson Bay, the Baltic) where the platform dips
+                double free = 18 + 120 * Noise.smoothstep(0.0, 0.12, rawA[k] - crustT) + 22 * freeA[k];
                 crustC[k] = (float) c;
                 double base = Noise.lerp(-560.0, free, c);
                 base += c * 70.0 * Noise.fbm(srel, x / (0.18 * spacing), z / (0.18 * spacing), 5);
@@ -377,7 +387,7 @@ public final class L0Sim {
     }
 
     private double plateBias(int p) {
-        double b = p >= minors ? 0.12 : p >= majors ? 0.11 : 0.12;
+        double b = p >= minors ? 0.15 : p >= majors ? 0.17 : 0.2;
         return plates[p].continental ? b : -b;
     }
 
@@ -600,16 +610,28 @@ public final class L0Sim {
             sweepLine(i, w, h, pS);
             sweepLine((h - 1) * w + i, -w, h, pN);
         });
+        // distance (cells) to the nearest ocean to the east along each row: the western flank of a subtropical high blows
+        // warm, moist ocean air onto east coasts (Florida, south China, eastern Australia, southern Brazil), so the desert
+        // belts only take the west sides and the interiors of continents
+        final float[] eastSea = new float[n];
+        par(h, j -> {
+            float d = 1e6f;
+            for (int i = w - 1; i >= 0; i--) { int k = j * w + i; d = elev[k] <= 0 ? 0 : d + 1; eastSea[k] = d; }
+        });
         par(h, j -> {
             double lat = Math.abs(90.0 - 180.0 * cz(j) / s.mapHeight());
             // wind band weights: easterlies (westward flow) in tropics & polar, westerlies 30-60
             double west = Noise.smoothstep(24, 36, lat) * (1 - Noise.smoothstep(55, 67, lat)); // flow toward +x
-            double band = latPrecip(lat);
+            double sub = Noise.gauss(lat - 27, 8);
             double conv = 0.85 * Noise.gauss(lat, 9.5);
             for (int i = 0; i < w; i++) {
                 int k = j * w + i;
                 double t = tSea[k] - Math.max(0, elev[k]) * MacroL0.LAPSE_PER_BLOCK;
                 double zonal = pE[k] * west + pW[k] * (1 - west), merid = 0.5 * (pN[k] + pS[k]);
+                double ek = eastSea[k] * kmPerCell;
+                double dryness = Noise.smoothstep(500, 2400, ek);                  // 0 on an east coast, 1 far inland or west
+                // the subtropical high's western flank: the dry belt is cancelled and then some (monsoon coasts)
+                double band = Math.max(0.12, latPrecip(lat) + 1.1 * sub * (1 - dryness));
                 precip[k] = (float) ((0.7 * zonal + 0.3 * merid) * band + conv * Noise.smoothstep(14, 24, t));
             }
         });

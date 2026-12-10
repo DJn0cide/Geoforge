@@ -43,7 +43,7 @@ public record GeoSettings(
     public static final int AUTO = Integer.MIN_VALUE;
 
     public static GeoSettings defaults(long seed) {
-        return new GeoSettings(seed, DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.35, 7, 1.0, 1.0, 1.0, 1.0,
+        return new GeoSettings(seed, DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.30, 7, 1.0, 1.0, 1.0, 1.0,
                 0.0, 0.0, 1.0, -1, 12_000, 1.0, 1.0, 1.0, AUTO, AUTO, DEFAULT_HSCALE, DEFAULT_WSCALE);
     }
 
