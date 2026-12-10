@@ -239,6 +239,11 @@ public final class L0Sim {
                         + (0.1 + 0.24 * rg) * Noise.fbm(sc + 2, xb / (0.32 * spacing), zb / (0.32 * spacing), 4)
                         + (0.04 + 0.08 * rg) * Noise.fbm(sc + 1, xb / (0.09 * spacing), zb / (0.09 * spacing), 4)
                         + (0.04 + 0.08 * rg) * (Noise.ridged(sc + 3, xb / (0.2 * spacing), zb / (0.2 * spacing), 3) - 0.5);
+                // the map's east and west edges are open ocean: land tapers off into it instead of being cut by the edge
+                double ex = Math.min(x, s.mapWidth() - x) / s.mapWidth()
+                        + 0.05 * Noise.fbm(scw ^ 0xED6EL, x / (0.35 * spacing), z / (0.35 * spacing), 3);   // a ragged, not straight, margin
+                // a gentle pull over a wide band: the coast near the edge comes from the continents' own noise, not from a line
+                raw -= 0.55 * Noise.smoothstep(0.2, 0.0, ex);
                 rawA[k] = (float) raw;
                 // freeboard: continental crust does not all stand above the sea - low platforms are flooded as shallow seas
                 // (Hudson Bay, the Baltic, the North Sea, the Sunda shelf)
@@ -278,6 +283,9 @@ public final class L0Sim {
                 double u = 0, up = 0, arc = 0, rift = 0;
                 if (conv > 0.05) {
                     double cv = Math.min(1.5, conv);
+                    // ranges build up the same whether plates meet fast or slow (their height is set by the crust, not by the
+                    // speed): a moderate collision makes a full range
+                    double cvF = 1.15 * Noise.smoothstep(0.05, 0.55, conv);
                     if (c1 && c2) {
                         // collision orogen (Alps, Himalaya): a high core with steep fronts (super-Gaussian, so the
                         // range rises out of its foreland instead of a long taper), steeper on the older plate's side,
@@ -291,7 +299,8 @@ public final class L0Sim {
                             double fz = Noise.smoothstep(0.0, 0.35, Noise.fbm(swid ^ 0x5L, x / (0.15 * spacing), z / (0.15 * spacing), 2));
                             core *= 1 - 0.42 * fz * Noise.smoothstep(0.9, 1.2, wv) * Noise.gauss(dkm - 30 * wv, 11 * wv);
                         }
-                        up = cv * seg * (640.0 * core + 28.0 * Noise.gauss(dkm, 130 * wv));
+                        // a broad apron (foothills, forelands rising over hundreds of km) under the steep core
+                        up = cvF * seg * (540.0 * core + 230.0 * Noise.gauss(dkm, 170 * wv));
                         arc = 0.6 * cv * Noise.gauss(dkm, 220);
                     } else if (!c1 && c2) {
                         u = -cv * 650.0 * Noise.gauss(dkm, 45);
@@ -299,7 +308,7 @@ public final class L0Sim {
                     } else if (c1) {
                         // Andean margin: a cordillera set back from the trench, steep towards the ocean
                         double dd = dkm - 120;
-                        up = cv * seg * (600.0 * superGauss(dd, (dd < 0 ? 45 : 70) * wv) + 30.0 * Noise.gauss(dkm, 200));
+                        up = cvF * seg * (480.0 * superGauss(dd, (dd < 0 ? 45 : 70) * wv) + 200.0 * Noise.gauss(dd, (dd < 0 ? 90 : 170) * wv));
                         arc = cv * Noise.gauss(dkm - 130, 120);
                     } else {
                         boolean subducting = p1.age > p2.age;
@@ -469,7 +478,8 @@ public final class L0Sim {
         for (int k = 0; k < n; k++) {
             float v = elev[k] - sea;
             // soft ceiling: the highest ranges approach ~1250 blocks smoothly (no clipped, flat-topped summits)
-            if (v > 650) v = (float) (650 + 600 * Math.tanh((v - 650) / 600.0));
+            // the highest summits approach ~y 950 in the game (the detail adds ~150-200 blocks on top of this surface)
+            if (v > 450) v = (float) (450 + 290 * Math.tanh((v - 450) / 290.0));
             elev[k] = Math.max(-990f, v);
         }
         // inland basins below sea level (not connected to the ocean) become low land

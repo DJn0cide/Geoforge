@@ -546,3 +546,9 @@ a horn.
   subtropical term is now cancelled near an ocean to the east (`eastSea`, full within ~500 km, gone by ~2400 km): monsoon east
   coasts (Florida, south China, eastern Australia, southern Brazil).
 - Default land share 0.30.
+- **Open ocean at the east and west map edges**: the crust field is pulled down by up to 0.55 over the outer 20 % of the width
+  (ragged by noise), so continents end in their own coasts before the edge instead of being cut by it.
+- **Mountains**: belt height no longer scales with convergence speed (`cvF` = smoothstep 0.05-0.55): every collision or Andean margin
+  builds a full range. Profile = steep core + a broad apron (Gaussian ~170 km wide, 200-230 blocks), so land climbs over ~300 km.
+  Soft ceiling 450 + 290 tanh: the highest summits come out at y ~920-990 in the game (detail adds ~150-200 blocks to the macro
+  surface), across seeds (was y 685 to 1330 depending on the seed).
