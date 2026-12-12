@@ -27,6 +27,14 @@ public interface AtmosphereProvider {
     void sample(double x, double z, double gameTicks, AtmosphereSample out);
 
     /**
+     * Optional terrain heights for fog maps (valley floors, water): an n x n grid (n <= 64) of columns starting at
+     * block (x0, z0), {@code step} blocks apart, row-major. Writes the surface block Y into {@code surfaceY} and the
+     * water surface Y (or NaN where dry) into {@code waterY}. Returns false when unsupported (Halcyon then uses
+     * {@link AtmosphereSample#groundY}). Must be thread-safe like {@link #sample}.
+     */
+    default boolean fillTerrain(int x0, int z0, int step, int n, float[] surfaceY, float[] waterY) { return false; }
+
+    /**
      * Bulk fill for maps: rows {@code row0 .. row0 + rows - 1} of an n x n grid of square cells of {@code cell}
      * blocks whose corner is at (originX, originZ); cell (i, j) is sampled at its centre. {@code out} holds
      * {@code rows * n} samples, row-major starting at row0. Override to vectorise or share per-row work.

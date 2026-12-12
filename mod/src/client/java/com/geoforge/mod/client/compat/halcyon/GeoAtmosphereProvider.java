@@ -1,5 +1,6 @@
 package com.geoforge.mod.client.compat.halcyon;
 
+import com.geoforge.core.model.ColumnSampler;
 import com.geoforge.core.model.WeatherField;
 import com.geoforge.mod.client.weather.GeoWeather;
 import net.vulkanmod.halcyon.api.AtmosphereProvider;
@@ -14,6 +15,9 @@ import net.vulkanmod.halcyon.api.AtmosphereSample;
  */
 public final class GeoAtmosphereProvider implements AtmosphereProvider {
     private static final ThreadLocal<WeatherField.Sample> TMP = ThreadLocal.withInitial(WeatherField.Sample::new);
+    /** Terrain samplers per thread, rebuilt when the world (weather field) changes. */
+    private static final ThreadLocal<ColumnSampler[]> COLUMNS = ThreadLocal.withInitial(() -> new ColumnSampler[1]);
+    private static final ThreadLocal<WeatherField[]> COLUMNS_FOR = ThreadLocal.withInitial(() -> new WeatherField[1]);
     private volatile WeatherField field;
     private WeatherField announced;
 
@@ -65,5 +69,25 @@ public final class GeoAtmosphereProvider implements AtmosphereProvider {
         out.groundY = (float) s.groundY;
         out.waterFraction = (float) s.waterFraction;
         out.vegetation = (float) s.vegetation;
+    }
+
+    /** Real surface and water heights from Geoforge's column sampler (the same one the chunk generator and LODs use). */
+    @Override
+    public boolean fillTerrain(int x0, int z0, int step, int n, float[] surfaceY, float[] waterY) {
+        WeatherField f = field;
+        if (f == null || n > ColumnSampler.MAX) return false;
+        ColumnSampler[] cs = COLUMNS.get();
+        WeatherField[] forField = COLUMNS_FOR.get();
+        if (cs[0] == null || forField[0] != f) {
+            cs[0] = new ColumnSampler(f.model(), ColumnSampler.WORLD_MIN, ColumnSampler.WORLD_MAX);
+            forField[0] = f;
+        }
+        ColumnSampler c = cs[0];
+        c.prepare(x0, z0, n, step);
+        for (int k = 0; k < n * n; k++) {
+            surfaceY[k] = c.surfaceY[k];
+            waterY[k] = c.waterY[k] == ColumnSampler.NO_WATER ? Float.NaN : c.waterY[k];
+        }
+        return true;
     }
 }

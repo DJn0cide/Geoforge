@@ -22,7 +22,7 @@ the path or symbol** (`grep -n "WeatherField" CODEMAP.md`) and open the source a
 | Height/water of any column at runtime | `core/model/ColumnSampler.java` |
 | Biome choice | `core/model/BiomeClassifier.java` -> `mod/biome/BiomePicker.java` + `BiomeTable.java` (+ data `geoforge/biomes/*.json`) |
 | Local weather: weather float + bands, sky cover, fronts, wind aloft, water/vegetation | `core/model/WeatherField.java`; client access `client/weather/GeoWeather.java`; `/gweather` in `GeoforgeClient.java` |
-| Halcyon bridge, planet radius | `client/compat/halcyon/GeoAtmosphereProvider.java` (entrypoint `halcyon:atmosphere`), API copy in `mod/src/halcyonApi/` |
+| Halcyon bridge, planet radius, terrain heights for fog | `client/compat/halcyon/GeoAtmosphereProvider.java` (entrypoint `halcyon:atmosphere`), API copy in `mod/src/halcyonApi/` |
 | Chunk generation entry | `mod/world/GeoChunkGenerator.java` |
 | Surface blocks, snow, trees, treeline | `world/SurfaceBuilder.java`, `SnowModel.java`, `TreeMask.java`, `TreeCalibration.java`, `mixin/TreelineMixin.java` |
 | Caves, ores, geothermal | `world/Caverns.java`, `KarstRivers.java`, `LavaTubes.java`, `DeepOres.java`, `OreContext.java`, `Geothermal.java`, `mixin/OrePlacementMixin.java` |
@@ -699,14 +699,15 @@ Client entrypoint: map key (default 0) and `/geoforgemap` `/gmap` open GeoMapScr
 ## `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/` — Halcyon bridge (loaded only when Halcyon is installed).
 
 ### `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/GeoAtmosphereProvider.java`
-Halcyon `AtmosphereProvider` (entrypoint `halcyon:atmosphere`, priority 100): `available()` picks up GeoWeather.field() each frame (false outside Geoforge overworlds / while loading), `sample` copies a WeatherField.Sample (thread-local, worker-safe), `planetRadius` = mapHeight/(pi*hScale).
+Halcyon `AtmosphereProvider` (entrypoint `halcyon:atmosphere`, priority 100): `available()` picks up GeoWeather.field() each frame (false outside Geoforge overworlds / while loading), `sample` copies a WeatherField.Sample (thread-local, worker-safe), `planetRadius` = mapHeight/(pi*hScale), `fillTerrain` = real surface/water heights from a per-thread ColumnSampler (fog maps).
 <!-- auto -->
-- L15 class `GeoAtmosphereProvider` — Feeds Geoforge's local weather to the Halcyon renderer (entrypoint "halcyon:atmosphere"; only loaded when H...
-- L20 `priority()`
-- L21 `name()`
-- L25 `available()` — Render thread, once per frame: picks up the current world's weather field (null outside Geoforge overworlds).
-- L41 `planetRadius()` — Radius of the Geoforge planet in blocks: the map spans pole to pole (half a circumference) over mapHeight m...
-- L49 `sample(x, z, gameTicks, out)`
+- L16 class `GeoAtmosphereProvider` — Feeds Geoforge's local weather to the Halcyon renderer (entrypoint "halcyon:atmosphere"; only loaded when H...
+- L24 `priority()`
+- L25 `name()`
+- L29 `available()` — Render thread, once per frame: picks up the current world's weather field (null outside Geoforge overworlds).
+- L45 `planetRadius()` — Radius of the Geoforge planet in blocks: the map spans pole to pole (half a circumference) over mapHeight m...
+- L53 `sample(x, z, gameTicks, out)`
+- L76 `fillTerrain(x0, z0, step, n, surfaceY, waterY)` — Real surface and water heights from Geoforge's column sampler (the same one the chunk generator and LODs use).
 <!-- /auto -->
 
 ## `mod/src/client/java/com/geoforge/mod/client/mixin/` — Client mixins.
@@ -833,7 +834,7 @@ The local weather of the Geoforge world the client is in (overworld only), for r
 ## `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/` — Compile-only copy of Halcyon's atmosphere API (keep identical to Halcyon `src/main/java/net/vulkanmod/halcyon/api/`; not shipped).
 
 ### `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/AtmosphereProvider.java`
-Compile-time copy of Halcyon's AtmosphereProvider interface (sample, fill, available, priority, planetRadius).
+Compile-time copy of Halcyon's AtmosphereProvider interface (sample, fill, fillTerrain, available, priority, planetRadius).
 <!-- auto -->
 - L13 interface `AtmosphereProvider` — Source of weather data for Halcyon's volumetric atmosphere (clouds, fog, rain).
 - L15 `priority()` — Higher wins among available providers.
@@ -841,7 +842,8 @@ Compile-time copy of Halcyon's AtmosphereProvider interface (sample, fill, avail
 - L21 `name()` — Short name for logs and the debug overlay.
 - L24 `planetRadius()` — Planet radius in blocks: Halcyon curves its cloud layers with it.
 - L27 `sample(x, z, gameTicks, out)` — One column at world block coordinates x, z and game time in ticks (fractional, includes partial tick).
-- L34 `fill(originX, originZ, cell, n, row0, rows...)` — Bulk fill for maps: rows row0 ..
+- L35 `fillTerrain(x0, z0, step, n, surfaceY, waterY)` — Optional terrain heights for fog maps (valley floors, water): an n x n grid (n <= 64) of columns starting a...
+- L42 `fill(originX, originZ, cell, n, row0, rows...)` — Bulk fill for maps: rows row0 ..
 <!-- /auto -->
 
 ### `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/AtmosphereSample.java`
