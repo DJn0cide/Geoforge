@@ -51,6 +51,25 @@ public final class GeoforgeClient implements ClientModInitializer {
                 net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("geoforgemap").executes(c -> { openMapRequested = true; return 1; })));
         net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback.EVENT.register((d, ctx) -> d.register(
                 net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("gmap").executes(c -> { openMapRequested = true; return 1; })));
+        // local weather where you stand (what renderers such as Halcyon receive)
+        net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback.EVENT.register((d, ctx) -> d.register(
+                net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("gweather").executes(c -> {
+                    var f = com.geoforge.mod.client.weather.GeoWeather.field();
+                    var mc = Minecraft.getInstance();
+                    if (f == null || mc.player == null || mc.level == null) {
+                        c.getSource().sendFeedback(Component.literal("Geoforge weather: not available here (not a Geoforge overworld, or the planet is still loading)"));
+                        return 0;
+                    }
+                    var s = new com.geoforge.core.model.WeatherField.Sample();
+                    f.sample(mc.player.getX(), mc.player.getZ(), com.geoforge.mod.client.weather.GeoWeather.seconds(mc.level.getGameTime()), s);
+                    c.getSource().sendFeedback(Component.literal(String.format(
+                            "Geoforge weather: %s (w %.2f), sky cover %.0f%%, front %.0f%%, rain %.0f%%, storm %.0f%% | %.1f C, humidity %.0f%%"
+                                    + " | wind %.1f / %.1f, aloft %.1f / %.1f blocks/s | ground y %.0f, water %.0f%%, vegetation %.0f%%",
+                            com.geoforge.core.model.WeatherField.BAND_NAMES[com.geoforge.core.model.WeatherField.band(s.weather)], s.weather,
+                            100 * s.cloudiness, 100 * s.frontal, 100 * s.precipitation, 100 * s.storm, s.temperatureC, 100 * s.humidity,
+                            s.windX, s.windZ, s.windHighX, s.windHighZ, s.groundY, 100 * s.waterFraction, 100 * s.vegetation)));
+                    return 1;
+                })));
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             while (mapKey.consumeClick()) {
                 com.geoforge.mod.Geoforge.LOG.info("Geoforge: map key pressed (screen={})", mc.screen);

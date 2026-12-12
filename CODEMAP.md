@@ -21,8 +21,8 @@ the path or symbol** (`grep -n "WeatherField" CODEMAP.md`) and open the source a
 | Rivers and lakes | `core/model/HydroL1.java`, `sim/Hydrology.java` |
 | Height/water of any column at runtime | `core/model/ColumnSampler.java` |
 | Biome choice | `core/model/BiomeClassifier.java` -> `mod/biome/BiomePicker.java` + `BiomeTable.java` (+ data `geoforge/biomes/*.json`) |
-| Local weather (rain, storm, wind, humidity) | `core/model/WeatherField.java`; client access `client/weather/GeoWeather.java`; `/gweather` in `GeoforgeClient.java` |
-| Halcyon bridge, planet radius | `client/compat/halcyon/GeoClimateProvider.java`, API copy in `mod/src/halcyonApi/` |
+| Local weather: weather float + bands, sky cover, fronts, wind aloft, water/vegetation | `core/model/WeatherField.java`; client access `client/weather/GeoWeather.java`; `/gweather` in `GeoforgeClient.java` |
+| Halcyon bridge, planet radius | `client/compat/halcyon/GeoAtmosphereProvider.java` (entrypoint `halcyon:atmosphere`), API copy in `mod/src/halcyonApi/` |
 | Chunk generation entry | `mod/world/GeoChunkGenerator.java` |
 | Surface blocks, snow, trees, treeline | `world/SurfaceBuilder.java`, `SnowModel.java`, `TreeMask.java`, `TreeCalibration.java`, `mixin/TreelineMixin.java` |
 | Caves, ores, geothermal | `world/Caverns.java`, `KarstRivers.java`, `LavaTubes.java`, `DeepOres.java`, `OreContext.java`, `Geothermal.java`, `mixin/OrePlacementMixin.java` |
@@ -501,28 +501,31 @@ Picks a default spawn: temperate, moderately humid lowland, far from the coast, 
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/WeatherField.java`
-Local weather at any world column and time: where it rains, where storms build, how damp the air is right now.
+Local weather at any column and time, deterministic in seed/position/time. Primary output: weather float `w` (0-0.5 clear, 0.5-0.7 light rain, 0.7-0.9 rain, 0.9-1 storm; `band`, `precipitationOf`) from two drifting rank-equalised noise maps (systems ~40 km, cells ~2-8 km) shifted by climate (rain frequency from humidity, storms need heat+humidity). Also sky cover, frontal factor (systems upwind), wind low/aloft by latitude, ground y, water share (3x3 probes: sea, lakes, wide rivers), vegetation (treeline x humidity).
 <!-- auto -->
-- L15 class `WeatherField` — Local weather at any world column and time: where it rains, where storms build, how damp the air is right now.
-- L26 class `Sample` — One sample: what the renderer reads.
-- L45 `WeatherField(model)`
-- L66 `mixRaw(gx, gz, u, v, seconds)`
-- L72 `systems(gx, gz, u, v, seconds)` — each layer = the same map sampled twice, the second time rotated ~37 degrees and 1.618x larger: the two rep...
-- L77 `cells(gx, gz, u, v, seconds)`
-- L82 `stretch(sumOfTwo)`
-- L86 `flatten(x)` — Raw blend value to its rank 0..1 (binary search in the measured quantiles).
-- L95 `model()`
-- L98 `sample(gx, gz, seconds, out)` — Weather at game coordinates (blocks) and time (seconds of game time, = game ticks / 20).
-- L143 class `Phase` — A noise map drifting with the wind.
-- L146 `Phase(seconds)`
-- L151 `phase(seconds)`
-- L178 `drifting(map, gx, gz, u, v, seconds, period, l...)` — A noise map drifting with the wind.
-- L192 `lookup(m, x, z)`
-- L207 `noiseMap(seed, baseCells)` — Tileable fractal value noise, N x N, with values spread evenly over 0..1 (rank-equalised), so a threshold o...
-- L233 `lattice(seed, oct, i, j)`
-- L237 `sq(x)`
-- L238 `clamp01(x)`
-- L239 `smoothstep(e0, e1, x)`
+- L20 class `WeatherField` — Local weather at any world column and time: where it rains, where storms build, how damp the air is right now.
+- L35 `band(w)` — Band of a weather float: 0 clear, 1 light rain, 2 rain, 3 storm.
+- L43 class `Sample` — One sample: what the renderer reads.
+- L75 `WeatherField(model)`
+- L96 `mixRaw(gx, gz, u, v, seconds)`
+- L102 `systems(gx, gz, u, v, seconds)` — each layer = the same map sampled twice, the second time rotated ~37 degrees and 1.618x larger: the two rep...
+- L107 `cells(gx, gz, u, v, seconds)`
+- L112 `stretch(sumOfTwo)`
+- L116 `flatten(x)` — Raw blend value to its rank 0..1 (binary search in the measured quantiles).
+- L125 `model()`
+- L128 `sample(gx, gz, seconds, out)` — Weather at game coordinates (blocks) and time (seconds of game time, = game ticks / 20).
+- L191 `precipitationOf(w)` — Rain intensity 0..1 of a weather float: 0 when clear, 0.1-0.35 light rain, 0.35-0.75 rain, 0.75-1 storm.
+- L202 `waterFraction(mx, mz)` — Share of open water around a map point: 3 x 3 probes WATER_RADIUS apart (sea from the macro elevation, lake...
+- L224 class `Phase` — Per-time constants of the drifting layers (age, weight, offsets of both generations of the 4 layers).
+- L227 `Phase(seconds)`
+- L234 `phase(seconds)`
+- L261 `drifting(map, gx, gz, u, v, seconds, period, l...)` — A noise map drifting with the wind.
+- L275 `lookup(m, x, z)`
+- L290 `noiseMap(seed, baseCells)` — Tileable fractal value noise, N x N, with values spread evenly over 0..1 (rank-equalised), so a threshold o...
+- L316 `lattice(seed, oct, i, j)`
+- L320 `sq(x)`
+- L321 `clamp01(x)`
+- L322 `smoothstep(e0, e1, x)`
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/WorldModel.java`
@@ -667,6 +670,17 @@ Golden-hash regression: the macro model and sampled terrain must be bit-identica
 - L77 `settingsHashStable()`
 <!-- /auto -->
 
+### `core/src/test/java/com/geoforge/core/WeatherFieldTest.java`
+Weather float checks on a 1.6M x 0.8M planet: band shares by humidity class (deserts <10% wet, humid >20%, storms only in hot humid air; prints the table), continuity in time (no jumps), determinism.
+<!-- auto -->
+- L15 class `WeatherFieldTest` — The weather float's bands cover believable shares of the planet: deserts are almost always clear, humid pla...
+- L20 `build()`
+- L27 `bandSharesByClimate()` — Shares of each band per humidity class, over random land columns and times.
+- L69 `weatherMovesSmoothly()` — The pattern moves: the same place changes band over a few in-game hours, and a minute changes little.
+- L91 `deterministic()`
+- L103 `sum(v)`
+<!-- /auto -->
+
 ## `mod/`
 
 ### `mod/build.gradle`
@@ -675,7 +689,7 @@ Root build: Java 21 toolchain/compile settings shared by `core` and `mod`.
 ## `mod/src/client/java/com/geoforge/mod/client/` — Client side: entrypoint, screens, weather access, Halcyon bridge.
 
 ### `mod/src/client/java/com/geoforge/mod/client/GeoforgeClient.java`
-Client entrypoint: map key (default 0) and `/geoforgemap` `/gmap` open GeoMapScreen; receives `GeoNetwork.WorldInfo` (world settings) and clears it on disconnect; `/gweather` prints the local WeatherField sample (temperature, humidity, rain, storm, wind, ground y).
+Client entrypoint: map key (default 0) and `/geoforgemap` `/gmap` open GeoMapScreen; receives `GeoNetwork.WorldInfo` (world settings) and clears it on disconnect; `/gweather` prints the local WeatherField sample (band and weather float, sky cover, front, rain, storm, temperature, humidity, wind low/aloft, ground y, water, vegetation).
 <!-- auto -->
 - L17 class `GeoforgeClient`
 - L25 `openMap(mc)`
@@ -684,14 +698,15 @@ Client entrypoint: map key (default 0) and `/geoforgemap` `/gmap` open GeoMapScr
 
 ## `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/` — Halcyon bridge (loaded only when Halcyon is installed).
 
-### `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/GeoClimateProvider.java`
-Feeds Geoforge's local weather to the Halcyon renderer (entrypoint "halcyon:climate"; only loaded when Halcyon is installed). Geoforge says what the weather is at each column - temperature, humidity, rain, storms, wind, ground level - and Halcyon decides how the sky looks (cloud cover, cloud type, fog).
+### `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/GeoAtmosphereProvider.java`
+Halcyon `AtmosphereProvider` (entrypoint `halcyon:atmosphere`, priority 100): `available()` picks up GeoWeather.field() each frame (false outside Geoforge overworlds / while loading), `sample` copies a WeatherField.Sample (thread-local, worker-safe), `planetRadius` = mapHeight/(pi*hScale).
 <!-- auto -->
-- L15 class `GeoClimateProvider` — Feeds Geoforge's local weather to the Halcyon renderer (entrypoint "halcyon:climate"; only loaded when Halc...
-- L21 `priority()`
-- L28 `planetRadius()` — Radius of the Geoforge planet in blocks: the map spans pole to pole (half a circumference) over mapHeight m...
-- L36 `beginRefresh(gameTime)`
-- L49 `sample(x, z, gameTime, out)`
+- L15 class `GeoAtmosphereProvider` — Feeds Geoforge's local weather to the Halcyon renderer (entrypoint "halcyon:atmosphere"; only loaded when H...
+- L20 `priority()`
+- L21 `name()`
+- L25 `available()` — Render thread, once per frame: picks up the current world's weather field (null outside Geoforge overworlds).
+- L41 `planetRadius()` — Radius of the Geoforge planet in blocks: the map spans pole to pole (half a circumference) over mapHeight m...
+- L49 `sample(x, z, gameTicks, out)`
 <!-- /auto -->
 
 ## `mod/src/client/java/com/geoforge/mod/client/mixin/` — Client mixins.
@@ -815,33 +830,26 @@ The local weather of the Geoforge world the client is in (overworld only), for r
 - L39 `seconds(gameTicks)` — Game time in seconds as the weather field counts it.
 <!-- /auto -->
 
-## `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/` — Compile-only copy of Halcyon's climate API (must match Halcyon's; not shipped). Note: the current Halcyon `master` has no ClimateProvider yet (it was in the archived attempt); the planned replacement is `AtmosphereProvider` (Halcyon `docs/VOLUMETRICS_PLAN.md`).
+## `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/` — Compile-only copy of Halcyon's atmosphere API (keep identical to Halcyon `src/main/java/net/vulkanmod/halcyon/api/`; not shipped).
 
-### `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/ClimateProvider.java`
-Compile-time copy of Halcyon's API (not shipped in the Geoforge jar; Halcyon provides the real one).
+### `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/AtmosphereProvider.java`
+Compile-time copy of Halcyon's AtmosphereProvider interface (sample, fill, available, priority, planetRadius).
 <!-- auto -->
-- L4 interface `ClimateProvider` — Compile-time copy of Halcyon's API (not shipped in the Geoforge jar; Halcyon provides the real one).
-- L5 `sample(x, z, gameTime, out)`
-- L6 `priority()`
-- L7 `beginRefresh(gameTime)`
-- L8 `planetRadius()`
+- L13 interface `AtmosphereProvider` — Source of weather data for Halcyon's volumetric atmosphere (clouds, fog, rain).
+- L15 `priority()` — Higher wins among available providers.
+- L18 `available()` — False while this provider has nothing to say (wrong world or dimension, data still loading).
+- L21 `name()` — Short name for logs and the debug overlay.
+- L24 `planetRadius()` — Planet radius in blocks: Halcyon curves its cloud layers with it.
+- L27 `sample(x, z, gameTicks, out)` — One column at world block coordinates x, z and game time in ticks (fractional, includes partial tick).
+- L34 `fill(originX, originZ, cell, n, row0, rows...)` — Bulk fill for maps: rows row0 ..
 <!-- /auto -->
 
-### `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/ClimateSample.java`
-Compile-time copy of Halcyon's API (not shipped in the Geoforge jar).
+### `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/AtmosphereSample.java`
+Compile-time copy of Halcyon's AtmosphereSample (weather float + bands and the other per-column fields).
 <!-- auto -->
-- L4 class `ClimateSample` — Compile-time copy of Halcyon's API (not shipped in the Geoforge jar).
-- L14 `reset()`
-<!-- /auto -->
-
-## `mod/src/halcyonApi/java/net/vulkanmod/halcyon/climate/` — Compile-only copy of Halcyon's vanilla climate provider.
-
-### `mod/src/halcyonApi/java/net/vulkanmod/halcyon/climate/VanillaClimateProvider.java`
-Compile-time copy of Halcyon's built-in provider (not shipped in the Geoforge jar).
-<!-- auto -->
-- L7 class `VanillaClimateProvider` — Compile-time copy of Halcyon's built-in provider (not shipped in the Geoforge jar).
-- L8 `sample(x, z, gameTime, out)`
-- L9 `beginRefresh(gameTime)`
+- L10 class `AtmosphereSample` — What the atmosphere is doing over one world column, as a world generator reports it to Halcyon.
+- L38 `band(w)` — Weather band: 0 clear, 1 light rain, 2 rain, 3 storm.
+- L42 `set(o)`
 <!-- /auto -->
 
 ## `mod/src/main/java/com/geoforge/mod/` — Mod side (Minecraft integration).
@@ -1948,7 +1956,7 @@ Per-chunk tree cover factors (ColumnSampler.treeF: stand age, burns, windthrow, 
 ## `mod/src/main/resources/` — Mod metadata and mixin configs.
 
 ### `mod/src/main/resources/fabric.mod.json`
-Mod metadata: entrypoints (`main` Geoforge, `client` GeoforgeClient, `halcyon:climate` GeoClimateProvider), mixin configs, access widener, dependencies.
+Mod metadata: entrypoints (`main` Geoforge, `client` GeoforgeClient, `halcyon:atmosphere` GeoAtmosphereProvider), mixin configs, access widener, dependencies.
 
 ### `mod/src/main/resources/geoforge.client.mixins.json`
 Client mixins (world creation "Customize" button).

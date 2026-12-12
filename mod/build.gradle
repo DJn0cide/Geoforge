@@ -8,6 +8,9 @@ repositories {
     mavenCentral()
 }
 
+// Halcyon renderer API, compile-time copy only (GeoAtmosphereProvider); never shipped, Halcyon provides the real classes
+sourceSets { halcyonApi { java.srcDir 'src/halcyonApi/java' } }
+
 loom {
     splitEnvironmentSourceSets()
     mods {
@@ -62,6 +65,7 @@ dependencies {
     modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
 
     implementation project(':core')
+    clientCompileOnly sourceSets.halcyonApi.output
     compileOnly files(dhJar)
     // -Ptry=a,b: mods from libs/candidates to benchmark (a candidate c2me or DH replaces the installed one)
     def trying = (project.findProperty('try') ?: '').toString().split(',').findAll { it }
@@ -69,7 +73,7 @@ dependencies {
     trying.each { c -> fileTree("libs/candidates/$c").include('*.jar', 'nested/*.jar').exclude { !project.hasProperty('j25') && it.name.contains('natives-math') }.each { modLocalRuntime files(it) } }
     if (project.hasProperty('withDH') && !trying.contains('distanthorizons')) modLocalRuntime files(dhJar)
     // -PwithMods: the user's biome/cave mods + their dependencies (copied from the server's mods folder, not committed)
-    if (project.hasProperty('withMods')) fileTree('libs/compat').include('*.jar').each { modLocalRuntime files(it) }
+    if (project.hasProperty('withMods')) fileTree('libs/compat').include('*.jar', 'nested/*.jar').each { modLocalRuntime files(it) }
     // -PwithPerf: Sodium, Iris and the optimisation mods from the user's modpack (copied, not committed)
     if (project.hasProperty('withPerf')) fileTree('libs/perf').include('*.jar', 'nested/*.jar').exclude { f -> (trying.contains('c2me-fabric') && f.name.startsWith('c2me')) || (!project.hasProperty('j25') && f.name.contains('natives-math')) || without.any { f.name.toLowerCase().startsWith(it) } }.each { modLocalRuntime files(it) }
 }

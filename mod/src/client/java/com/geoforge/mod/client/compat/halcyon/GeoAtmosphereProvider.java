@@ -1,0 +1,69 @@
+package com.geoforge.mod.client.compat.halcyon;
+
+import com.geoforge.core.model.WeatherField;
+import com.geoforge.mod.client.weather.GeoWeather;
+import net.vulkanmod.halcyon.api.AtmosphereProvider;
+import net.vulkanmod.halcyon.api.AtmosphereSample;
+
+/**
+ * Feeds Geoforge's local weather to the Halcyon renderer (entrypoint "halcyon:atmosphere"; only loaded when Halcyon
+ * is installed). Geoforge says what the weather is over each column - the weather float and its bands, sky cover,
+ * fronts, temperature, humidity, wind low and high, ground level, water and vegetation - and Halcyon decides how
+ * the sky looks. Unavailable (Halcyon falls back to its vanilla weather) outside Geoforge overworlds and until the
+ * planet model is ready. Thread-safe: Halcyon samples from a worker thread too.
+ */
+public final class GeoAtmosphereProvider implements AtmosphereProvider {
+    private static final ThreadLocal<WeatherField.Sample> TMP = ThreadLocal.withInitial(WeatherField.Sample::new);
+    private volatile WeatherField field;
+    private WeatherField announced;
+
+    @Override public int priority() { return 100; }
+    @Override public String name() { return "geoforge"; }
+
+    /** Render thread, once per frame: picks up the current world's weather field (null outside Geoforge overworlds). */
+    @Override
+    public boolean available() {
+        WeatherField f = GeoWeather.field();
+        field = f;
+        if (f != null && announced != f) {          // once per world
+            announced = f;
+            com.geoforge.mod.Geoforge.LOG.info("Geoforge: local weather now drives Halcyon's atmosphere (planet radius {} km)",
+                    Math.round(planetRadius() / 1000));
+        }
+        return f != null;
+    }
+
+    /**
+     * Radius of the Geoforge planet in blocks: the map spans pole to pole (half a circumference) over mapHeight map
+     * units, and one block covers hScale map units.
+     */
+    @Override
+    public double planetRadius() {
+        WeatherField f = field;
+        if (f == null) return 6_371_000.0;
+        var m = f.model();
+        return m.settings.mapHeight() / (Math.PI * m.hScale());
+    }
+
+    @Override
+    public void sample(double x, double z, double gameTicks, AtmosphereSample out) {
+        WeatherField f = field;
+        if (f == null) return;
+        WeatherField.Sample s = TMP.get();
+        f.sample(x, z, GeoWeather.seconds(gameTicks), s);
+        out.weather = (float) s.weather;
+        out.precipitation = (float) s.precipitation;
+        out.storm = (float) s.storm;
+        out.cloudiness = (float) s.cloudiness;
+        out.frontal = (float) s.frontal;
+        out.temperatureC = (float) s.temperatureC;
+        out.humidity = (float) s.humidity;
+        out.windX = (float) s.windX;
+        out.windZ = (float) s.windZ;
+        out.windHighX = (float) s.windHighX;
+        out.windHighZ = (float) s.windHighZ;
+        out.groundY = (float) s.groundY;
+        out.waterFraction = (float) s.waterFraction;
+        out.vegetation = (float) s.vegetation;
+    }
+}

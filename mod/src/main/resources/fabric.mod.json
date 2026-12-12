@@ -9,7 +9,8 @@
   "environment": "*",
   "entrypoints": {
     "main": ["com.geoforge.mod.Geoforge"],
-    "client": ["com.geoforge.mod.client.GeoforgeClient"]
+    "client": ["com.geoforge.mod.client.GeoforgeClient"],
+    "halcyon:atmosphere": ["com.geoforge.mod.client.compat.halcyon.GeoAtmosphereProvider"]
   },
   "mixins": [
     "geoforge.mixins.json",
@@ -33,6 +34,7 @@
     "modernfix": "*"
   },
   "suggests": {
+    "vulkanmod": "*",
     "krypton": "*",
     "servercore": "*",
     "sodium": "*",
