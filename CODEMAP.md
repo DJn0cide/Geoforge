@@ -1,0 +1,2025 @@
+# Geoforge code map
+
+Lookup index: what each file and each section in it does, so you can jump to the right place
+instead of reading whole files. **Read only this header (quick index), then grep this file for
+the path or symbol** (`grep -n "WeatherField" CODEMAP.md`) and open the source at the listed line.
+
+- Each `### file` entry: summary (most seeded from the class's own Javadoc), then an auto outline
+  (`L<line>` declarations and `// ---- name` section comments) between `<!-- auto -->` markers.
+- Refresh after changing code: `python tools/codemap.py` from the repo root. It keeps the
+  summaries, updates line numbers, adds `TODO` stubs for new files and lists deleted ones under
+  "Stale entries". Scope is in `tools/codemap.cfg`. Update the summary when a file's job changes.
+- The renderer (Halcyon) has its own map: `F:\MinecraftSymbLink\Renderer\Halcyon\CODEMAP.md`.
+
+## Quick index
+
+| Looking for | Go to |
+|---|---|
+| All world settings, worldgen version, hash | `core/GeoSettings.java` |
+| How the planet model is built (plates, erosion, climate) | `core/sim/L0Sim.java`, `sim/Hydrology.java`, `sim/TerrainFunctions.java` |
+| Macro layers (height, temperature, humidity... per cell) | `core/model/MacroL0.java`, `model/WorldModel.java` |
+| Rivers and lakes | `core/model/HydroL1.java`, `sim/Hydrology.java` |
+| Height/water of any column at runtime | `core/model/ColumnSampler.java` |
+| Biome choice | `core/model/BiomeClassifier.java` -> `mod/biome/BiomePicker.java` + `BiomeTable.java` (+ data `geoforge/biomes/*.json`) |
+| Local weather (rain, storm, wind, humidity) | `core/model/WeatherField.java`; client access `client/weather/GeoWeather.java`; `/gweather` in `GeoforgeClient.java` |
+| Halcyon bridge, planet radius | `client/compat/halcyon/GeoClimateProvider.java`, API copy in `mod/src/halcyonApi/` |
+| Chunk generation entry | `mod/world/GeoChunkGenerator.java` |
+| Surface blocks, snow, trees, treeline | `world/SurfaceBuilder.java`, `SnowModel.java`, `TreeMask.java`, `TreeCalibration.java`, `mixin/TreelineMixin.java` |
+| Caves, ores, geothermal | `world/Caverns.java`, `KarstRivers.java`, `LavaTubes.java`, `DeepOres.java`, `OreContext.java`, `Geothermal.java`, `mixin/OrePlacementMixin.java` |
+| Decoration speed and budgets | `world/FastFeatures.java`, `FeatureBudget.java`, `PlacementLoop.java`, `Perf.java` |
+| Datum (local base level) and vertical anchors | `world/Datum.java`, `mixin/*AnchorMixin.java` |
+| Structures: rarity, groups, variants, heights | `mod/structure/*`, `mixin/RandomSpread*`, `Structure*Mixin`, `JigsawStartHeightMixin`, data `structure_groups/`, `structure_variants/` |
+| Roads | `world/Roads.java` |
+| Distant Horizons LODs | `mod/compat/dh/*`, `mixin/dh/*`, `structure/LodStructures.java` |
+| Fast-travel chunk-gen limiter | `world/TravelGovernor.java` |
+| World customize screen, world map | `client/screen/GeoCustomizeScreen.java`, `GeoMapScreen.java` |
+| Client/server packets | `mod/net/GeoNetwork.java` |
+| Mod init, lifecycle, commands | `mod/Geoforge.java`, `command/GeoCommands.java`, `client/GeoforgeClient.java` |
+| Dev runs with the modpack | `mod/build.gradle` (`-PwithMods`, `-PwithPerf`, `-PwithDH`, `-Ptry`) |
+| Dev self-test, CLI tools, determinism test | `world/SelfTest.java`, `core/cli/*`, `core/src/test/.../DeterminismTest.java` |
+| Design notes | `DESIGN.md`, `docs/terrain-v*` |
+
+Paths in the table drop the `src/main/java/com/geoforge/` prefixes.
+
+## `/`
+
+### `build.gradle`
+Root build: Java 21 toolchain/compile settings shared by `core` and `mod`.
+
+### `settings.gradle`
+Plugin repos (Fabric maven), foojay toolchain resolver, subprojects `core` and `mod`.
+
+### `gradle.properties`
+Versions pinned to the modpack: Minecraft 1.21.1, Fabric loader 0.20.1, Fabric API 0.116.17+1.21.1, Loom 1.19.7, mod version, Gradle JVM args.
+
+## `core/`
+
+### `core/build.gradle`
+Root build: Java 21 toolchain/compile settings shared by `core` and `mod`.
+
+## `core/src/main/java/com/geoforge/core/` — **Pure-Java world model (no Minecraft):** settings, simulation, sampling. Must stay deterministic (see DeterminismTest).
+
+### `core/src/main/java/com/geoforge/core/GeoSettings.java`
+All world-generation settings. Immutable; part of the world's identity (see #hash()). Coordinates: X = east-west, Z = north-south, map origin (0,0) = north-west corner, equator at mapHeight/2. Game coordinate = map coordinate - spawn.
+<!-- auto -->
+- L10 record `GeoSettings` — All world-generation settings.
+- L47 `defaults(seed)`
+- L52 `withSeed(s)`
+- L58 `withSpawn(x, z)`
+- L64 `withHorizontalScale(hs)`
+- L70 `withWorldScale(ws)`
+- L76 `withMapSize(w, h)`
+- L83 `macroHash()` — Hash of everything that affects the macro simulation (spawn excluded: it only translates).
+- L103 `hash()` — Hash of all settings (world identity).
+- L116 `effectivePolarLayout()` — Polar layout actually used: 0 = south continent + north ocean (Earth), 1 = mirrored, 2 = both oceans, 3 = b...
+<!-- /auto -->
+
+## `core/src/main/java/com/geoforge/core/cli/` — Dev command-line tools (map PNGs, probes, censuses) run via `./gradlew :core:run` or the classes' mains.
+
+### `core/src/main/java/com/geoforge/core/cli/BlockView.java`
+Usage: BlockView seed gameX gameZ sizeBlocks step out.png [spawnMapX spawnMapZ] (renders the L2 terrain around a game position).
+<!-- auto -->
+- L11 class `BlockView` — Usage: BlockView seed gameX gameZ sizeBlocks step out.png [spawnMapX spawnMapZ]  (renders the L2 terrain ar...
+- L12 `main(a)`
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/cli/DetailProbe.java`
+Dev: min/mean/max of detail components over an area. Usage: DetailProbe seed gx gz size
+<!-- auto -->
+- L8 class `DetailProbe` — Dev: min/mean/max of detail components over an area.
+- L9 `main(a)`
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/cli/FindFeatures.java`
+Prints game coordinates of the nearest notable features to spawn (dev helper).
+<!-- auto -->
+- L8 class `FindFeatures` — Prints game coordinates of the nearest notable features to spawn (dev helper).
+- L9 `main(a)`
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/cli/Gallery.java`
+Usage: Gallery seed outDir [sizeBlocks step]. Builds the model once, finds characteristic places near spawn (old-craton river, dry plateau river, rift, coasts, uplands) and renders shaded L2 views of each.
+<!-- auto -->
+- L17 class `Gallery` — Usage: Gallery seed outDir [sizeBlocks step].
+- L18 `main(a)`
+- L61 `render(m, cs, gx, gz, size, step, file)`
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/cli/GeoCli.java`
+Usage: GeoCli [seed] [cellSize] [outDir] [downscale] Runs the L0 simulation and exports one PNG per layer.
+<!-- auto -->
+- L14 class `GeoCli` — Usage: GeoCli [seed] [cellSize] [outDir] [downscale] Runs the L0 simulation and exports one PNG per layer.
+- L15 `main(args)`
+- L59 `stats(m)`
+- L75 `pct(a, b)`
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/cli/LandformCensus.java`
+Dev: how common each surface landform (ColumnSampler.SP_*) is over random land/sea tiles, with one example game position per landform. Args: seed [tiles].
+<!-- auto -->
+- L12 class `LandformCensus` — Dev: how common each surface landform (ColumnSampler.SP_*) is over random land/sea tiles, with one example ...
+- L17 `main(a)`
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/cli/LineProbe.java`
+Dev: prints surface/kind/cliff debug along an x line. Usage: LineProbe seed gx0 gz length step
+<!-- auto -->
+- L8 class `LineProbe` — Dev: prints surface/kind/cliff debug along an x line.
+- L9 `main(a)`
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/cli/MouthCheck.java`
+Dev: walks from river-mouth cells to the sea and counts dry gaps along the way. Usage: MouthCheck seed [n]
+<!-- auto -->
+- L11 class `MouthCheck` — Dev: walks from river-mouth cells to the sea and counts dry gaps along the way.
+- L12 `main(a)`
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/cli/TerrainAtlas.java`
+Dev tool: finds contrasting geological sites near spawn and renders hillshaded terrain for each (1 block/px close-up and 4 blocks/px overview), plus roughness stats. Usage: TerrainAtlas seed outDir [closeSize]
+<!-- auto -->
+- L18 class `TerrainAtlas` — Dev tool: finds contrasting geological sites near spawn and renders hillshaded terrain for each (1 block/px...
+- L19 record `Site`
+- L21 `main(a)`
+- L76 `sheet(files, file)`
+- L91 `put(Map<String, f, k, x, z, ok)`
+- L95 `relief(l, x, z)`
+- L100 `bigRiverNear(m, x, z)`
+- L111 `render(m, cs, gx, gz, size, step, file)` — Returns {mean 64-block local range, mean |slope|, total range}.
+<!-- /auto -->
+
+## `core/src/main/java/com/geoforge/core/io/` — Map rendering and the binary model cache.
+
+### `core/src/main/java/com/geoforge/core/io/MapRender.java`
+Renders macro layers to ARGB pixel arrays (used by the CLI and the in-game preview).
+<!-- auto -->
+- L6 class `MapRender` — Renders macro layers to ARGB pixel arrays (used by the CLI and the in-game preview).
+- L7 `MapRender()`
+- L9 enum `Layer`
+- L11 `render(m, layer)`
+- L71 `heightmapColor(e)` — Grayscale heightmap: black = sea level, white = world height limit, purple = above the limit (would be clip...
+- L85 `colorAt(m, g, layer, x, z, e, px, tmp)` — Colour of a layer at an arbitrary map point (bilinear macro data), for zoomable maps.
+- L104 `shade(c, sh)` — Multiply an ARGB colour by a brightness factor.
+- L110 `tempColor(t)` — Temperature colour (deg C).
+- L113 `humColor(h)` — Humidity colour (0..1).
+- L116 `climateColor(t, hu)` — Climate-class colour for a land column with temperature t and humidity hu.
+- L125 `hypso(e)` — Hypsometric colour for an elevation in blocks relative to sea level.
+- L129 `ramp(v, lo, hi, stops)`
+- L143 `lerpRgb(a, b, f)`
+- L150 `heightColor(m, i, j)`
+- L167 `shadeRgb(c, f)`
+- L174 `plateColor(id, land)`
+- L180 `provinces(m, k)`
+- L187 `climateClass(m, k)` — Rough Whittaker climate class colour (for the CLI / preview "climate" layer).
+- L206 `writePng(file, w, h, argb)`
+- L214 `downscale(px, w, h, f, outWH)` — Nearest-neighbour downscale for quick-look images.
+- L223 `renderHydro(m, hy, i0, j0, ww, hh, step)` — L0 height map at L1 resolution with rivers and lakes drawn, for a window of L1 cells.
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/io/ModelIO.java`
+Binary cache of a built planet model (L0 fields + L1 hydrology): loading it takes a second or two instead of the ~11 s simulation. Keyed by worldgen version and the macro settings hash; any mismatch means rebuild.
+<!-- auto -->
+- L20 class `ModelIO` — Binary cache of a built planet model (L0 fields + L1 hydrology): loading it takes a second or two instead o...
+- L21 `ModelIO()`
+- L25 `fileName(s)`
+- L29 `write(m, file)`
+- L52 `read(s, file)` — Reads a cached model for these settings, or null if the file does not match.
+- L73 `shorts(o, a)`
+- L80 `shorts(in)`
+- L89 `bytes(o, a)`
+- L91 `bytes(in)`
+- L97 `ints(o, a)`
+- L99 `ints(in)`
+- L105 `map(o, m)`
+- L110 `map(in)`
+<!-- /auto -->
+
+## `core/src/main/java/com/geoforge/core/math/` — Deterministic hash and noise.
+
+### `core/src/main/java/com/geoforge/core/math/Hash.java`
+Deterministic integer hashing (SplitMix64 finaliser). No platform-dependent operations.
+<!-- auto -->
+- L4 class `Hash` — Deterministic integer hashing (SplitMix64 finaliser).
+- L5 `Hash()`
+- L7 `mix(z)`
+- L13 `hash(seed, a)`
+- L17 `hash(seed, x, z)`
+- L21 `hash(seed, x, y, z)`
+- L26 `unit(h)` — Uniform double in [0,1).
+- L31 `signed(h)` — Uniform double in [-1,1).
+- L36 class `Rng` — Deterministic sequential RNG (SplitMix64).
+- L39 `Rng(seed)`
+- L41 `nextLong()`
+- L46 `nextDouble()`
+- L48 `range(lo, hi)`
+- L50 `nextInt(bound)`
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/math/Noise.java`
+Deterministic 2D gradient noise + helpers. Uses only +,-,*,/ and floor so results are bit-identical on every JVM (Java 17+ floating point is strict). Gradient table built with StrictMath.
+<!-- auto -->
+- L7 class `Noise` — Deterministic 2D gradient noise + helpers.
+- L8 `Noise()`
+- L22 `fastFloor(v)`
+- L27 `fade(t)`
+- L31 `grad(seed, ix, iz, dx, dz)`
+- L37 `gradient(seed, x, z)` — Gradient noise, roughly in [-1, 1].
+- L51 `gradientD(seed, x, z, out)` — Gradient noise with analytic derivatives: out = {value, d/dx, d/dz} (same scaling as #gradient).
+- L76 `erodedFbm(seed, x, z, octaves, k, tmp)` — "Eroded" fBm: each octave is damped by the accumulated slope of the coarser octaves, so steep flanks stay s...
+- L94 `fbm(seed, x, z, octaves, lacunarity, gain)` — Fractal Brownian motion of gradient noise.
+- L106 `fbm(seed, x, z, octaves)`
+- L111 `ridgedSoft(seed, x, z, octaves, soft)` — Ridged multifractal with rounded crests (soft |n|): ridgelines without knife-edge cusps.
+- L129 `ridged(seed, x, z, octaves)` — Ridged multifractal in [0,1]: sharp crests (1) along noise zero-crossings.
+- L146 `gradient3(seed, x, y, z)` — Deterministic 3D value-gradient noise (for caves); roughly [-1,1].
+- L164 `g3(seed, ix, iy, iz, dx, dy, dz)`
+- L168 `dot3(h, dx, dy, dz)`
+- L190 class `Cell3` — #gradient3 for runs of nearby points: keeps the eight corner gradients of the last noise cell (hashing them...
+- L196 `Cell3(seed)`
+- L198 `at(x, y, z)`
+- L217 `clamp(v, lo, hi)`
+- L221 `smoothstep(e0, e1, x)`
+- L226 `lerp(a, b, t)`
+- L230 — fast maths
+- L234 `cosTurn(t)` — cos(2 pi t), error below 1e-7.
+- L246 `sinTurn(t)` — sin(2 pi t), error below 1e-7.
+- L249 `powUnit(x, e)` — x^e for 0 <= x <= 1 and 0 < e < 4, relative error below 1e-6.
+- L270 `gauss(d, w)` — Gaussian-like bump exp(-(d/w)^2) via StrictMath (deterministic).
+- L276 `cubic(p0, p1, p2, p3, t)` — Cubic (Catmull-Rom) interpolation.
+<!-- /auto -->
+
+## `core/src/main/java/com/geoforge/core/model/` — **Runtime model:** L0 macro layers, L1 hydrology, L2 column sampler, biome classifier, geology, weather.
+
+### `core/src/main/java/com/geoforge/core/model/BiomeClassifier.java`
+Pure biome inputs for a surface column: terrain class, climate and the biome patch it lies in. Patches are warped Voronoi cells of size settings.biomeSize(); land patches use the climate at the patch site so a whole patch resolves to one biome; mountains use column climate (altitude zonation).
+<!-- auto -->
+- L11 class `BiomeClassifier` — Pure biome inputs for a surface column: terrain class, climate and the biome patch it lies in.
+- L18 class `Result` — Mutable result (reuse per thread).
+- L41 `standAge(worldSeed, gx, gz)` — Forest stand age at a game position, 0 (young) ..
+- L48 `special(sp, r)` — Wetland landforms of the sampler (bogs, salt marsh, mangroves) take wetland biomes whatever the class.
+- L60 `BiomeClassifier(m)`
+- L76 `classOf(name)`
+- L90 `warpX(mx, mz)` — @param gx,gz    game coordinates @param surfaceY game y of the surface block @param kind     ColumnSampler ...
+- L96 `warpZ(mx, mz)`
+- L102 `classify(gx, gz, surfaceY, kind, r)`
+- L191 `riparian(gx, gz, surfaceY, riverDist, riverRis...)` — River corridors: low flat ground next to rivers turns to wetland (swamp) along roughly a quarter of their l...
+- L214 `landscape(gx, gz, topo, slope, r)` — Local landscape structure inside a biome patch: hill/ridge tops, slopes, valley floors (from the sampler's ...
+- L238 `lowlandPatch(mx, mz, r)` — The biome patch at a map point as if its ground were ordinary lowland: fills patchId/patchRand and the lowl...
+- L261 `relief(mx, mz)` — Large-scale relief (dimensionless slope) from the L0 elevation over ~1 km.
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/model/ColumnSampler.java`
+L2 runtime terrain: per-column surface height, water level and water kind, computed on demand from the macro model (no cross-chunk state). NOT thread-safe: use one instance per thread. All inputs/outputs in GAME coordinates (the spawn offset is applied internally).
+<!-- auto -->
+- L13 class `ColumnSampler` — L2 runtime terrain: per-column surface height, water level and water kind, computed on demand from the macr...
+- L120 `ColumnSampler(model, minY, maxY)`
+- L158 `model()`
+- L161 `prepare(gx, gz, size, step)` — Sample a size x size grid of columns starting at game (gx, gz) with the given block step.
+- L196 `boundSegments(mx0, mz0, mx1, mz1, ms)` — Which pieces of each river reach can be the nearest one anywhere on this grid: the columns only search those.
+- L236 `standingWater(k, w)`
+- L246 `containLakes(mx0, mz0, ms)` — No lake water may stand next to lower dry ground (it would hang as a wall): lake levels come from the smoot...
+- L332 `ringIndex(x, z, n)`
+- L340 class `Snapshot` — Per-column results of one grid, to hand them from one generation step of a chunk to the next.
+- L347 `intOut()`
+- L348 `byteOut()`
+- L349 `floatOut()`
+- L353 `save()`
+- L364 `restore(s)` — Put a saved grid back into the output arrays (volcano lists and other working state are not restored).
+- L372 `sampleColumn(gx, gz)` — Convenience single-column sample; returns surface y (results in index 0).
+- L378 `datumY(gx, gz)` — Datum (game y) for a position, quantised to 4 blocks.
+- L385 — geology lattice
+- L386 `buildLattice(mx0, mz0, span)` — ------------------------------------------------------------------ geology lattice
+- L407 `shapeAt(x, z)`
+- L412 `geology(mx, mz, out, o)`
+- L414 `geoAt(mx, mz)`
+- L436 — L1 nodes
+- L437 `cacheNodes(mx0, mz0, mx1, mz1)` — ------------------------------------------------------------------ L1 nodes
+- L452 `l1Node(i, j)` — L1 node elevation including the drainage incision computed by the hydrology.
+- L466 `node(i, j)`
+- L473 `l1BicubicLake(mx, mz, id, floor)` — L1 surface with nodes outside lake id raised to at least floor.
+- L487 `lakeNode(i, j, id, floor)`
+- L492 `l1Bicubic(mx, mz)`
+- L504 — rivers
+- L513 `gatherRivers(mx0, mz0, mx1, mz1)`
+- L555 `nodeX(i, j)` — River node position: cell centre jittered (deterministic), so channels don't follow the 512-block grid.
+- L556 `nodeZ(i, j)`
+- L559 `upstream(i, j)` — Main upstream cell (widest river cell draining into (i,j)), or null.
+- L574 `segment(i, j, ri, rj, la, lb, wa, wb, endLake...)` — Geometry and valley shape of the river reach that starts in cell (i, j): {bbox culling box, points, paramet...
+- L669 `branch(r, i, j)` — A side channel that leaves the river and joins it again further down (an anabranch around a big island), or...
+- L699 `turn(base0, q)` — Turning of the course at vertex q of a reach (sine of the angle between the pieces meeting there).
+- L706 `levelAt(s, t)` — Water level of reach s at t (before incision): straight between the nodes, or in steps where it has waterfa...
+- L724 `addSegment(i, j, ri, rj, la, lb, wa, wb, endLake...)`
+- L737 `pushSeg(r)`
+- L758 — dendritic drainage (sub-L1 valleys)
+- L778 `drainBase(bx, bz)` — Routing height at a block position: macro surface minus the L1 drainage incision (bilinear).
+- L789 `buildDrainage(mx0, mz0, mx1, mz1)`
+- L868 `carveLevel(L, bx, bz)` — 0..1 valley profile of level L at a block position (1 on the channel line).
+- L896 `hypot(x, z)` — Plain sqrt(x^2 + z^2): no overflow care needed at map scale, many times faster than Math.hypot.
+- L898 `segDist2(px, pz, ax, az, bx, bz)`
+- L911 `drainageCarve(bx, bz, base)` — Depth (blocks) of the dendritic valleys at a block position.
+- L924 — small lakes
+- L938 `gatherPonds(mx0, mz0, mx1, mz1)`
+- L963 `pondSite(i, j, cell, dens)`
+- L1040 — volcanoes
+- L1049 `volcanoCount()` — Volcanoes found by the last prepare(): count, and per volcano game-x/z of the vent, radius (blocks), type, ...
+- L1050 `volcanoGameX(v)`
+- L1051 `volcanoGameZ(v)`
+- L1052 `volcanoRadius(v)`
+- L1053 `volcanoType(v)`
+- L1054 `volcanoSeed(v)`
+- L1057 `gatherVolcanoes(mx0, mz0, mx1, mz1)` — Volcanoes near the block being sampled: volcanic arcs (stratovolcanoes), hotspots (shields), rifts (cinder ...
+- L1102 `nearLake(i, j)`
+- L1108 `sideSlope(c, width)` — Side slope of a valley wall (vertical per horizontal block) for canyon-ness c.
+- L1122 `upland(i, j, level)` — River incision at a node: {depth below the hydrological water level, canyon-ness 0..1, floodplain half-width}.
+- L1132 `valley(mx, mz, level, width, lake, cut, above)`
+- L1201 `karst(mx, mz)`
+- L1205 `ardeche(mx, mz, above)` — Ardeche country 0..1: limestone plateaus whose rivers cut deep, entrenched meanders (and sometimes an arch).
+- L1220 `foreland(mx, mz)` — Foreland basin 0..1: low ground within ~100 km of a high range (sediment shed by the mountains fills it: th...
+- L1235 `subdivide(base, a, b, sin, hsh, depth)`
+- L1247 `growSegs()`
+- L1269 — column
+- L1270 `column(idx, mx, mz)` — ------------------------------------------------------------------ column
+- L1948 `detail(mx, mz, base)`
+- L1956 — 5b. slope-aligned erosion: gullies and spurs running straight downhill
+- L1973 — 5c. horns: lone peaks on green shoulders
+- L1978 — 5d. limestone massifs: forested slopes crowned by a band of cliffs, a tilted table on top (Vercors,
+- L1986 — 6. mesa country (only in distinct arid provinces, like the Colorado Plateau or the Moroccan hamada):
+- L1992 — 6a. karst: dolines (sinkhole funnels pitting the limestone plateau) and poljes (large flat-floored
+- L2027 — 6b. sand seas: dunes from ripples to big ridges in hot, dry, flat country
+- L2036 — 7. sea cliffs: the land rises abruptly within a few blocks of the shoreline
+- L2063 — 7b. low sandy coasts: barrier islands with tidal inlets, shallow lagoons behind them (Landes, Venice,
+- L2087 — limestone massifs (v15)
+- L2091 `massif(qx, qz, base, e, f)`
+- L2109 — horns (v15)
+- L2118 `gatherHorns(mx0, mz0, mx1, mz1)`
+- L2136 `hornSite(i, j, cell)` — {map x, map z, radius in blocks, seed, summits, then per summit: dx, dz, height, shoulder height, radius, f...
+- L2211 `nearRiver(mx, mz, blocks)`
+- L2219 `horns(mx, mz, qx, qz)` — Height of the peaks above the country around them (blocks); adds their slope to the column's gradient.
+- L2273 `crags(qx, qz, base, e, f)` — Crags of horn country: low cliff bands that start and die out along the slopes (streams fall over them in t...
+- L2322 `islands(mx, mz)` — Stretches where a lowland river splits around islands, 0..1.
+- L2327 `island(qx, qz, ux, uz, cellB, sd)` — Signed distance-like value of the river islands at a column (> 0 inside one): lenses drawn out along the cu...
+- L2341 — landforms (v10)
+- L2351 `shapeForms(mx, mz, qx, qz, base, e, sandy, mesa)` — Small landforms shaped into the terrain, each where its climate and rock allow it: granite tors on old upla...
+- L2359 — inselbergs: steep-sided rock domes standing alone above old, dry shield plains (Uluru, Spitzkoppe)
+- L2386 — granite tors: stacks of rounded blocks crowning old crystalline uplands (Dartmoor, Bohemia)
+- L2411 — yardangs: streamlined ridges carved by the wind in soft rock, blunt upwind, tapering downwind
+- L2438 — pingos: ice-cored mounds on flat permafrost plains, some with a collapsed crater
+- L2458 — landslide scars: a bare scarp torn out of a steep wet slope and the debris lobe below it
+- L2484 — the sea floor
+- L2562 `seamountFloor(id, mx, mz)` — Depth of the smooth sea floor under a seamount's centre (cached per seamount).
+- L2579 `iceSheet(idx, mx, mz, base, e)` — Ice sheets (Antarctica, Greenland): where even the warmest month stays below freezing, snow never melts awa...
+- L2597 `surfaceForms(idx, mx, mz, base, e)`
+- L2610 — coastal wetlands: salt marsh (temperate) and mangroves (tropics) on sheltered low shores
+- L2629 — peat bogs: cool, wet, flat lowland hollows - moss, sedge, pools, a few stunted trees
+- L2644 — wadis: the floors of desert valleys are dry sand and gravel beds
+- L2646 — desert pavement (reg/serir): wind-swept gravel plains between the sand seas
+- L2649 — patterned ground: frost-sorted polygons on flat tundra
+- L2651 — fire: burned stands in forests with dry summers (Mediterranean, interior west, boreal)
+- L2675 — windthrow: storm-felled patches in wet temperate and boreal forest, on exposed ground
+- L2691 — avalanche tracks: treeless strips down the couloirs of snowy forested mountain slopes
+- L2719 `mesaFactor(arid, fMesa, mtn)`
+- L2727 `mesaShape(qx, qz, base, e, f)` — Mesa landscape: a flattened pediment plain, cap-rock tables and buttes (cliff + concave talus apron), and o...
+- L2750 `dunes(qx, qz)` — Dune field height (blocks) at detail coords: transverse ridges across a slowly turning wind, asymmetric (ge...
+- L2776 `crescents(u, v, L, H, dens, seed)` — Field of crescent dunes on a jittered grid (L = dune length along the wind, H = height): gentle windward ba...
+- L2803 `coastBase(mx, mz)` — Macro elevation with rough coastlines: near the shoreline the macro surface is sampled through a domain war...
+- L2828 `l1Grad(mx, mz)` — Analytic gradient of the bicubic L1 surface (no extra nodes needed beyond l1Bicubic's).
+- L2847 `l0Grad(mx, mz)` — Gradient of the macro (L0) surface, central differences over +-128 blocks (smooth, any distance).
+- L2856 `cubicDD(p0, p1, p2, p3, t)`
+- L2863 `cubicD(p0, p1, p2, p3, t)`
+- L2868 `shapeDetail(mx, mz, base, micro)` — Large-scale terrain shape (hills, valleys, mountains) above the L1 base; uses the geology in gf.
+- L2884 — 1. eroded hills
+- L2901 — 2. valley network (dry valleys / gullies / karst canyons), three scales
+- L2914 — 3. player-scale undulation: smooth, a few blocks
+- L2918 — 4. broad rolling + basins
+- L2927 — 5. mountains: a valley system first, then the massifs between the valleys
+- L3000 `gully(mx, mz, ux, uz, L, seed, hard)` — Phasor stripe noise aligned with the downhill direction (u): stripes run downhill, so the result reads as g...
+- L3027 `crease(v, w, uShape, karst)` — Valley cross-section from |noise|: 1 at the valley axis, 0 outside.
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/model/ErosionField.java`
+Fine-grid hydraulic erosion. The land is cut into 512-block tiles; each tile (plus a 64-block margin) samples the dry terrain on a 4-block grid and runs a deterministic water-droplet erosion simulation (Beyer 2015): drops follow the slope, pick up sediment where they speed up and drop it where they slow down.
+<!-- auto -->
+- L17 class `ErosionField` — Fine-grid hydraulic erosion.
+- L32 `ErosionField(model)`
+- L44 `delta(gx, gz)` — Height delta (blocks) at a game position; 0 where no erosion applies.
+- L47 class `Cursor` — Per-sampler memory of the last tiles used (columns come in runs).
+- L52 `delta(gx, gz, cur)`
+- L73 `bilinear(a, x, z)`
+- L83 class `Tile` — A tile and, while it is being built, the shared state of its build.
+- L95 `tile(tx, tz)` — The tile, built on first use.
+- L133 `evict()` — Make room: drop the quarter of the tiles that has not been used for longest.
+- L141 — simulation
+- L142 `sample(t, tx, tz, part)` — ------------------------------------------------------------------ simulation
+- L167 `erode(h, strength, tx, tz)`
+- L202 `simulate(h, strength, seed)` — Droplet hydraulic erosion on a height grid (blocks), cells CELL blocks apart.
+- L264 `deposit(h, k, fx, fz, amt)`
+- L272 `clear()` — Drop all cached tiles (settings change).
+- L275 `smooth(v)`
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/model/Geology.java`
+Slowly varying geological / climatic fields shared by the terrain sampler and the map preview: tectonic setting (arc, craton age, rift), climate, hill regions, lithology (karst limestone), rock hardness, sea-cliff and mesa tendencies. Thread-safe (stateless apart from seeds).
+<!-- auto -->
+- L11 class `Geology` — Slowly varying geological / climatic fields shared by the terrain sampler and the map preview: tectonic set...
+- L23 `Geology(l0)`
+- L35 `sample(mx, mz, out, o)`
+- L54 `hornOf(mx, mz, seaT, hum, arc, rift)` — Horn country 0..1: cool, wet, once glaciated land where stocks of hard rock were left standing as lone peak...
+- L60 `horn(mx, mz)`
+- L65 `karstOf(lith, arc)` — Karst (limestone tables cut by gorges), 0..1.
+- L70 `mesaOf(arid, fMesa)` — Mesa (cap-rock table) province, 0..1: distinct arid regions only.
+- L74 `karst(mx, mz)`
+- L79 `landform(mx, mz, e, tmp)` — Dominant landform at a map point (macro elevation e above sea, blocks).
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/model/HydroL1.java`
+Sparse L1 hydrology: river cells (with receiver direction, width and water level) and lakes. Cell index = j * w + i on the L1 grid (cellSize blocks, map coordinates).
+<!-- auto -->
+- L7 class `HydroL1` — Sparse L1 hydrology: river cells (with receiver direction, width and water level) and lakes.
+- L21 `HydroL1(cellSize, w, h, rivers, lakeCells, la...)`
+- L28 `pack(level, dir, width)`
+- L32 `level(packed)`
+- L33 `dir(packed)`
+- L34 `width(packed)`
+- L36 `river(i, j)`
+- L42 `incision(i, j)` — Incision at L1 node (i,j), 0 outside the grid.
+- L47 `lake(i, j)`
+- L52 `contentHash()`
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/model/IntIntMap.java`
+Open-addressing int->int hash map (keys >= 0). Read-only use after build is thread-safe.
+<!-- auto -->
+- L6 class `IntIntMap` — Open-addressing int->int hash map (keys >= 0).
+- L11 `IntIntMap(expected)`
+- L19 `slot(k)`
+- L24 `put(k, v)`
+- L34 `get(k, def)` — Value or def when absent.
+- L44 `contains(k)`
+- L46 `hasExact(k)`
+- L56 `size()`
+- L58 `grow()`
+- L69 `sortedEntries()` — Entries in key order (deterministic serialisation).
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/model/MacroL0.java`
+Compact L0 macro layers (one value per cellSize x cellSize blocks), in MAP coordinates. Immutable after construction; all samplers are thread-safe and allocation-free.
+<!-- auto -->
+- L10 class `MacroL0` — Compact L0 macro layers (one value per cellSize x cellSize blocks), in MAP coordinates.
+- L28 `MacroL0(settings, cellSize, w, h, elev, tSea,...)`
+- L35 `clampX(x)`
+- L36 `clampZ(z)`
+- L39 `elevAt(i, j)` — Elevation at cell (i,j), extrapolated outside the map as abyssal ocean.
+- L45 `elevation(x, z)` — Bicubic (Catmull-Rom) elevation at map block coordinates.
+- L65 `bytes(f, x, z)`
+- L75 `shorts(f, scale, x, z)`
+- L86 interface `CellValue` — Generic bilinear sampler over a per-cell accessor.
+- L88 `bilinear(f, x, z)`
+- L99 `latitude(z)` — Latitude in degrees (+90 = north = map z 0).
+- L104 `seaTemperature(x, z)` — Sea-level temperature (degC), with polar extrapolation outside the map.
+- L109 `temperature(x, z, heightAboveSea)` — Temperature (degC) at a given height above sea level (blocks): lapse 6.5 K/km at 8 m/block.
+- L115 `humidity(x, z)`
+- L116 `geothermal(x, z)`
+- L117 `arc(x, z)`
+- L118 `craton(x, z)`
+- L119 `rift(x, z)`
+- L120 `crust(x, z)`
+- L131 `continentality(x, z)` — Continentality 0 (open ocean, small islands, windward coasts) ..
+- L144 `buildCont()`
+- L173 `warmestMonth(x, z, t)` — Mean temperature of the warmest month (degC) for an annual mean t: half the annual swing grows with latitud...
+- L182 `treeline(x, z, t)` — Climatic tree cover factor 0..1 at annual mean temperature t: trees need a warmest month of about 10 degC (...
+- L187 `datum(x, z)` — Datum (blocks above sea level, unquantised).
+- L189 `contentHash()`
+- L197 `mixArr(hsh, a)`
+- L202 `mixArr(hsh, a)`
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/model/SpawnFinder.java`
+Picks a default spawn: temperate, moderately humid lowland, far from the coast, near the map centre.
+<!-- auto -->
+- L4 class `SpawnFinder` — Picks a default spawn: temperate, moderately humid lowland, far from the coast, near the map centre.
+- L5 `SpawnFinder()`
+- L7 `autoSpawn(m)`
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/model/WeatherField.java`
+Local weather at any world column and time: where it rains, where storms build, how damp the air is right now.
+<!-- auto -->
+- L15 class `WeatherField` — Local weather at any world column and time: where it rains, where storms build, how damp the air is right now.
+- L26 class `Sample` — One sample: what the renderer reads.
+- L45 `WeatherField(model)`
+- L66 `mixRaw(gx, gz, u, v, seconds)`
+- L72 `systems(gx, gz, u, v, seconds)` — each layer = the same map sampled twice, the second time rotated ~37 degrees and 1.618x larger: the two rep...
+- L77 `cells(gx, gz, u, v, seconds)`
+- L82 `stretch(sumOfTwo)`
+- L86 `flatten(x)` — Raw blend value to its rank 0..1 (binary search in the measured quantiles).
+- L95 `model()`
+- L98 `sample(gx, gz, seconds, out)` — Weather at game coordinates (blocks) and time (seconds of game time, = game ticks / 20).
+- L143 class `Phase` — A noise map drifting with the wind.
+- L146 `Phase(seconds)`
+- L151 `phase(seconds)`
+- L178 `drifting(map, gx, gz, u, v, seconds, period, l...)` — A noise map drifting with the wind.
+- L192 `lookup(m, x, z)`
+- L207 `noiseMap(seed, baseCells)` — Tileable fractal value noise, N x N, with values spread evenly over 0..1 (rank-equalised), so a threshold o...
+- L233 `lattice(seed, oct, i, j)`
+- L237 `sq(x)`
+- L238 `clamp01(x)`
+- L239 `smoothstep(e0, e1, x)`
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/model/WorldModel.java`
+The complete, immutable macro model of a world (L0 + L1 hydrology). Thread-safe.
+<!-- auto -->
+- L8 class `WorldModel` — The complete, immutable macro model of a world (L0 + L1 hydrology).
+- L16 interface `SandMask` — Where sand seas (dunes) may form: 0..1 at a map point.
+- L21 `erosion()` — Fine-grid hydraulic erosion (lazy, cached tiles).
+- L27 `WorldModel(settings, l0, hydro)`
+- L42 `build(s, p)`
+- L50 `toMapX(gameX)` — Game block -> map units (horizontal compression GeoSettings#horizontalScale(); spawn = game 0,0).
+- L51 `toMapZ(gameZ)`
+- L52 `toGameX(mapX)`
+- L53 `toGameZ(mapZ)`
+- L55 `hScale()` — Map units per game block = compression x world scale.
+- L57 `contentHash()`
+<!-- /auto -->
+
+## `core/src/main/java/com/geoforge/core/ore/` — Ore richness by geology.
+
+### `core/src/main/java/com/geoforge/core/ore/OreProvinces.java`
+Geological ore richness: multiplier on vanilla ore attempts for a column, by ore category. richness = max(FLOOR, province(0.3..4) * district(1, or 5..10 in rare districts) * strength). Pure function of (seed, category, x, z) in map coordinates: deterministic and thread-safe.
+<!-- auto -->
+- L12 class `OreProvinces` — Geological ore richness: multiplier on vanilla ore attempts for a column, by ore category.
+- L13 enum `Category`
+- L20 `OreProvinces()`
+- L22 `categorize(blockPath)`
+- L36 `province(m, c, x, z)` — Province factor in [0.3, 4] from tectonic setting.
+- L55 `district(seed, c, x, z)` — District factor: 1 almost everywhere, 5..10 at the centre of rare districts (~1-2 km radius).
+- L72 `richness(m, c, x, z, strength)`
+- L78 `deepBonus(blocksBelowDatum)` — Deep bonus applied by distance below the local datum: 1 at datum, up to 1.5 by 600 blocks below.
+<!-- /auto -->
+
+## `core/src/main/java/com/geoforge/core/sim/` — **Simulation that builds the model:** L0 plates/erosion/climate, L1 hydrology, priority flood.
+
+### `core/src/main/java/com/geoforge/core/sim/Hydrology.java`
+L1 hydrology: priority-flood depression filling, lakes at spill level, flow accumulation x runoff, endorheic basins (evaporation > inflow -> salt lake / salt flat), rivers from a discharge threshold below the permanent snow line, width from discharge (hydraulic geometry).
+<!-- auto -->
+- L17 class `Hydrology` — L1 hydrology: priority-flood depression filling, lakes at spill level, flow accumulation x runoff, endorhei...
+- L21 `run(l0, progress)`
+- L37 — drainage incision: route water over the raw surface, then cut each cell down in proportion to the area
+- L83 — lake budget. Real depressions are rarely brim-full: a lake only grows until evaporation from its surface
+- L275 `lakeCap(seed, cells, hum, density)`
+- L287 `evapRate(l0, x, z, elev)` — Evaporation from an open water surface per L1 cell, in the same units as #runoff.
+- L293 class `Lakes`
+- L297 `Lakes(n)`
+- L299 `cellsByLake(n)`
+- L312 `findLakes(l0, pf, e1, w, h, cs, minDepthKey)` — Connected depression cells deeper than the threshold, grouped into lakes at their spill level.
+- L355 `inflow(l0, pf, lk, acc, w, h, cs)` — Flow accumulation (runoff) and the inflow into each lake from outside it.
+- L372 `localMin(e, w, h, r)` — Minimum over a (2r+1)^2 window (separable, van Herk / Gil-Werman: O(n) per pass).
+- L382 `minLine(src, dst, off, stride, len, r, win)`
+- L400 `rangeMin(src, off, stride, lo, hi)`
+- L406 `runoff(l0, x, z)`
+- L410 `runoffRow(l0, rdir, acc, w, cs, j)`
+- L418 class `IntArr`
+- L421 `add(v)`
+- L422 `get(i)`
+- L423 `toArray()`
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/sim/L0Sim.java`
+L0 macro simulation: plates -> crust/uplift -> stream-power erosion -> sea level -> climate -> datum/provinces. Deterministic: per-cell work may run in parallel (each cell written by exactly one task, no reductions); all order-dependent steps run sequentially.
+<!-- auto -->
+- L16 class `L0Sim` — L0 macro simulation: plates -> crust/uplift -> stream-power erosion -> sea level -> climate -> datum/provin...
+- L17 interface `Progress`
+- L37 class `Plate`
+- L45 `L0Sim(s, cellSize, progress)`
+- L56 `par(count, body)`
+- L60 `cx(i)`
+- L61 `cz(j)`
+- L63 `run()`
+- L80 — plates
+- L81 `plates()` — ------------------------------------------------------------------ plates
+- L128 `par(h, {)`
+- L189 — crust + boundary uplift
+- L190 `crustAndUplift()` — ------------------------------------------------------------------ crust + boundary uplift
+- L214 `par(h, {)`
+- L254 `par(h, {)`
+- L351 — hotspots, cratons, old ranges, detail
+- L352 `hotspotsAndOldRanges()` — ------------------------------------------------------------------ hotspots, cratons, old ranges, detail
+- L359 `par(h, {)`
+- L398 `plateBias(p)`
+- L403 `featureScale()`
+- L406 `superGauss(d, w)` — Flat-topped bell: ~1 across the core, then a steep front (exp(-|d/w|^3)).
+- L411 `stamp(bx, bz, radius, amp, geo)`
+- L428 — erosion
+- L429 `erode()` — ------------------------------------------------------------------ erosion
+- L522 `oceanMask(w, h, e)` — Cells at or below sea level connected (4-way) to the map border.
+- L526 `oceanMask(w, h, wet)`
+- L550 `seaLevel()` — Sea level: the land share is counted outside the polar ice caps (latitudes above ~70 degrees), so a world w...
+- L558 `percentileLevel(e, landFraction)` — Elevation t such that the fraction of cells with elev > t equals landFraction (1/8-block histogram).
+- L572 — climate
+- L573 `climate()` — ------------------------------------------------------------------ climate
+- L598 `par(h, {)`
+- L613 `par(h, {)`
+- L619 `par(w, {)` — meridional transport (fronts, monsoon surges): without it each row only sees its own coast and the climate ...
+- L627 `par(h, {)`
+- L631 `par(h, {)`
+- L653 `par(h, {)`
+- L665 `latPrecip(absLat)`
+- L678 `sweepLine(start, stride, len, out)` — One-directional moisture transport along a line of cells (start index, index stride, length); result = prec...
+- L706 `boxBlur(a, r)`
+- L708 `par(h, {)`
+- L718 `par(w, {)`
+- L730 — datum + pack
+- L731 `pack()` — ------------------------------------------------------------------ datum + pack
+- L744 `par(h, {)`
+- L766 `precipitation()` — Debug access to the raw precipitation layer.
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/sim/PriorityFlood.java`
+Priority-Flood (Barnes, Lehman, Mulla 2014, 'Improved' variant with a FIFO pit queue) on an 8-connected grid with integer keys (fixed-point elevation). Bucket queue (O(n)), FIFO within a bucket, so the result is fully deterministic.
+<!-- auto -->
+- L10 class `PriorityFlood` — Priority-Flood (Barnes, Lehman, Mulla 2014, 'Improved' variant with a FIFO pit queue) on an 8-connected gri...
+- L21 `PriorityFlood(w, h, order, rcvDir, fill)`
+- L25 `receiver(i)`
+- L32 interface `OutletTest`
+- L38 `run(w, h, key, outlet)` — @param key   fixed-point elevation per cell (not modified) @param outlet which cells drain freely (map bord...
+- L43 `run(w, h, key, outlet, inPlace)` — @param inPlace if true, key is overwritten with the filled keys (saves memory).
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/sim/TerrainFunctions.java`
+Pure functions shared by the L1 simulation and the runtime sampler (must stay identical).
+<!-- auto -->
+- L8 class `TerrainFunctions` — Pure functions shared by the L1 simulation and the runtime sampler (must stay identical).
+- L9 `TerrainFunctions()`
+- L14 `l1Cell(s)` — L1 (hydrology) cell size in map units: constant in game blocks, so it grows with the world scale.
+- L17 `l1Elevation(l0, seed, i, j)` — L1 node elevation (blocks above sea) at L1 node (i,j) whose centre is ((i+0.5)*cell, (j+0.5)*cell).
+- L39 `creaseL1(n, w)`
+<!-- /auto -->
+
+## `core/src/test/java/com/geoforge/core/` — Determinism golden-hash test.
+
+### `core/src/test/java/com/geoforge/core/DeterminismTest.java`
+Golden-hash regression: the macro model and sampled terrain must be bit-identical across runs and machines. If an intentional algorithm change alters these hashes, bump GeoSettings.WORLDGEN_VERSION and update GOLDEN_*.
+<!-- auto -->
+- L13 class `DeterminismTest` — Golden-hash regression: the macro model and sampled terrain must be bit-identical across runs and machines.
+- L17 `small()`
+- L21 `columnHash(m)`
+- L38 `repeatableAndGolden()`
+- L51 `hornCountry()` — Horn country and its peaks (v15): present, the same on every run, and the same whatever grid samples them.
+- L77 `settingsHashStable()`
+<!-- /auto -->
+
+## `mod/`
+
+### `mod/build.gradle`
+Root build: Java 21 toolchain/compile settings shared by `core` and `mod`.
+
+## `mod/src/client/java/com/geoforge/mod/client/` — Client side: entrypoint, screens, weather access, Halcyon bridge.
+
+### `mod/src/client/java/com/geoforge/mod/client/GeoforgeClient.java`
+Client entrypoint: map key (default 0) and `/geoforgemap` `/gmap` open GeoMapScreen; receives `GeoNetwork.WorldInfo` (world settings) and clears it on disconnect; `/gweather` prints the local WeatherField sample (temperature, humidity, rain, storm, wind, ground y).
+<!-- auto -->
+- L17 class `GeoforgeClient`
+- L25 `openMap(mc)`
+- L40 `onInitializeClient()`
+<!-- /auto -->
+
+## `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/` — Halcyon bridge (loaded only when Halcyon is installed).
+
+### `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/GeoClimateProvider.java`
+Feeds Geoforge's local weather to the Halcyon renderer (entrypoint "halcyon:climate"; only loaded when Halcyon is installed). Geoforge says what the weather is at each column - temperature, humidity, rain, storms, wind, ground level - and Halcyon decides how the sky looks (cloud cover, cloud type, fog).
+<!-- auto -->
+- L15 class `GeoClimateProvider` — Feeds Geoforge's local weather to the Halcyon renderer (entrypoint "halcyon:climate"; only loaded when Halc...
+- L21 `priority()`
+- L28 `planetRadius()` — Radius of the Geoforge planet in blocks: the map spans pole to pole (half a circumference) over mapHeight m...
+- L36 `beginRefresh(gameTime)`
+- L49 `sample(x, z, gameTime, out)`
+<!-- /auto -->
+
+## `mod/src/client/java/com/geoforge/mod/client/mixin/` — Client mixins.
+
+### `mod/src/client/java/com/geoforge/mod/client/mixin/WorldCreationUiStateMixin.java`
+Enables the vanilla "Customize" button for the Geoforge world preset.
+<!-- auto -->
+- L17 class `WorldCreationUiStateMixin` — Enables the vanilla "Customize" button for the Geoforge world preset.
+- L18 `getWorldType()`
+- L21 `geoforge$editor(cir)`
+<!-- /auto -->
+
+## `mod/src/client/java/com/geoforge/mod/client/screen/` — World customize screen, world map, structure rarity editor.
+
+### `mod/src/client/java/com/geoforge/mod/client/screen/GeoCustomizeScreen.java`
+Geoforge "Customize" screen: sliders, live map preview (coarse P-1 while dragging, L0 when idle, "Refine" for L0+L1 hydrology), layer selection, click-to-pick spawn with zone view and validator.
+<!-- auto -->
+- L41 class `GeoCustomizeScreen` — Geoforge "Customize" screen: sliders, live map preview (coarse P-1 while dragging, L0 when idle, "Refine" f...
+- L86 `GeoCustomizeScreen(parent, context)`
+- L96 `parseSeed(str)`
+- L101 `init()`
+- L111 `addRenderableWidget(settings.seed()`
+- L133 `slider("Poles", 0, 4, (settings.polarLayout()`
+- L145 `addRenderableWidget(off")`
+- L151 `addRenderableWidget(spawn")`
+- L156 `addRenderableWidget(off")`
+- L162 `addRenderableWidget(Button.builder(Component.literal("Str...)`
+- L173 `slider(label, min, max, val)`
+- L180 `withPolar(s, layout)`
+- L187 `pct(v)`
+- L189 `set(f)`
+- L194 `with(s, k, v)`
+- L213 `changed()`
+- L221 `startPreview(cell, full)`
+- L237 `refine()`
+- L254 `rerender()`
+- L269 `overlayHydro(px, w, h, r)` — Rivers (large only) and lakes painted where they cover a meaningful share of the pixel.
+- L297 `spawnMap()`
+- L305 `validate()`
+- L333 — input
+- L335 `mouseClicked(mx, my, button)` — ------------------------------------------------------------------ input
+- L349 `buildZone()` — Zone view: real L2 terrain around the chosen spawn, 16 blocks/pixel over 4096 blocks.
+- L398 `prepareStructures()` — Registries of the world being created: structure pools, rarity and modded-biome matching, as the server wil...
+- L409 `previewGenerator()`
+- L419 `refreshSites()` — Surface structure sites in the zone view (same placement, pools and biome rules as the game; underground on...
+- L455 — rendering
+- L456 `uploadIfPending()` — ------------------------------------------------------------------ rendering
+- L484 `argbToAbgr(c)`
+- L489 `tick()`
+- L497 `render(g, mouseX, mouseY, delta)`
+- L553 `done()`
+- L573 `onClose()`
+- L578 `removed()`
+<!-- /auto -->
+
+### `mod/src/client/java/com/geoforge/mod/client/screen/GeoMapScreen.java`
+In-game world map (default key 0): drag to pan, scroll to zoom, click to pick a point, Teleport to go there (operator permission). Far zoom draws from the macro model; below 256 blocks/pixel it samples the real terrain columns (rivers, valleys, cliffs) with hillshading.
+<!-- auto -->
+- L35 class `GeoMapScreen` — In-game world map (default key 0): drag to pan, scroll to zoom, click to pick a point, Teleport to go there...
+- L67 `GeoMapScreen(settings)`
+- L73 `init()`
+- L86 `addRenderableWidget(off")`
+- L92 `addRenderableWidget(Button.builder(Component.literal("Str...)`
+- L100 `centerOnPlayer()`
+- L107 `invalidate()`
+- L109 — rendering job
+- L110 `startRender()` — ------------------------------------------------------------------ rendering job
+- L130 `renderMacro(m, lay, w, h, ccx, ccz, sc)`
+- L159 `renderDetail(m, lay, w, h, ccx, ccz, sc, id)`
+- L193 `hillshade(px, el, w, h, step, k)` — NW-lit hillshade from per-pixel elevations; k scales the slope response.
+- L203 `upload()`
+- L222 `tick()`
+- L228 `render(g, mouseX, mouseY, delta)`
+- L266 — structure sites (singleplayer preview)
+- L267 `drawSites(g, mouseX, mouseY)` — ------------------------------------------------------------------ structure sites (singleplayer preview)
+- L297 `marker(g, X, Z, col)`
+- L303 `toMapX(sx)`
+- L304 `toMapZ(sy)`
+- L306 — input
+- L308 `mouseClicked(x, y, button)` — ------------------------------------------------------------------ input
+- L314 `mouseDragged(x, y, button, dx, dy)`
+- L324 `mouseReleased(x, y, button)`
+- L331 `mouseScrolled(x, y, sx, sy)`
+- L343 `inMap(x, y)`
+- L345 `select(X, Z)`
+- L364 `teleport()`
+- L371 `isPauseScreen()`
+- L374 `removed()`
+<!-- /auto -->
+
+### `mod/src/client/java/com/geoforge/mod/client/screen/Slider.java`
+Slider over [min,max] with a label formatter and change callback.
+<!-- auto -->
+- L10 class `Slider` — Slider over [min,max] with a label formatter and change callback.
+- L16 `Slider(x, y, w, label, min, max, value, fmt,...)`
+- L22 `real()`
+- L24 `updateMessage()`
+- L26 `applyValue()`
+<!-- /auto -->
+
+### `mod/src/client/java/com/geoforge/mod/client/screen/StructuresScreen.java`
+Structure rarity editor: spacing multiplier per structure category (on top of the world's Spacing setting). Stored in config/geoforge/structures.json, which also lists every structure set for per-set overrides. Changes apply to chunks generated afterwards.
+<!-- auto -->
+- L14 class `StructuresScreen` — Structure rarity editor: spacing multiplier per structure category (on top of the world's Spacing setting).
+- L18 `StructuresScreen(parent, globalSpacing)`
+- L26 `init()`
+- L34 `addRenderableWidget(defaults")`
+- L41 `rarity(spacing)`
+- L47 `render(g, mouseX, mouseY, delta)`
+- L58 `onClose()`
+<!-- /auto -->
+
+## `mod/src/client/java/com/geoforge/mod/client/weather/` — Client access to the planet's WeatherField.
+
+### `mod/src/client/java/com/geoforge/mod/client/weather/GeoWeather.java`
+The local weather of the Geoforge world the client is in (overworld only), for renderers that want it. Null until the planet model is ready, outside Geoforge worlds and in other dimensions. Has no dependency on any renderer.
+<!-- auto -->
+- L17 class `GeoWeather` — The local weather of the Geoforge world the client is in (overworld only), for renderers that want it.
+- L18 `GeoWeather()`
+- L23 `field()`
+- L39 `seconds(gameTicks)` — Game time in seconds as the weather field counts it.
+<!-- /auto -->
+
+## `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/` — Compile-only copy of Halcyon's climate API (must match Halcyon's; not shipped). Note: the current Halcyon `master` has no ClimateProvider yet (it was in the archived attempt); the planned replacement is `AtmosphereProvider` (Halcyon `docs/VOLUMETRICS_PLAN.md`).
+
+### `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/ClimateProvider.java`
+Compile-time copy of Halcyon's API (not shipped in the Geoforge jar; Halcyon provides the real one).
+<!-- auto -->
+- L4 interface `ClimateProvider` — Compile-time copy of Halcyon's API (not shipped in the Geoforge jar; Halcyon provides the real one).
+- L5 `sample(x, z, gameTime, out)`
+- L6 `priority()`
+- L7 `beginRefresh(gameTime)`
+- L8 `planetRadius()`
+<!-- /auto -->
+
+### `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/ClimateSample.java`
+Compile-time copy of Halcyon's API (not shipped in the Geoforge jar).
+<!-- auto -->
+- L4 class `ClimateSample` — Compile-time copy of Halcyon's API (not shipped in the Geoforge jar).
+- L14 `reset()`
+<!-- /auto -->
+
+## `mod/src/halcyonApi/java/net/vulkanmod/halcyon/climate/` — Compile-only copy of Halcyon's vanilla climate provider.
+
+### `mod/src/halcyonApi/java/net/vulkanmod/halcyon/climate/VanillaClimateProvider.java`
+Compile-time copy of Halcyon's built-in provider (not shipped in the Geoforge jar).
+<!-- auto -->
+- L7 class `VanillaClimateProvider` — Compile-time copy of Halcyon's built-in provider (not shipped in the Geoforge jar).
+- L8 `sample(x, z, gameTime, out)`
+- L9 `beginRefresh(gameTime)`
+<!-- /auto -->
+
+## `mod/src/main/java/com/geoforge/mod/` — Mod side (Minecraft integration).
+
+### `mod/src/main/java/com/geoforge/mod/Geoforge.java`
+Mod entrypoint: registers chunk generator + biome source `geoforge:planet`, reload listeners (BiomeTable, StructureGroups/variants), server lifecycle (seed init of the generator, DH compat, structure rarity, SelfTest, TreeCalibration save, TravelGovernor load/tick), commands, GeoNetwork. `overworldGenerator(server)` helper, `LOG`, `id()`.
+<!-- auto -->
+- L30 class `Geoforge`
+- L34 `id(path)`
+- L37 `onInitialize()`
+- L78 `overworldGenerator(server)`
+- L87 `onServerStarting(server)`
+<!-- /auto -->
+
+## `mod/src/main/java/com/geoforge/mod/biome/` — Biome selection from the model and the data-driven biome table.
+
+### `mod/src/main/java/com/geoforge/mod/biome/BiomeDrafts.java`
+Auto-drafted table entries for biomes the table does not list (from the biome's own climate and tags).
+<!-- auto -->
+- L11 class `BiomeDrafts` — Auto-drafted table entries for biomes the table does not list (from the biome's own climate and tags).
+- L12 `BiomeDrafts()`
+- L14 `tag(id)`
+- L23 `draft(id, h)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/biome/BiomePicker.java`
+Maps classifier results to biome holders using the compat table (listed + auto-drafted entries). Immutable once built; rebuilt lazily when the table instance changes. Thread-safe.
+<!-- auto -->
+- L19 class `BiomePicker` — Maps classifier results to biome holders using the compat table (listed + auto-drafted entries).
+- L27 record `Candidate`
+- L30 `BiomePicker(table, candidates)`
+- L53 `table()`
+- L55 `holders()`
+- L57 `holder(key)`
+- L61 `entryFor(h)`
+- L68 `roleMult(r)`
+- L72 `dist2(e, t, h)`
+- L77 `pick(r)`
+- L101 — landscape zonation
+- L105 `isForest(h)` — Wooded biome (forest, taiga, jungle, groves...)?
+- L115 `isOpenGrass(h)`
+- L126 `zonate(h, list, r)` — Terrain-driven variety inside a patch: smooth hill/ridge tops of wooded patches become open summit biomes (...
+- L171 `closestOld(list, t, hum)`
+- L187 `closest(list, t, hum, wooded)` — Closest-climate core/variant candidate that is (or is not) wooded.
+- L201 `weighted(list, r, transition, rnd)`
+- L240 `cave(seed, gx, y, gz, depthBelowDatum, tem...)` — Cave biome at a block position (game coords), or null to keep the surface biome.
+- L245 class `CaveSearch` — #cave for many positions of one chunk: keeps the noise cells, the region centres and the last draw.
+- L256 `CaveSearch(seed, temp, hum)`
+- L262 `at(gx, y, gz, depthBelowDatum)`
+- L296 `draw(best, temp, hum)` — Climate-weighted draw (soft): local climate matters, but every cave biome stays possible.
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/biome/BiomeTable.java`
+Data-driven biome compatibility table, loaded from data/ /geoforge/biomes/*.json (datapack-overridable; later packs override entries with the same id).
+<!-- auto -->
+- L20 class `BiomeTable` — Data-driven biome compatibility table, loaded from data/<ns>/geoforge/biomes/*.json (datapack-overridable; ...
+- L21 enum `Role`
+- L23 record `Surface`
+- L27 record `Entry`
+- L29 `allows(terrain)`
+- L34 `get()`
+- L36 `set(t)`
+- L40 `BiomeTable(SortedMap<ResourceLocation, entries)`
+- L42 `entries()`
+- L44 `get(id)`
+- L46 `load(rm)`
+- L69 `parse(o)`
+- L92 `opt(o, k)`
+- L96 `toJson(e)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/biome/GeoBiomeSource.java`
+Biome source driven by the macro model. The world model is attached by the chunk generator once the effective seed is known; queries before that return the fallback biome.
+<!-- auto -->
+- L26 class `GeoBiomeSource` — Biome source driven by the macro model.
+- L38 `GeoBiomeSource(candidates, settings)`
+- L43 `attach(model)`
+- L46 `codec()`
+- L49 `collectPossibleBiomes()`
+- L53 `picker()`
+- L69 class `Scratch` — Per-thread scratch.
+- L78 `scratch(m)`
+- L90 `getNoiseBiome(qx, qy, qz, sampler)`
+- L106 `findBiomeHorizontal(x, y, z, radius, skip)` — Vanilla looks for a stronghold's biome in every quart within 112 blocks (3249 lookups, for each of 128 stro...
+- L112 `resolve(m, cs, cl, r)` — Biome for column index idx of a prepared sampler, at block y.
+- L131 `surface(m, cs, idx, gx, gz)` — Fast per-chunk biome classification for the surface (used by the generator).
+- L145 `classifier(m)`
+<!-- /auto -->
+
+## `mod/src/main/java/com/geoforge/mod/command/` — Server commands.
+
+### `mod/src/main/java/com/geoforge/mod/command/GeoCommands.java`
+`/geoforge` (op 2): `perf`, `perfreset` (Perf counters), `info` (world settings at your position), `dumpbiomes` (writes listed + auto-drafted biome table entries).
+<!-- auto -->
+- L22 class `GeoCommands`
+- L23 `GeoCommands()`
+- L25 `register(d)`
+<!-- /auto -->
+
+## `mod/src/main/java/com/geoforge/mod/compat/dh/` — Distant Horizons: LOD generator straight from the model, LOD trees/settlements, rebuild tracking.
+
+### `mod/src/main/java/com/geoforge/mod/compat/dh/DhCompat.java`
+Distant Horizons integration. Loaded only when DH is present. Registers GeoDhGenerator as the world generator override for any server-side overworld that uses the Geoforge chunk generator, so LODs are built straight from the macro model instead of running the full chunk pipeline.
+<!-- auto -->
+- L17 class `DhCompat` — Distant Horizons integration.
+- L18 `DhCompat()`
+- L20 `init()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/compat/dh/GeoDhGenerator.java`
+LOD columns straight from the Geoforge model (ColumnSampler + biome classifier + surface rules): no chunk pipeline, no features. Forest biomes get a simple leaf canopy so wooded regions read as wooded from afar. Y values are relative to the level's minimum height, as DH expects.
+<!-- auto -->
+- L39 class `GeoDhGenerator` — LOD columns straight from the Geoforge model (ColumnSampler + biome classifier + surface rules): no chunk p...
+- L49 class `Scratch`
+- L63 `GeoDhGenerator(level, gen)`
+- L71 `getSmallestDataDetailLevel()` — detail 0 must be offered: with N-sized generation off (DH's default) DH asks every generator for full detai...
+- L72 `getLargestDataDetailLevel()` — detail 0 must be offered: with N-sized generation off (DH's default) DH asks every generator for full detai...
+- L73 `getReturnType()` — detail 0 must be offered: with N-sized generation off (DH's default) DH asks every generator for full detai...
+- L74 `runApiValidation()` — detail 0 must be offered: with N-sized generation off (DH's default) DH asks every generator for full detai...
+- L75 `preGeneratorTaskStart()` — detail 0 must be offered: with N-sized generation off (DH's default) DH asks every generator for full detai...
+- L76 `close()` — detail 0 must be offered: with N-sized generation off (DH's default) DH asks every generator for full detai...
+- L79 `generateLod(chunkMinX, chunkMinZ, lodX, lodZ, detail)`
+- L94 `benchFill(x0, z0, detail, w)` — Dev benchmark: run the LOD computation for one data source without handing it to DH.
+- L97 `benchTreesFull(x0, z0)` — Dev: like benchTrees at full block resolution for one chunk (bit 2 = trunk column).
+- L106 `benchTops(x0, z0, heights)` — Dev: top block and its height for one chunk's LOD at detail 0 (generators without a DH level only).
+- L113 `benchSnow(x0, z0, detail, w)` — Dev: which columns of a w x w LOD have a white (snow) ground.
+- L120 `benchTrees(x0, z0, detail, w)` — Dev: which columns of a w x w LOD at the given detail carry a trunk or leaves (1 = tree).
+- L126 `fill(x0, z0, detail, out)`
+- L128 `fill(x0, z0, detail, out, w)`
+- L130 `fill(x0, z0, detail, out, w, fullRes)`
+- L275 `frozen(m, gx, gz, y)`
+- L279 `pt(col, out, detail, blockLight, skyLight)`
+- L284 `block(st)`
+- L289 `biome(b)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/compat/dh/LodRebuild.java`
+Which real chunks Distant Horizons has to turn into LODs on the server. DH relights and converts every chunk that is loaded or saved, about a third of the CPU time while players explore - although GeoDhGenerator already draws the same land, and every player's own client converts the chunks it has seen.
+<!-- auto -->
+- L34 class `LodRebuild` — Which real chunks Distant Horizons has to turn into LODs on the server.
+- L35 `LodRebuild()`
+- L42 `start(level)`
+- L52 `stop()`
+- L54 `enabled()`
+- L79 `skip(mcLevel, chunk)` — True if DH need not convert this chunk: it looks like the LOD generated for it.
+- L87 `hasSurfaceStructure(chunk)`
+- L94 `changed(chunk, x, y, z, old, now)` — A block of a loaded chunk changed: remember the chunk if that is visible from afar.
+- L103 `solid(s)`
+- L106 class `Edits` — Chunks whose surface was changed after generation (saved with the world).
+- L109 `load(tag, reg)`
+- L115 `contains(c)`
+- L116 `size()`
+- L117 `add(c)`
+- L120 `save(tag, reg)`
+- L127 `isChanged(p)` — Dev and tests: whether a chunk is remembered as changed.
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/compat/dh/LodSettlements.java`
+Villages and country roads for LODs, so settlements read from afar before their chunks exist.
+<!-- auto -->
+- L20 class `LodSettlements` — Villages and country roads for LODs, so settlements read from afar before their chunks exist.
+- L21 `LodSettlements()`
+- L24 record `House` — One building: oriented rectangle, wall height, roof rise, materials.
+- L26 class `Area`
+- L29 `isEmpty()`
+- L39 `gather(gen, seed, x0, z0, x1, z1, step)` — Houses and roads touching the block rectangle; detail decides what is still visible.
+- L48 `layout(gen, seed, site, out)`
+- L87 `building(a, px, pz, colHalf, out)` — Building at a column: height of walls+roof above the ground, materials in out[0] (walls) / out[1] (roof).
+- L100 `road(a, px, pz, colHalf)` — True when the column lies on a road (within half a road width plus half the column).
+- L116 `debug(gen, seed, x0, z0, x1, z1)` — Dev: villages, houses and road polylines the LOD would draw in a block rectangle.
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/compat/dh/LodTrees.java`
+Tree cover for LODs. Trees sit on a jittered grid (one candidate per cell, kept with the biome's density); each has a species with its own trunk height and crown shape.
+<!-- auto -->
+- L18 class `LodTrees` — Tree cover for LODs.
+- L19 enum `Shape`
+- L26 record `Species` — A tree type.
+- L27 `Species(log, leaves, hMin, hMax, radius, shape)`
+- L33 `success(g)` — Share of placements that succeed on ground with gradient g (blocks per block).
+- L40 record `Term` — One position-dependent contribution to a biome's tree count (see TreeFeatures.CountNoise).
+- L46 record `Cover` — Tree cover of a biome.
+- L47 `Cover(density, cell, species, weights)`
+- L50 `local(x, z)` — Local tree count relative to the mean, at the chunk holding (x, z) (vanilla evaluates it at the chunk origin).
+- L59 `pick(h, x, z)` — Species pick with the local mix (one grove's species where the noise favours it).
+- L88 `c(density, cell, sw)`
+- L98 `cover(b)` — Tree cover for a biome, read from its own tree features (vanilla and modded); built-in guesses as fallback.
+- L110 record `Built`
+- L113 `hasGuess(h)` — Biomes the guesses consider wooded (used when the feature reader found nothing it understands).
+- L115 `state(id, def)`
+- L123 `classify(h)`
+- L171 class `Column` — Result of a column query (reused per thread).
+- L181 `query(cov, seed, gx, gz, columnSize, factor...)` — Fine detail: trunk/crown slice for the block column at (gx,gz) (ground = surface y).
+- L220 `coarse(cov, dens, seed, gx, gz, columnSize, ...)`
+- L245 `cellLocal(cov, i, j, cell, tx, tz)`
+- L258 `pickSpecies(cov, h)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/compat/dh/TreeFeatures.java`
+Tree cover of a biome read straight from its tree features (vanilla and modded), no world generation needed: expected trees per chunk from the placement modifiers (count, rarity, noise-threshold count) and random selectors; per tree configuration the trunk height, crown radius/depth, leaf and log blocks and crown shape.
+<!-- auto -->
+- L35 class `TreeFeatures` — Tree cover of a biome read straight from its tree features (vanilla and modded), no world generation needed...
+- L36 `TreeFeatures()`
+- L42 interface `CountNoise` — A tree count that depends on where the chunk is: vanilla's biome-info noise placements (noise_threshold_cou...
+- L44 record `Found`
+- L50 `mean(n)` — Mean of a count noise over a large area (normalises the local factor).
+- L57 `cover(biome)`
+- L129 `sources(biome, ra)` — Dev: the top-level vegetation features that lead to trees, with their expected trees per chunk.
+- L147 `describe(b)` — One-line description of a biome's LOD tree cover (dev/self-test).
+- L160 `walkPlaced(pf, w, noise, out, depth)`
+- L167 `walk(ConfiguredFeature<?, cf, w, noise, ou...)`
+- L188 `expectedCount(mods, noise)` — Constant expected count of a placement chain; a position-dependent noise count goes to noise[0] (multiplied...
+- L221 `isStateAtPosition(p, pr)`
+- L224 `isFluidAtPosition(p, pr)`
+- L227 `getBlockEntity(p)`
+- L229 `getHeightmapPos(t, p)`
+- L237 `measure(tc, r)` — Grows the tree a few times in an empty world with its own trunk and foliage placers (as TreeFeature does) a...
+- L274 `species(tc, r)`
+<!-- /auto -->
+
+## `mod/src/main/java/com/geoforge/mod/mixin/` — Worldgen mixins: vertical anchors relative to the datum, placements/budgets, structures (spacing, groups, variants, heights), snow/treeline, perf.
+
+### `mod/src/main/java/com/geoforge/mod/mixin/AboveBottomAnchorMixin.java`
+above_bottom(k) -> (datum - 127) + k : the virtual vanilla bottom (-64) sits 127 below the datum.
+<!-- auto -->
+- L15 class `AboveBottomAnchorMixin` — above_bottom(k) -> (datum - 127) + k : the virtual vanilla bottom (-64) sits 127 below the datum.
+- L19 `geoforge$datum(ctx, cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/AbsoluteAnchorMixin.java`
+absolute(y) -> y + (datum - 63) while a Geoforge datum is active on this thread.
+<!-- auto -->
+- L15 class `AbsoluteAnchorMixin` — absolute(y) -> y + (datum - 63) while a Geoforge datum is active on this thread.
+- L19 `geoforge$datum(ctx, cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/BelowTopAnchorMixin.java`
+below_top(k) -> (datum + 256) - k : the virtual vanilla top (319) sits 256 above the datum.
+<!-- auto -->
+- L15 class `BelowTopAnchorMixin` — below_top(k) -> (datum + 256) - k : the virtual vanilla top (319) sits 256 above the datum.
+- L19 `geoforge$datum(ctx, cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/BiomeSnowMixin.java`
+Snow layers (worldgen "freeze top layer" feature and runtime snowfall) follow the Geoforge snow model in a Geoforge overworld instead of the biome's height-based snow line.
+<!-- auto -->
+- L21 class `BiomeSnowMixin` — Snow layers (worldgen "freeze top layer" feature and runtime snowfall) follow the Geoforge snow model in a ...
+- L23 `geoforge$snow(level, pos, cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/BiomeTemperatureMixin.java`
+Snow/rain height adjustment is measured from the local datum instead of absolute y.
+<!-- auto -->
+- L12 class `BiomeTemperatureMixin` — Snow/rain height adjustment is measured from the local datum instead of absolute y.
+- L14 `geoforge$datumRelative(pos)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/CarverSurfaceGuardMixin.java`
+Caves very rarely reach the surface: refuse carving near the surface unless the carver start may breach.
+<!-- auto -->
+- L14 class `CarverSurfaceGuardMixin` — Caves very rarely reach the surface: refuse carving near the surface unless the carver start may breach.
+- L16 `geoforge$guard(ctx, config)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/ConcentricRingsPlacementMixin.java`
+Stronghold ring distance scales with the structure spacing multiplier (rings stay centred on spawn).
+<!-- auto -->
+- L14 class `ConcentricRingsPlacementMixin` — Stronghold ring distance scales with the structure spacing multiplier (rings stay centred on spawn).
+- L18 `geoforge$distance(cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/CountPlacementAccessor.java`
+Accessor: `CountPlacement.count`.
+<!-- auto -->
+- L9 interface `CountPlacementAccessor`
+- L10 `geoforge$count()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/CountPlacementMixin.java`
+Scales count placements by the running feature's try budget (Geoforge worlds only; 1 = untouched).
+<!-- auto -->
+- L14 class `CountPlacementMixin` — Scales count placements by the running feature's try budget (Geoforge worlds only; 1 = untouched).
+- L16 `geoforge$budget(random, pos, cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/EveryLayerScanMixin.java`
+count_on_every_layer (a Nether placement some mods use for surface puddles and plants) searches every floor down to bedrock, for every try.
+<!-- auto -->
+- L16 class `EveryLayerScanMixin` — count_on_every_layer (a Nether placement some mods use for surface puddles and plants) searches every floor...
+- L19 `geoforge$boundedScan(ctx, ctx2, x, y, z, layer)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/GeodeDepthMixin.java`
+Geodes form in cavities deep in the rock. Their height range follows the regional datum, which in valleys, gorges and under the sea can lie at or above the local ground: each geode is sunk below the lowest ground around it.
+<!-- auto -->
+- L19 class `GeodeDepthMixin` — Geodes form in cavities deep in the rock.
+- L23 `geoforge$sink(ctx)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/HeightRangeAccessor.java`
+Accessor: `HeightRangePlacement.height`.
+<!-- auto -->
+- L9 interface `HeightRangeAccessor`
+- L11 `geoforge$height()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/HeightmapPlacementAccessor.java`
+Accessor: `HeightmapPlacement.heightmap`.
+<!-- auto -->
+- L9 interface `HeightmapPlacementAccessor`
+- L11 `geoforge$heightmap()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/JigsawStartHeightMixin.java`
+Jigsaw start heights in Geoforge worlds. Projected starts keep their vanilla offset above the ground. Jigsaw structures that place their start at a fixed height instead of on the ground (common in structure mods: towers at y=130 "on mountains", sky structures at y=200) assume vanilla terrain heights.
+<!-- auto -->
+- L31 class `JigsawStartHeightMixin` — Jigsaw start heights in Geoforge worlds.
+- L36 `geoforge$anchor(hp, rnd, wgc, op)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/JigsawStructureAccessor.java`
+Accessor: `JigsawStructure.startHeight`, `projectStartToHeightmap`.
+<!-- auto -->
+- L12 interface `JigsawStructureAccessor`
+- L13 `geoforge$startHeight()`
+- L14 `geoforge$project()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/ListPoolElementAccessor.java`
+Accessor: `ListPoolElement.elements`.
+<!-- auto -->
+- L11 interface `ListPoolElementAccessor`
+- L13 `geoforge$elements()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/MinecraftServerMixin.java`
+World spawn = game (0,0) (the user-chosen map point), nudged to the nearest dry land.
+<!-- auto -->
+- L17 class `MinecraftServerMixin` — World spawn = game (0,0) (the user-chosen map point), nudged to the nearest dry land.
+- L19 `geoforge$spawn(level, data, bonusChest, debug, ci)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/MoogsSpacingMixin.java`
+Moog's Structure Lib's advanced_random_spread (all of Moog's Voyager Structures) computes its own grid, so the Geoforge spacing multiplier (RandomSpreadPlacementMixin) has to be applied here too.
+<!-- auto -->
+- L23 class `MoogsSpacingMixin` — Moog's Structure Lib's advanced_random_spread (all of Moog's Voyager Structures) computes its own grid, so ...
+- L29 `geoforge$spacing(seed, cx, cz, cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/MoogsStartHeightMixin.java`
+Moog's Structure Lib (Moog's Voyager Structures and others) has its own jigsaw structure type: same start height correction as vanilla jigsaws (JigsawStartHeightMixin), or its structures float datum-63 blocks over the ground.
+<!-- auto -->
+- L20 class `MoogsStartHeightMixin` — Moog's Structure Lib (Moog's Voyager Structures and others) has its own jigsaw structure type: same start h...
+- L23 `geoforge$anchor(hp, rnd, wgc, op)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/NoiseBasedCountAccessor.java`
+Accessor: `NoiseBasedCountPlacement` noise ratio/factor/offset.
+<!-- auto -->
+- L8 interface `NoiseBasedCountAccessor`
+- L9 `geoforge$ratio()`
+- L10 `geoforge$factor()`
+- L11 `geoforge$offset()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/NoiseThresholdCountAccessor.java`
+Accessor: `NoiseThresholdCountPlacement` noise level, below/above counts.
+<!-- auto -->
+- L8 interface `NoiseThresholdCountAccessor`
+- L9 `geoforge$level()`
+- L10 `geoforge$below()`
+- L11 `geoforge$above()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/OceanMonumentMixin.java`
+Vanilla builds the ocean monument at a fixed y=39 (just above a vanilla deep-ocean floor) and props it on pillars down to the ground. Geoforge oceans are far deeper, so the monument would hang near the surface on enormous pillars: lower it onto the sea floor.
+<!-- auto -->
+- L24 class `OceanMonumentMixin` — Vanilla builds the ocean monument at a fixed y=39 (just above a vanilla deep-ocean floor) and props it on p...
+- L26 `geoforge$toSeaFloor(builder, ctx, ci)`
+- L37 `geoforge$keepHeight(pos, seed, old, cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/OrePlacementMixin.java`
+Ore provinces: scales the number of times each ore placed-feature runs in a chunk by geological richness. Only active while a Geoforge chunk is being decorated (OreContext set); runs are sequential on the same feature-seeded random, so the result stays deterministic.
+<!-- auto -->
+- L21 class `OrePlacementMixin` — Ore provinces: scales the number of times each ore placed-feature runs in a chunk by geological richness.
+- L24 `geoforge$ores(pf, level, gen, rand, pos, op)`
+- L33 `geoforge$ores0(pf, level, gen, rand, pos, op)`
+- L46 `geoforge$ores1(pf, level, gen, rand, pos)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/PaletteCopyMixin.java`
+A section whose palette grows is copied block by block through both palettes. Geoforge chunks hold dozens of sections of plain rock that get their first cave or ore: all 4096 entries are then entry 0 of the new palette, which is what fresh storage already holds.
+<!-- auto -->
+- L19 class `PaletteCopyMixin` — A section whose palette grows is copied block by block through both palettes.
+- L24 `geoforge$copy(from, old, ci)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/PlacedFeatureLoopMixin.java`
+Feature placement as plain loops instead of a chain of streams (see PlacementLoop).
+<!-- auto -->
+- L22 class `PlacedFeatureLoopMixin` — Feature placement as plain loops instead of a chain of streams (see PlacementLoop).
+- L27 `geoforge$loop(ctx, random, pos, cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/PlacementFilterInvoker.java`
+Invoker: `PlacementFilter.shouldPlace`.
+<!-- auto -->
+- L11 interface `PlacementFilterInvoker`
+- L13 `geoforge$shouldPlace(ctx, random, pos)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/RandomSpreadGroupMixin.java`
+Structure groups: members share the group's grid, and only the picked member places at a site.
+<!-- auto -->
+- L15 class `RandomSpreadGroupMixin` — Structure groups: members share the group's grid, and only the picked member places at a site.
+- L17 `geoforge$groupGrid(seed, cx, cz, cir)`
+- L24 `geoforge$groupPick(state, cx, cz, cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/RandomSpreadPlacementMixin.java`
+Global structure spacing multiplier for random_spread placements.
+<!-- auto -->
+- L19 class `RandomSpreadPlacementMixin` — Global structure spacing multiplier for random_spread placements.
+- L25 `geoforge$spacing(seed, cx, cz, cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/RarityFilterAccessor.java`
+Accessor: `RarityFilter.chance`.
+<!-- auto -->
+- L8 interface `RarityFilterAccessor`
+- L9 `geoforge$chance()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/RepeatingPlacementInvoker.java`
+Invoker: `RepeatingPlacement.count`.
+<!-- auto -->
+- L10 interface `RepeatingPlacementInvoker`
+- L12 `geoforge$count(random, pos)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/ReplaceBlobsScanMixin.java`
+replace_blobs features (used by mods on surface strata, e.g. Nature's Spirit terracotta/kaolin layers) scan down the whole column for their target block. In a 2080-block Geoforge column that is ~1800 reads per attempt and thousands of attempts per chunk; bound the search to 64 blocks in Geoforge worlds.
+<!-- auto -->
+- L20 class `ReplaceBlobsScanMixin` — replace_blobs features (used by mods on surface strata, e.g. Nature's Spirit terracotta/kaolin layers) scan...
+- L22 `geoforge$boundedScan(level, pos, target, cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/SinglePoolElementInvoker.java`
+Invoker: `SinglePoolElement.getTemplate`.
+<!-- auto -->
+- L10 interface `SinglePoolElementInvoker`
+- L12 `geoforge$template(manager)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/StructureBiomesMixin.java`
+Biome-specific structures also accept modded biomes of the same kind (StructureBiomes).
+<!-- auto -->
+- L14 class `StructureBiomesMixin` — Biome-specific structures also accept modded biomes of the same kind (StructureBiomes).
+- L16 `geoforge$widen(cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/StructurePlacementAccessor.java`
+Invoker: `StructurePlacement.salt`.
+<!-- auto -->
+- L8 interface `StructurePlacementAccessor`
+- L10 `geoforge$salt()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/StructureSuppressMixin.java`
+Structure sets made only of pool variants (StructureVariants) place nothing by themselves.
+<!-- auto -->
+- L13 class `StructureSuppressMixin` — Structure sets made only of pool variants (StructureVariants) place nothing by themselves.
+- L15 `geoforge$suppress(state, cx, cz, cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/StructureTemplateAccessor.java`
+Accessor: `StructureTemplate.palettes`.
+<!-- auto -->
+- L10 interface `StructureTemplateAccessor`
+- L12 `geoforge$palettes()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/StructureVariantsMixin.java`
+Structure variant pools (StructureVariants): the host's site generates one randomly picked member.
+<!-- auto -->
+- L22 class `StructureVariantsMixin` — Structure variant pools (StructureVariants): the host's site generates one randomly picked member.
+- L25 `geoforge$variant(self, entry, sm, ra)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/TemplatePieceAccessor.java`
+Accessor: `TemplateStructurePiece` template, place settings, position.
+<!-- auto -->
+- L11 interface `TemplatePieceAccessor`
+- L12 `geoforge$template()`
+- L13 `geoforge$settings()`
+- L14 `geoforge$position()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/TreelineMixin.java`
+Treeline and cliffs in Geoforge worlds: forests thin out over the last few degrees below the climatic treeline (altitude temperature, so it is lower towards the poles and on the cold side of ranges) and stop above it; no trees on rock walls. Biomes keep their vegetation below.
+<!-- auto -->
+- L25 class `TreelineMixin` — Treeline and cliffs in Geoforge worlds: forests thin out over the last few degrees below the climatic treel...
+- L27 `geoforge$result(ctx, cir)`
+- L51 `geoforge$treeline(ctx, cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/WorldDimensionsStabilityMixin.java`
+A Geoforge overworld is a supported configuration: don't flag it as "experimental" on create/load.
+<!-- auto -->
+- L13 class `WorldDimensionsStabilityMixin` — A Geoforge overworld is a supported configuration: don't flag it as "experimental" on create/load.
+- L15 `geoforge$stable(stem, cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/WorldGenRegionChunkCacheMixin.java`
+Features read and write blocks in long runs in the same chunk, and every access looks the chunk up again (through C2ME's chunk holders when it is installed). Remember the last one for all of them - blocks, fluids, heights, biomes: a region is used by one thread for one step, its chunks don't change meanwhile.
+<!-- auto -->
+- L16 class `WorldGenRegionChunkCacheMixin` — Features read and write blocks in long runs in the same chunk, and every access looks the chunk up again (t...
+- L21 `geoforge$cachedChunk(x, z, original)`
+<!-- /auto -->
+
+## `mod/src/main/java/com/geoforge/mod/mixin/dh/` — Distant Horizons mixins.
+
+### `mod/src/main/java/com/geoforge/mod/mixin/dh/ChunkEditMixin.java`
+Remembers chunks whose surface changes after generation (see LodRebuild).
+<!-- auto -->
+- L14 class `ChunkEditMixin` — Remembers chunks whose surface changes after generation (see LodRebuild).
+- L16 `geoforge$edited(pos, state, moved, cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/dh/DhMixinPlugin.java`
+The Distant Horizons mixins apply only when Distant Horizons is installed.
+<!-- auto -->
+- L12 class `DhMixinPlugin` — The Distant Horizons mixins apply only when Distant Horizons is installed.
+- L14 `shouldApplyMixin(target, mixin)`
+- L15 `onLoad(pkg)`
+- L16 `getRefMapperConfig()`
+- L17 `acceptTargets(mine, others)`
+- L18 `getMixins()`
+- L19 `preApply(t, n, m, i)`
+- L20 `postApply(t, n, m, i)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/dh/DhServerChunkMixin.java`
+Distant Horizons: don't convert server chunks that look like their generated LOD (see LodRebuild).
+<!-- auto -->
+- L17 class `DhServerChunkMixin` — Distant Horizons: don't convert server chunks that look like their generated LOD (see LodRebuild).
+- L21 `geoforge$onlyChanged(chunk, level, ci)`
+<!-- /auto -->
+
+## `mod/src/main/java/com/geoforge/mod/net/` — Client/server packets.
+
+### `mod/src/main/java/com/geoforge/mod/net/GeoNetwork.java`
+Client/server messages: S2C geoforge:world_info: the Geoforge settings of the overworld, sent on join, so the client can build (or reuse, in singleplayer) the same macro model for the in-game map; C2S geoforge:teleport: teleport request from the map (needs permission level 2, like /tp).
+<!-- auto -->
+- L22 class `GeoNetwork` — Client/server messages: <ul><li>S2C geoforge:world_info: the Geoforge settings of the overworld, sent on jo...
+- L23 `GeoNetwork()`
+- L25 record `WorldInfo`
+- L28 `type()`
+- L31 record `Teleport`
+- L35 `type()`
+- L38 `init()`
+- L49 `teleport(player, x, z)`
+- L61 `writeSettings(b, s)`
+- L69 `readSettings(b)`
+<!-- /auto -->
+
+## `mod/src/main/java/com/geoforge/mod/structure/` — Structure placement: rarity, groups, variants, biome matching, jigsaw heights, LOD structures.
+
+### `mod/src/main/java/com/geoforge/mod/structure/JigsawHeights.java`
+Reads the fixed start height of jigsaw structures that are not projected onto a heightmap.
+<!-- auto -->
+- L14 class `JigsawHeights` — Reads the fixed start height of jigsaw structures that are not projected onto a heightmap.
+- L15 `JigsawHeights()`
+- L18 `absoluteStart(s)` — Absolute start y of a non-projected jigsaw structure, or Integer.MIN_VALUE if not applicable.
+- L31 `anchor(v, projected, ctx)` — Start height of a jigsaw structure in a Geoforge world (see JigsawStartHeightMixin): v is the sampled start...
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/structure/LodStructures.java`
+Real structures for LODs, before their chunks exist.
+<!-- auto -->
+- L42 class `LodStructures` — Real structures for LODs, before their chunks exist.
+- L43 `LodStructures()`
+- L46 class `Foot` — Columns of one structure over its bounding rectangle; top = Integer.MIN_VALUE where it has no block.
+- L50 `Foot(x0, z0, w, d)`
+- L57 `put(x, y, z, s)`
+- L71 `start(overworld)`
+- L72 `stop()`
+- L73 `active()`
+- L76 `gather(x0, z0, x1, z1, step)` — Footprints of the surface structures touching a block rectangle (empty past the given LOD step).
+- L110 `build(lvl, cp)`
+- L137 `piece(p, tm, f)`
+- L162 `flatten(e)`
+- L171 `skip(s)`
+- L177 `template(t, ps, origin, f)`
+- L190 `column(feet, x0, z0, size, mats)` — Column query: [top y, base y] or null, and the top block / the block under it in mats[0] / mats[1].
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/structure/StructureBiomes.java`
+Biome-specific structures also spawn in modded biomes of the same kind: a desert temple listed for minecraft:desert also accepts any other desert the Geoforge biome source places.
+<!-- auto -->
+- L24 class `StructureBiomes` — Biome-specific structures also spawn in modded biomes of the same kind: a desert temple listed for minecraf...
+- L25 `StructureBiomes()`
+- L40 `widened(s)`
+- L42 `clear()`
+- L44 `kind(h)`
+- L50 `build(ra, picker)` — Call before the levels are created (their structure state reads Structure.biomes()).
+- L88 `similar(a, b)` — Same terrain class and close climate (for biomes without a kind tag).
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/structure/StructureGroups.java`
+Structure groups ("pools"): several structure sets (e.g. villages from different mods) share one placement grid; at each site exactly one member is picked deterministically (seed + site + group salt), among members whose structures can spawn in the biome there.
+<!-- auto -->
+- L41 class `StructureGroups` — Structure groups ("pools"): several structure sets (e.g. villages from different mods) share one placement ...
+- L42 record `Member`
+- L44 class `Group`
+- L53 `Group(id)`
+- L61 `StructureGroups()`
+- L63 — loading
+- L65 `loadJson(rm)`
+- L80 `build(ra)` — Resolve groups against the live registries.
+- L106 `clear()`
+- L108 `parse(id, o, sets)`
+- L136 `autoVillages(ra, sets, used)`
+- L152 — placement
+- L154 `isMember(p)`
+- L157 `candidate(p, seed, cx, cz, spacingMul)` — Group grid candidate chunk for the cell containing (cx,cz), with the global spacing multiplier applied.
+- L170 `settlementSuitable(elev, slope, kind, riverDist, ice, se...)` — Villages go where people settle: gentle ground below the high mountains; valleys and coasts preferred.
+- L178 `isSettlementGroup(g)`
+- L181 `siteHasMember(g, seed, cx, cz, biome)` — Whether some member of the group is placed at site chunk (cx,cz) for the given surface biome.
+- L192 `pickedHere(p, seed, cx, cz)` — True if this placement's member is the one picked at site chunk (cx,cz).
+- L211 `valid(m, biome)`
+- L216 `pick(g, h, biome)`
+- L230 `groups()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/structure/StructureRarity.java`
+Structure rarity for Geoforge worlds. A planet-sized world with 32 m blocks should not be as crowded as vanilla, so every random_spread structure set gets a spacing multiplier = global "Spacing" setting x its category's multiplier x an optional per-set override.
+<!-- auto -->
+- L37 class `StructureRarity` — Structure rarity for Geoforge worlds.
+- L38 `StructureRarity()`
+- L40 enum `Category`
+- L41 `SETTLEMENT("Settlements", 3.0, 0xFFE8C040)`
+- L42 `SURFACE(dungeons", 3.0, 0xFFE05030)`
+- L43 `UNDERGROUND("Underground", 2.0, 0xFFA070E0)`
+- L44 `WATER(coast", 2.5, 0xFF40B0F0)`
+- L50 `Category(label, def, color)`
+- L51 `key()`
+- L54 record `SetInfo`
+- L55 record `Site`
+- L67 `file()`
+- L69 `load()`
+- L91 `save()`
+- L120 `clamp(v)`
+- L122 `category(c)`
+- L127 `setCategory(c, v)`
+- L133 `mul(p)` — Multiplier for a placement (category x set override); 1 for unknown placements or outside Geoforge worlds.
+- L138 `sets()`
+- L141 `build(ra)` — Classify all structure sets of the live registries.
+- L164 `rebuildMultipliers()`
+- L170 `clear()`
+- L172 `classify(setId, structures)`
+- L202 — preview
+- L208 `sites(level, x0, z0, x1, z1, limit)` — Structure sites (placement chunks whose biome suits one of the set's structures) in a game-coordinate recta...
+- L215 interface `SurfaceBiome`
+- L216 interface `DepthBiome`
+- L217 interface `Datum`
+- L223 `sites(state, possible)` — Sites in a rectangle, for any biome lookup (the world-creation preview has no level).
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/structure/StructureVariants.java`
+Variant pools for structures that other mods replace in code (YUNG's strongholds, mineshafts, fortresses, monuments) or by overriding the vanilla file: the host structure keeps its vanilla placement, and at each of its sites one of host + variants is picked at random. The variants' own structure sets are switched off.
+<!-- auto -->
+- L29 class `StructureVariants` — Variant pools for structures that other mods replace in code (YUNG's strongholds, mineshafts, fortresses, m...
+- L30 record `Pool`
+- L36 `StructureVariants()`
+- L38 `loadJson(rm)`
+- L50 `build(ra)`
+- L83 `clear()`
+- L85 `suppressed(p)`
+- L88 `poolOf(s)` — The pool hosted by this structure, or null.
+- L91 `order(p, seed, cx, cz)` — Members in the order to try at this site: a random first pick, then the others (if the pick's biomes don't ...
+<!-- /auto -->
+
+## `mod/src/main/java/com/geoforge/mod/world/` — **Chunk generation:** GeoChunkGenerator plus its passes (surface, caves, ores, decoration, roads, snow, trees) and per-world state.
+
+### `mod/src/main/java/com/geoforge/mod/world/CarveGuard.java`
+Per-thread guard used while Geoforge runs the vanilla carvers: blocks may not be carved within a few blocks of the surface, except where caves really open: a share of carver starts (many in limestone, few in soft sediments) may break through, and only where the ground lets a passage meet daylight - valley sides and cliff feet, where a level passage runs out of the slope, and in karst also dolines on flat ground.
+<!-- auto -->
+- L9 class `CarveGuard` — Per-thread guard used while Geoforge runs the vanilla carvers: blocks may not be carved within a few blocks...
+- L20 `get()`
+- L21 `set(g)`
+- L24 `blocked(x, y, z)` — True if carving at (x,y,z) must be refused.
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/Caverns.java`
+Deep cave system (runs after the vanilla carvers). Caves grow with depth below the local datum: small chambers from ~60 blocks down, large halls a few hundred blocks down, and enormous caverns (hundreds of blocks across and 100+ tall) around the middle of the crust, shrinking again towards bedrock.
+<!-- auto -->
+- L21 class `Caverns` — Deep cave system (runs after the vanilla carvers).
+- L22 `Caverns()`
+- L27 `apply(gen, chunk, datum)`
+- L140 `rock(st)`
+- L146 class `Carver` — Turns rock blocks of one section at a time into air.
+- L152 `open(s)`
+- L159 `carve(x, y, z)`
+- L181 `octaves(seed, n)`
+- L187 `fbm3(oct, x, y, z)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/Datum.java`
+Thread-local "current datum" (game y of the local base level). While set, vertical anchors resolve relative to a virtual vanilla column centred on the datum (see VerticalAnchorMixin).
+<!-- auto -->
+- L7 class `Datum` — Thread-local "current datum" (game y of the local base level).
+- L8 `Datum()`
+- L13 `get()`
+- L16 `set(y)` — Sets the datum and returns the previous value (restore it in a finally block).
+- L23 `restore(prev)`
+- L26 `offset()` — Offset to add to a vanilla absolute y (vanilla sea level 63 maps onto the datum).
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/DeepDecoration.java`
+Cave-biome decoration below the vanilla column. Vanilla features resolve their height ranges against a virtual 384-block vanilla column around the datum, but Geoforge's underground is ~1000 blocks deep, so lush caves, dripstone, deep dark and modded cave biomes deeper than ~130 blocks below the datum stayed bare.
+<!-- auto -->
+- L32 class `DeepDecoration` — Cave-biome decoration below the vanilla column.
+- L33 `DeepDecoration()`
+- L39 record `Plan`
+- L42 `plan(gen, level)`
+- L84 `apply(gen, level, chunk, datum)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/DeepOres.java`
+Ores of the deep crust. Vanilla's ore features keep their own curves (diamonds are best around y -59 in lowlands) and end 127 blocks below the datum. Below them there is only a thin scatter, until magma appears in the rock: from there every ore gets more and more common down to bedrock.
+<!-- auto -->
+- L25 class `DeepOres` — Ores of the deep crust.
+- L26 `DeepOres()`
+- L37 `soft(r)` — Regional richness; beyond 4 (ore districts) it counts less, so a district doesn't turn into solid ore down ...
+- L40 record `Ore`
+- L53 `apply(gen, chunk, datum)`
+- L100 `vein(secs, ore, cx, cy, cz, x0, z0, minY, h)` — A compact, irregular clump: a walk that keeps turning back to its centre.
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/FastFeatures.java`
+Direct versions of the few decoration features that cost the most. They reach their look by brute force - thousands of overlapping blobs, noisy spheres or simulated spreading per chunk; the result (a lined cave, a replaced rock layer, sculk patches) is drawn here in one pass over the chunk's own blocks.
+<!-- auto -->
+- L41 class `FastFeatures` — Direct versions of the few decoration features that cost the most.
+- L42 `FastFeatures()`
+- L47 enum `Kind`
+- L49 record `Plan`
+- L54 class `Work` — Per chunk being decorated: what is done already, and the cave air of the chunk and one column around it.
+- L65 `begin(chunk, datum)`
+- L73 `finish(level)` — After the deep decoration: deep parts whose slab was skipped there.
+- L79 `end()`
+- L85 `handle(pf, level, origin, random, deep)` — Runs the direct version if there is one; true = the original must not run.
+- L102 `plan(pf, level)`
+- L135 — rock layers
+- L137 `layer(w, level, pf, p)` — ------------------------------------------------------------------ rock layers Replaces the target rocks fr...
+- L177 `oreLayer(w, level, p, random)` — Big "ore" blobs strewn on the surface to change the bedrock: an uneven skin of the new rock.
+- L195 — caves
+- L198 `col(x, z)`
+- L201 `mask(w, level)` — One bit per block of underground air, for the chunk and the columns next to it (read only).
+- L238 `airColumns(sec, w)` — Air of a whole section as 16 bits per column, read in storage order; false if it has a global palette.
+- L251 `bits(w, col, y0)` — 16 bits of a column starting at bit y0 (may be negative or past the end: no air there).
+- L260 `lostBlocks()`
+- L272 `lostCaves(w, level, deep)` — YUNG's lost caves: sand on the floors with sandstone below, layered sandstone in walls and ceilings.
+- L309 `biome(level, id)`
+- L316 `sculk(w, level, deep)` — Deep dark: patches of sculk on floors, walls and ceilings, veins around them, sensors, shriekers and cataly...
+- L358 `veins(w, secs, x, yy, z)` — Veins on the open faces of a block (they sit in the air next to it); only inside the chunk.
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/FeatureBudget.java`
+Per-feature try budget in Geoforge worlds.
+<!-- auto -->
+- L15 class `FeatureBudget` — Per-feature try budget in Geoforge worlds.
+- L16 `FeatureBudget()`
+- L21 `current()`
+- L24 `enter(pf, level)` — Sets the factor for the feature about to run; returns the previous one (restore in finally).
+- L42 `pointless(pf, level, pos)` — True if the feature cannot place anything in this chunk: Blooming Nature's puddles make 3744 tries per chun...
+- L58 `set(f)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/GeoChunkGenerator.java`
+Geoforge planet generator. Extends NoiseBasedChunkGenerator (made extendable via access widener) so carvers (CarvingContext) and mods that expect a noise generator keep working, but replaces terrain fill, biomes, surface and heights with the macro-model driven implementation.
+<!-- auto -->
+- L47 class `GeoChunkGenerator` — Geoforge planet generator.
+- L64 `GeoChunkGenerator(settings, biomes, noise)`
+- L72 `settings()`
+- L74 `biomesForCodec()`
+- L76 `geoBiomes()`
+- L79 `effectiveSettings()` — Settings with the effective seed (explicit seed, or the world seed when 0).
+- L84 `model()`
+- L99 — dune fields only in sandy biomes
+- L104 `isSandy(h)` — True for biomes whose surface is loose sand (vanilla desert, sandy modded deserts and dune biomes).
+- L111 `installSandMask(m)`
+- L127 `initSeed(seed)` — Called with the world seed before any generation; kicks off the model build.
+- L137 `codec()`
+- L140 `createState(lookup, randomState, seed)`
+- L146 — per-thread scratch
+- L147 class `Scratch` — ------------------------------------------------------------------ per-thread scratch
+- L158 `sampler()`
+- L165 `datumAt(gx, gz)`
+- L172 `siteTerrain(gx, gz)` — Surface biome at a game position, or null if no Geoforge world is active.
+- L181 `surfaceBiomeAt(gx, gz)`
+- L190 — dimensions
+- L191 `getMinY()` — ------------------------------------------------------------------ dimensions
+- L192 `getGenDepth()` — ------------------------------------------------------------------ dimensions
+- L193 `getSeaLevel()` — ------------------------------------------------------------------ dimensions
+- L196 `getSpawnHeight(level)`
+- L200 — biomes
+- L202 `createBiomes(randomState, blender, sm, chunk)` — ------------------------------------------------------------------ biomes
+- L258 — terrain fill
+- L264 `fillFromNoise(blender, randomState, sm, chunk)`
+- L340 — surface
+- L342 `buildSurface(region, sm, randomState, chunk)` — ------------------------------------------------------------------ surface
+- L454 `alpineFlowersAndFalls(chunk, cs, m, seed, snow, province, c...)` — Alpine meadows get flowers just below and above the treeline; and where a rock wall drops into a humid vall...
+- L509 — carvers (datum per start chunk)
+- L511 `applyCarvers(region, seed, randomState, biomeManager)` — ------------------------------------------------------------------ carvers (datum per start chunk)
+- L604 `skipCarver(h)`
+- L614 `disableCarver(h, ex)`
+- L620 class `LavaLevel`
+- L628 class `GeoCarvingContext` — Carving context that answers top materials from our surface table instead of vanilla surface rules.
+- L629 `GeoCarvingContext(gen, ra, h, rs)`
+- L634 `topMaterial(Function<BlockPos, biome, chunk, pos,...)`
+- L641 — features & structures with datum
+- L643 `applyBiomeDecoration(level, chunk, sm)` — ------------------------------------------------------------------ features & structures with datum
+- L674 `createStructures(ra, state, sm, chunk, tm)`
+- L684 — heights
+- L686 `getBaseHeight(x, z, type, level, rs)` — ------------------------------------------------------------------ heights
+- L696 `getBaseColumn(x, z, level, rs)`
+- L710 `addDebugScreenInfo(list, rs, pos)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/GeoCodecs.java`
+Codec for GeoSettings (stored in level.dat inside the generator).
+<!-- auto -->
+- L9 class `GeoCodecs` — Codec for GeoSettings (stored in level.dat inside the generator).
+- L10 `GeoCodecs()`
+- L12 record `MapSize`
+- L13 record `Spawn`
+- L14 record `Resources`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/GeoState.java`
+Process-wide state for the active Geoforge world (one integrated/dedicated server at a time).
+<!-- auto -->
+- L6 class `GeoState` — Process-wide state for the active Geoforge world (one integrated/dedicated server at a time).
+- L7 `GeoState()`
+- L15 `datumOffset(gx, gz)` — datum - 63 at a game position (0 when not in a Geoforge world).
+- L22 `reset()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/Geothermal.java`
+Geothermal post-pass (after carvers and ores): with depth below the datum and the local geothermal factor, replaces stone/deepslate with magma and fills deep cave air with lava. Only touches its own chunk.
+<!-- auto -->
+- L16 class `Geothermal` — Geothermal post-pass (after carvers and ores): with depth below the datum and the local geothermal factor, ...
+- L17 `Geothermal()`
+- L26 `factor(m, bx, bz)` — Local geothermal factor 0.5..1.5 (times the strength setting), at a block position.
+- L31 `lift(factor)` — Blocks the zone is lifted in hot crust (0 in normal and cold crust).
+- L34 `magmaY(m, bx, bz)` — Level where magma starts to appear in the rock at a block position.
+- L37 `lavaY(m, bx, bz)` — Top of the lava zone at a block position (Integer.MIN_VALUE when geothermal is off).
+- L45 `exposed(sec, x, y, z)`
+- L51 `open(s)`
+- L53 `apply(gen, chunk, datum)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/KarstRivers.java`
+Water under limestone (after the carvers, own chunk only): underground rivers winding at the regional water table, a few blocks deep with an air gap and dripstone above; where the ground dips close to them the roof is gone (karst windows) and where they meet a valley side they spill out as springs.
+<!-- auto -->
+- L23 class `KarstRivers` — Water under limestone (after the carvers, own chunk only): underground rivers winding at the regional water...
+- L24 `KarstRivers()`
+- L31 `apply(gen, chunk, datum)`
+- L57 — cenotes
+- L78 — underground rivers
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/LavaTubes.java`
+Lava tubes on the flanks of shield and strato volcanoes: drained lava channels a few blocks under the surface, running from near the summit down the slope (Hawaii, Iceland, Lanzarote). Basalt-lined, with collapsed skylights.
+<!-- auto -->
+- L15 class `LavaTubes` — Lava tubes on the flanks of shield and strato volcanoes: drained lava channels a few blocks under the surfa...
+- L16 `LavaTubes()`
+- L21 `apply(gen, chunk, cs)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/ModelCache.java`
+Builds (once) and caches world models keyed by the macro settings hash. The model is a deterministic function of the settings, so client and server rebuild identical models independently.
+<!-- auto -->
+- L15 class `ModelCache` — Builds (once) and caches world models keyed by the macro settings hash.
+- L16 `ModelCache()`
+- L24 `key(s)` — Macro data depends only on the macro hash; spawn/biome/structure settings are applied by a cheap wrapper.
+- L26 `request(s)`
+- L36 `get(s)` — Blocks until the model is available.
+- L40 `isReady(s)`
+- L45 `cacheDir()`
+- L49 `build(s)`
+- L82 `prune()` — Keep the four most recent cached models.
+- L90 `build0(s, t0)`
+- L105 `clear()` — Drop models no longer needed (e.g. after leaving a world) to free memory.
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/OreContext.java`
+Per-thread decoration context so the ore wrapper knows which chunk/model it is decorating.
+<!-- auto -->
+- L14 class `OreContext` — Per-thread decoration context so the ore wrapper knows which chunk/model it is decorating.
+- L24 `OreContext(model, mapX, mapZ)`
+- L26 `set(m, gameX, gameZ)`
+- L27 `clear()`
+- L28 `get()`
+- L38 `isSurfaceLavaLake(pf, level)` — True for the vanilla (and look-alike) surface lava lake placed features.
+- L54 `categoryOf(pf)` — Ore category of a placed feature, or null when it is not an ore feature.
+- L59 `compute(pf)`
+- L73 `skipCliffPaint(pf, level)` — Features that paint other rock onto exposed cliffs (Nature's Spirit's *_cliff: terracotta, granite, kaolin....
+- L90 `multiplier(c)` — Ore attempt multiplier for this chunk (orePerOre overrides applied by OreOverrides).
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/OreOverrides.java`
+Optional per-ore-category multipliers from config/geoforge/ores.json, e.g. {"diamond": 0.5, "coal": 2}. Written with defaults on first load. Applied on top of province richness (the 15% floor still applies first).
+<!-- auto -->
+- L18 class `OreOverrides` — Optional per-ore-category multipliers from config/geoforge/ores.json, e.g. {"diamond": 0.5, "coal": 2}.
+- L25 `OreOverrides()`
+- L27 `factor(c)`
+- L29 `load()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/Perf.java`
+Lightweight per-stage timing counters (nanoseconds).
+<!-- auto -->
+- L6 class `Perf` — Lightweight per-stage timing counters (nanoseconds).
+- L7 `Perf()`
+- L14 `record(stage, nanos)`
+- L19 `report()`
+- L36 `feature(pf, nanos)`
+- L39 `topFeatures(n, java.util.function.Function<Object...)` — Top-n features by total time, ids resolved through the given registry lookup.
+- L46 `reset()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/PlacementLoop.java`
+Walks a placed feature's modifiers with plain loops. Vanilla chains them as flat-mapped streams, thousands of short-lived ones per chunk. The order is the stream's (each position goes all the way through before the next one is drawn), so the random numbers and the result are the same.
+<!-- auto -->
+- L25 class `PlacementLoop` — Walks a placed feature's modifiers with plain loops.
+- L26 `PlacementLoop()`
+- L31 `run(ConfiguredFeature<?, feature, mods, i...)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/Roads.java`
+Country roads between settlements. Village sites come from the settlement group's placement grid (same choice as the structure itself: grid candidate, terrain suitability, a member that fits the biome).
+<!-- auto -->
+- L25 class `Roads` — Country roads between settlements.
+- L26 `Roads()`
+- L33 `clear()`
+- L35 `sampler(m)`
+- L41 `settlements()`
+- L47 `site(gen, g, seed, mul, k, l)` — Village site (block x,z) of grid cell (k,l), or null.
+- L64 `paint(gen, chunk, cs, seed)` — Paint the roads crossing this chunk.
+- L131 `sitesIn(gen, seed, x0, z0, x1, z1, margin)` — Village sites {x, z, k, l} whose centre lies in the block rectangle grown by margin (LODs).
+- L146 `pathsIn(gen, seed, x0, z0, x1, z1)` — Routed road polylines crossing the block rectangle (same routes the chunks paint; LODs).
+- L172 `debugSummary(gen, seed, x, z, r)` — Dev summary: village sites and road links within r grid cells of a block position.
+- L201 `nearest(gen, g, seed, mul, a, maxD)`
+- L213 `route(m, a, b)` — A* route on a 32-block grid between two sites; returns a smoothed polyline {x0,z0,x1,z1,...} or empty.
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/SelfTest.java`
+Dev self-test (-Dgeoforge.selftest=radiusChunks[,centerX,centerZ]): generates a square of chunks to FULL, reports timings, writes a top-down PNG and biome histogram, then stops the server.
+<!-- auto -->
+- L24 class `SelfTest` — Dev self-test (-Dgeoforge.selftest=radiusChunks[,centerX,centerZ]): generates a square of chunks to FULL, r...
+- L25 `SelfTest()`
+- L28 `oreReport(level, cx0, cz0, r)` — Counts ore blocks in the fully decorated inner chunks and logs them next to the province multipliers.
+- L65 `caveReport(level, cx0, cz0, r)` — Air fraction per 100-block depth band below the datum, and surface breaches, over the inner chunks.
+- L148 `groundReport(level, gen, cx0, cz0, r)` — Snow depth and ice, white ground in chunks vs LOD, rock over geodes, hot rock by depth.
+- L223 `oreDepthReport(level, cx, cz, r)` — Ores by height: blocks per 10 000 rock blocks, and how much of it is exposed in caves; plus what lines spec...
+- L303 `slice(level, cx, cz, r)` — Picture: a vertical cut through the world from the surface to bedrock, caves black, ores in bright colours.
+- L324 `mouthReport(level, gen, cx, cz, r)` — Cave mouths: ground that is missing where the terrain model has it, and whether water stands at the edge.
+- L350 `sideBySide(level, gen, cx, cz, r)` — Picture: real chunks (left) and the LOD generated for the same ground (right), from above.
+- L384 `lodEditTest(level, cx, cz)` — Distant Horizons chunk filter: which changes mark a chunk for conversion.
+- L404 `biomeCensus(level, cx0, cz0)` — Surface biome histogram over the whole map (land only) plus a local 250 km square.
+- L424 `structureReport(level, cx0, cz0, r)` — Counts structure starts (STRUCTURE_STARTS status only, cheap) in a (2r+1)^2 chunk square.
+- L456 `travel(server, speeds, radius)` — Travel benchmark (-Dgeoforge.selftest.travel=speeds): a simulated player flies in a straight line at each s...
+- L538 `treeReport(level, gen, cx0, cz0, r)` — Tree cover of the real (decorated) chunks against the LOD of the same ground, per biome: share of columns u...
+- L543 `treeSurvey(level, gen, n)` — Tree survey (-Dgeoforge.selftest.treeSites=n): the tree report over n random land sites, per biome.
+- L579 `lodStructureReport(level, cx0, cz0, r)` — LOD structures vs the real chunks: footprints found, build time, and how well the LOD column tops match.
+- L628 `treeReport(level, gen, cx0, cz0, r, Map<String, ...)`
+- L723 `dhBench(server)` — DH LOD benchmark (-Dgeoforge.selftest.dhbench=true): time the LOD computation per detail level.
+- L751 `loadAll(server, level, cx, cz, r)` — Request a square of chunks at once and wait for all of them.
+- L761 `cpuTime()`
+- L765 `run(server)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/SnowModel.java`
+Where snow lies. Not a height cut-off: a score from the temperature at true altitude and dryness, then terrain: steep faces shed snow (bare rock walls), pole-facing (shaded) slopes keep more, convex crests are wind-scoured, hollows and couloirs collect drifts, plus small-scale patchiness.
+<!-- auto -->
+- L16 class `SnowModel` — Where snow lies.
+- L17 `SnowModel()`
+- L26 `score(m, gx, gz, y, slope, curv, dhdz, seed)` — @param slope  rise per block (max of the two axes' central differences) @param curv   Laplacian of the surf...
+- L50 `layers(score, onLeaves)` — Snow layers (1-8) lying on a column with this score: a dusting at the snow line, knee-deep drifts in cold c...
+- L57 `deepen(level, chunk)` — After the vanilla freeze step: turn its single snow layers into real snow depth.
+- L84 `put(cx, cz, scores)`
+- L88 `get(cx, cz)`
+- L89 `drop(cx, cz)`
+- L90 `clear()`
+- L92 `key(cx, cz)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/Springs.java`
+Springs in cave walls where they form, replacing vanilla's random water and lava springs (see OreContext): water: rain soaking down through the rock runs out of the walls of passages above the water table - common under wet country, most of all in limestone, absent under deserts and permafrost; lava: only in hot rock - the band above the lava zone (Geothermal) and the roots of volcanic arcs and hotspots.
+<!-- auto -->
+- L28 class `Springs` — Springs in cave walls where they form, replacing vanilla's random water and lava springs (see OreContext): ...
+- L29 `Springs()`
+- L33 `apply(gen, level, chunk, datum)`
+- L106 `isRock(s)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/SurfaceBuilder.java`
+Surface materials per biome (table override -> built-in defaults by biome id/tags), plus climate/slope rules.
+<!-- auto -->
+- L22 class `SurfaceBuilder` — Surface materials per biome (table override -> built-in defaults by biome id/tags), plus climate/slope rules.
+- L23 `SurfaceBuilder()`
+- L26 record `Spec` — cover: 0 open, 1 conifer forest, 2 broadleaf forest, 3 dry country (ground-cover patches).
+- L41 `spec(h, picker)`
+- L47 `block(id, def)`
+- L52 `build(h, picker)`
+- L94 `column(m, spec, cs, idx, gx, gz, slope, out,...)` — Materials for one column.
+- L102 `column(m, spec, cs, idx, gx, gz, slope, out,...)` — As above, with terrain inputs for the snow model (see SnowModel); the snow score is written to snowOut[0] w...
+- L251 `iceLayer(d, thick, jitter)` — Block of an ice sheet d blocks below its surface: wind-packed snow, then glacier ice, old blue ice at depth.
+- L256 — rock exposures
+- L274 `peakRock(sp)`
+- L277 `hornProvince(gx, gz, seed)` — Palette of the peaks and towers around a place: one rock per group of peaks, with ragged contacts.
+- L287 `rockProvince(lith, hard, arc)` — Rock province of a chunk: 0 limestone, 1 crystalline, 2 schist, 3 volcanic (columnar basalt), 4 chalk.
+- L294 `outcrop(sp, gx, gz, m, hsh)` — Rock of granite tors and inselbergs (red arkose in deserts, grey granite elsewhere, lichen in wet country).
+- L303 `wallRock(province, sp, gx, y, gz, seed, m)` — Rock on an exposed wall: the landform's own rock where it has one, else the province's strata.
+- L314 `polygon(gx, gz, seed)` — Frost-sorted polygons (~5 blocks): 0 = stony trough on the cell border, 1/2 = moss or grass centre.
+- L333 `rock(province, gx, y, gz, seed)` — Bedrock exposed on a cliff or steep wall at (gx, y, gz): folded and tilted beds 2-9 blocks thick, each bed ...
+- L351 `scree(province, h)` — Talus/scree at the foot of rock walls.
+- L358 `band(y, seed)`
+- L364 `temperatureAt(m, gx, y, gz)` — Height-adjusted temperature helper for logging/debug.
+- L368 `lapse()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/SurfaceDetails.java`
+Small things placed with the surface, inside the chunk only (no neighbours needed): boulders on scree and slide debris, charred snags and fallen trunks in burns and windthrow, palms and reeds at oases, coral, kelp and seagrass on the sea floor, bubbling hot springs and geyser vents, fumarole pits, and basalt column steps on volcanic shores.
+<!-- auto -->
+- L19 class `SurfaceDetails` — Small things placed with the surface, inside the chunk only (no neighbours needed): boulders on scree and s...
+- L20 `SurfaceDetails()`
+- L28 `apply(chunk, cs, m, seed, province, scree, ...)`
+- L66 `coldLog(m, gx, gz)`
+- L70 `air(c, p, x, y, z)`
+- L73 `boulder(c, p, gx, y, gz, province, m, h)` — A fallen rock: one block, or a 2-3 block cluster, of the local rock; mossy in wet country.
+- L86 `snag(c, p, gx, y, gz, h)` — A dead, charred trunk left standing after a fire.
+- L95 `log(c, p, x, z, bx, bz, cs, h, wood, root...)` — A fallen trunk lying on the ground (3-6 blocks), with an upturned root plate after a windthrow.
+- L117 `oasis(c, p, x, z, bx, bz, cs, h, u)` — Date palms around the spring, reeds at the water's edge.
+- L133 `palm(c, p, gx, y, gz, h)`
+- L152 `fumarole(c, p, gx, y, gz)` — Sulphur-crusted pit with glowing rock at the bottom.
+- L159 `geyser(c, p, gx, y, gz)` — Geyser vent: a sinter cone with a water-filled throat bubbling from below.
+- L170 `bubbles(c, p, gx, y, gz, wy)` — Hot spring vents: rising bubbles from the pool floor.
+- L179 `kelp(c, p, gx, y, gz, depth, h)`
+- L187 `seagrass(c, p, gx, y, gz, depth, h)`
+- L195 `causeway(c, p, gx, y, gz, seed)` — Polygonal basalt columns stepping down to the sea (Giant's Causeway, Staffa).
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/TravelGovernor.java`
+Keeps fast travel (elytra, vehicles, modded aircraft at up to 100+ blocks/s) inside what chunk generation can supply, so a player never outruns the world and the server never piles up half-generated chunks until it runs out of memory.
+<!-- auto -->
+- L34 class `TravelGovernor` — Keeps fast travel (elytra, vehicles, modded aircraft at up to 100+ blocks/s) inside what chunk generation c...
+- L35 `TravelGovernor()`
+- L40 record `Track`
+- L44 `load()`
+- L70 `reset()`
+- L72 `lowMemory()`
+- L78 `tick(server)`
+- L130 `slow(p, mover, factor)`
+- L139 `hold(p, mover, safe)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/TreeCalibration.java`
+How many tree placements really reach the tree feature, per biome and tree type, per chunk of that biome's ground.
+<!-- auto -->
+- L22 class `TreeCalibration` — How many tree placements really reach the tree feature, per biome and tree type, per chunk of that biome's ...
+- L23 `TreeCalibration()`
+- L35 `rejected(b, tc)` — The cover factor (treeline, stand age, disturbance, walls) refused the placement.
+- L38 `placed(b, tc)` — The tree feature grew the tree.
+- L43 `counters(b, tc)`
+- L56 `success(b, tc)` — Measured share of placements the tree feature completes once the cover factor let them through (the ground ...
+- L63 `sum(Map<String, m, k)`
+- L66 `treeKey(tc)` — Stable key of a tree type: trunk and leaves blocks plus the trunk height range.
+- L77 `key(tc)`
+- L79 `biomeId(b)`
+- L82 `area(b, chunks)` — A decorated chunk's ground: share of its surface per biome (16 samples).
+- L85 `tried(b, tc)` — A tree placement reached the tree feature (before Geoforge's cover factors).
+- L90 `area(b)` — Chunks of the biome's ground decorated so far.
+- L97 `perChunk(b, tc, minArea)` — Measured placements of a tree type per chunk of the biome's ground, or NaN when not enough is known yet.
+- L104 `file()`
+- L106 `load()`
+- L125 `save()` — Saves the counts (server stop).
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/TreeMask.java`
+Per-chunk tree cover factors (ColumnSampler.treeF: stand age, burns, windthrow, avalanche tracks, bogs) kept from surface building to decoration, where the tree mixin thins vanilla and modded trees with them.
+<!-- auto -->
+- L9 class `TreeMask` — Per-chunk tree cover factors (ColumnSampler.treeF: stand age, burns, windthrow, avalanche tracks, bogs) kep...
+- L10 `TreeMask()`
+- L17 `put(cx, cz, f)`
+- L23 `at(x, z)` — Factor at a block position, or NaN when the chunk's mask is not known (saplings, chunks from older sessions).
+- L28 `drop(cx, cz)`
+- L30 `key(cx, cz)`
+<!-- /auto -->
+
+## `mod/src/main/resources/` — Mod metadata and mixin configs.
+
+### `mod/src/main/resources/fabric.mod.json`
+Mod metadata: entrypoints (`main` Geoforge, `client` GeoforgeClient, `halcyon:climate` GeoClimateProvider), mixin configs, access widener, dependencies.
+
+### `mod/src/main/resources/geoforge.client.mixins.json`
+Client mixins (world creation "Customize" button).
+
+### `mod/src/main/resources/geoforge.dh.mixins.json`
+Distant Horizons mixins (plugin `DhMixinPlugin` applies them only when DH is present).
+
+### `mod/src/main/resources/geoforge.mixins.json`
+Common mixins (worldgen, structures, placements, anchors).
+
+## `mod/src/main/resources/data/geoforge/dimension_type/` — Overworld dimension type for the planet (taller build range).
+
+### `mod/src/main/resources/data/geoforge/dimension_type/planet.json`
+Planet overworld dimension type: logical height 2080 (tall build range), skylight, overworld effects.
+
+## `mod/src/main/resources/data/geoforge/geoforge/biomes/` — Biome compatibility tables (datapack-overridable), one per namespace: which classifier slots each biome fills. Loaded by `biome/BiomeTable.java`.
+
+### `mod/src/main/resources/data/geoforge/geoforge/biomes/bloomingnature.json`
+Data file (see the directory note).
+
+### `mod/src/main/resources/data/geoforge/geoforge/biomes/minecraft.json`
+Data file (see the directory note).
+
+### `mod/src/main/resources/data/geoforge/geoforge/biomes/natures_spirit.json`
+Data file (see the directory note).
+
+## `mod/src/main/resources/data/geoforge/geoforge/structure_groups/` — Structure groups: sets that share one grid and pick one member per site (`structure/StructureGroups.java`).
+
+### `mod/src/main/resources/data/geoforge/geoforge/structure_groups/desert_pyramids.json`
+Data file (see the directory note).
+
+### `mod/src/main/resources/data/geoforge/geoforge/structure_groups/igloos.json`
+Data file (see the directory note).
+
+### `mod/src/main/resources/data/geoforge/geoforge/structure_groups/jungle_temples.json`
+Data file (see the directory note).
+
+### `mod/src/main/resources/data/geoforge/geoforge/structure_groups/villages.json`
+Data file (see the directory note).
+
+### `mod/src/main/resources/data/geoforge/geoforge/structure_groups/witch_huts.json`
+Data file (see the directory note).
+
+## `mod/src/main/resources/data/geoforge/geoforge/structure_variants/` — Variant pools for structures mods replace in code (`structure/StructureVariants.java`).
+
+### `mod/src/main/resources/data/geoforge/geoforge/structure_variants/fortresses.json`
+Data file (see the directory note).
+
+### `mod/src/main/resources/data/geoforge/geoforge/structure_variants/mesa_mineshafts.json`
+Data file (see the directory note).
+
+### `mod/src/main/resources/data/geoforge/geoforge/structure_variants/mineshafts.json`
+Data file (see the directory note).
+
+### `mod/src/main/resources/data/geoforge/geoforge/structure_variants/ocean_monuments.json`
+Data file (see the directory note).
+
+### `mod/src/main/resources/data/geoforge/geoforge/structure_variants/strongholds.json`
+Data file (see the directory note).
+
+## `mod/src/main/resources/data/geoforge/tags/worldgen/biome/`
+
+### `mod/src/main/resources/data/geoforge/tags/worldgen/biome/candidates.json`
+Biome tag: every biome the biome picker may place.
+
+## `mod/src/main/resources/data/geoforge/worldgen/world_preset/` — The `geoforge:planet` world preset (generator + biome source).
+
+### `mod/src/main/resources/data/geoforge/worldgen/world_preset/planet.json`
+World preset `geoforge:planet`: overworld uses generator and biome source `geoforge:planet` over the `#geoforge:candidates` biomes.
+
+## `mod/src/main/resources/data/minecraft/tags/worldgen/world_preset/`
+
+### `mod/src/main/resources/data/minecraft/tags/worldgen/world_preset/normal.json`
+Adds `geoforge:planet` to the vanilla `normal` world preset tag (shows in the world type list).
