@@ -69,6 +69,8 @@ public final class GeoAtmosphereProvider implements AtmosphereProvider {
         out.groundY = (float) s.groundY;
         out.waterFraction = (float) s.waterFraction;
         out.vegetation = (float) s.vegetation;
+        out.instability = (float) s.instability;
+        out.inversion = (float) s.inversion;
     }
 
     /** Real surface and water heights from Geoforge's column sampler (the same one the chunk generator and LODs use). */

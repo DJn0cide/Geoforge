@@ -33,6 +33,13 @@ public final class AtmosphereSample {
     public float waterFraction;
     /** Tree cover density 0..1 (more fog over forests). */
     public float vegetation;
+    /**
+     * Convective potential 0..1: how readily the air builds towering clouds (warm humid unstable air; 1 in storms).
+     * Climatological, without the daily cycle: the renderer adds afternoon heating itself.
+     */
+    public float instability;
+    /** Strength of a capping temperature inversion 0..1 (marine layers, subtropical highs, polar air): flat stratiform decks. */
+    public float inversion;
 
     /** Weather band: 0 clear, 1 light rain, 2 rain, 3 storm. */
     public static int band(float w) { return w < LIGHT_RAIN ? 0 : w < RAIN ? 1 : w < STORM ? 2 : 3; }
@@ -44,5 +51,6 @@ public final class AtmosphereSample {
         frontal = o.frontal; temperatureC = o.temperatureC; humidity = o.humidity;
         windX = o.windX; windZ = o.windZ; windHighX = o.windHighX; windHighZ = o.windHighZ;
         groundY = o.groundY; waterFraction = o.waterFraction; vegetation = o.vegetation;
+        instability = o.instability; inversion = o.inversion;
     }
 }

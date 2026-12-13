@@ -21,7 +21,7 @@ the path or symbol** (`grep -n "WeatherField" CODEMAP.md`) and open the source a
 | Rivers and lakes | `core/model/HydroL1.java`, `sim/Hydrology.java` |
 | Height/water of any column at runtime | `core/model/ColumnSampler.java` |
 | Biome choice | `core/model/BiomeClassifier.java` -> `mod/biome/BiomePicker.java` + `BiomeTable.java` (+ data `geoforge/biomes/*.json`) |
-| Local weather: weather float + bands, sky cover, fronts, wind aloft, water/vegetation | `core/model/WeatherField.java`; client access `client/weather/GeoWeather.java`; `/gweather` in `GeoforgeClient.java` |
+| Local weather: weather float + bands, sky cover, fronts, wind aloft, water/vegetation, instability/inversion (cloud types) | `core/model/WeatherField.java`; client access `client/weather/GeoWeather.java`; `/gweather` in `GeoforgeClient.java` |
 | Halcyon bridge, planet radius, terrain heights for fog | `client/compat/halcyon/GeoAtmosphereProvider.java` (entrypoint `halcyon:atmosphere`), API copy in `mod/src/halcyonApi/` |
 | Chunk generation entry | `mod/world/GeoChunkGenerator.java` |
 | Surface blocks, snow, trees, treeline | `world/SurfaceBuilder.java`, `SnowModel.java`, `TreeMask.java`, `TreeCalibration.java`, `mixin/TreelineMixin.java` |
@@ -506,26 +506,26 @@ Local weather at any column and time, deterministic in seed/position/time. Prima
 - L20 class `WeatherField` — Local weather at any world column and time: where it rains, where storms build, how damp the air is right now.
 - L35 `band(w)` — Band of a weather float: 0 clear, 1 light rain, 2 rain, 3 storm.
 - L43 class `Sample` — One sample: what the renderer reads.
-- L75 `WeatherField(model)`
-- L96 `mixRaw(gx, gz, u, v, seconds)`
-- L102 `systems(gx, gz, u, v, seconds)` — each layer = the same map sampled twice, the second time rotated ~37 degrees and 1.618x larger: the two rep...
-- L107 `cells(gx, gz, u, v, seconds)`
-- L112 `stretch(sumOfTwo)`
-- L116 `flatten(x)` — Raw blend value to its rank 0..1 (binary search in the measured quantiles).
-- L125 `model()`
-- L128 `sample(gx, gz, seconds, out)` — Weather at game coordinates (blocks) and time (seconds of game time, = game ticks / 20).
-- L191 `precipitationOf(w)` — Rain intensity 0..1 of a weather float: 0 when clear, 0.1-0.35 light rain, 0.35-0.75 rain, 0.75-1 storm.
-- L202 `waterFraction(mx, mz)` — Share of open water around a map point: 3 x 3 probes WATER_RADIUS apart (sea from the macro elevation, lake...
-- L224 class `Phase` — Per-time constants of the drifting layers (age, weight, offsets of both generations of the 4 layers).
-- L227 `Phase(seconds)`
-- L234 `phase(seconds)`
-- L261 `drifting(map, gx, gz, u, v, seconds, period, l...)` — A noise map drifting with the wind.
-- L275 `lookup(m, x, z)`
-- L290 `noiseMap(seed, baseCells)` — Tileable fractal value noise, N x N, with values spread evenly over 0..1 (rank-equalised), so a threshold o...
-- L316 `lattice(seed, oct, i, j)`
-- L320 `sq(x)`
-- L321 `clamp01(x)`
-- L322 `smoothstep(e0, e1, x)`
+- L79 `WeatherField(model)`
+- L100 `mixRaw(gx, gz, u, v, seconds)`
+- L106 `systems(gx, gz, u, v, seconds)` — each layer = the same map sampled twice, the second time rotated ~37 degrees and 1.618x larger: the two rep...
+- L111 `cells(gx, gz, u, v, seconds)`
+- L116 `stretch(sumOfTwo)`
+- L120 `flatten(x)` — Raw blend value to its rank 0..1 (binary search in the measured quantiles).
+- L129 `model()`
+- L132 `sample(gx, gz, seconds, out)` — Weather at game coordinates (blocks) and time (seconds of game time, = game ticks / 20).
+- L205 `precipitationOf(w)` — Rain intensity 0..1 of a weather float: 0 when clear, 0.1-0.35 light rain, 0.35-0.75 rain, 0.75-1 storm.
+- L216 `waterFraction(mx, mz)` — Share of open water around a map point: 3 x 3 probes WATER_RADIUS apart (sea from the macro elevation, lake...
+- L238 class `Phase` — Per-time constants of the drifting layers (age, weight, offsets of both generations of the 4 layers).
+- L241 `Phase(seconds)`
+- L248 `phase(seconds)`
+- L275 `drifting(map, gx, gz, u, v, seconds, period, l...)` — A noise map drifting with the wind.
+- L289 `lookup(m, x, z)`
+- L304 `noiseMap(seed, baseCells)` — Tileable fractal value noise, N x N, with values spread evenly over 0..1 (rank-equalised), so a threshold o...
+- L330 `lattice(seed, oct, i, j)`
+- L334 `sq(x)`
+- L335 `clamp01(x)`
+- L336 `smoothstep(e0, e1, x)`
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/WorldModel.java`
@@ -707,7 +707,7 @@ Halcyon `AtmosphereProvider` (entrypoint `halcyon:atmosphere`, priority 100): `a
 - L29 `available()` — Render thread, once per frame: picks up the current world's weather field (null outside Geoforge overworlds).
 - L45 `planetRadius()` — Radius of the Geoforge planet in blocks: the map spans pole to pole (half a circumference) over mapHeight m...
 - L53 `sample(x, z, gameTicks, out)`
-- L76 `fillTerrain(x0, z0, step, n, surfaceY, waterY)` — Real surface and water heights from Geoforge's column sampler (the same one the chunk generator and LODs use).
+- L78 `fillTerrain(x0, z0, step, n, surfaceY, waterY)` — Real surface and water heights from Geoforge's column sampler (the same one the chunk generator and LODs use).
 <!-- /auto -->
 
 ## `mod/src/client/java/com/geoforge/mod/client/mixin/` — Client mixins.
@@ -850,8 +850,8 @@ Compile-time copy of Halcyon's AtmosphereProvider interface (sample, fill, fillT
 Compile-time copy of Halcyon's AtmosphereSample (weather float + bands and the other per-column fields).
 <!-- auto -->
 - L10 class `AtmosphereSample` — What the atmosphere is doing over one world column, as a world generator reports it to Halcyon.
-- L38 `band(w)` — Weather band: 0 clear, 1 light rain, 2 rain, 3 storm.
-- L42 `set(o)`
+- L45 `band(w)` — Weather band: 0 clear, 1 light rain, 2 rain, 3 storm.
+- L49 `set(o)`
 <!-- /auto -->
 
 ## `mod/src/main/java/com/geoforge/mod/` — Mod side (Minecraft integration).

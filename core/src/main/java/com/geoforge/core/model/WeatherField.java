@@ -66,6 +66,10 @@ public final class WeatherField {
         public double waterFraction;
         /** Density of tree cover 0..1 from climate (warmth, wetness, treeline), 0 over water. */
         public double vegetation;
+        /** Convective potential 0..1 (warm humid unstable air, strong cells; 1 in storms), without the daily cycle. */
+        public double instability;
+        /** Capping inversion strength 0..1: cool seas (marine layer), subtropical highs, polar air; weak where it rains. */
+        public double inversion;
     }
 
     private final WorldModel model;
@@ -185,6 +189,16 @@ public final class WeatherField {
         double water = waterFraction(mx, mz);
         out.waterFraction = water;
         out.vegetation = (1 - water) * l0.treeline(mx, mz, t) * smoothstep(0.15, 0.65, h);
+        // convection: warm moist air, stronger under active cells, damped over open water (cooler surface)
+        double cape = smoothstep(8, 28, t) * smoothstep(0.35, 0.85, h);
+        out.instability = clamp01(cape * (0.4 + 0.6 * smoothstep(0.4, 0.9, cell)) * (1 - 0.5 * water) + out.storm);
+        // inversions: sinking air of the subtropical highs, cool seas under warmer air, polar air; mixed out by
+        // convection and by rain
+        double subtropical = smoothstep(12, 20, a) * (1 - smoothstep(32, 40, a)) * (1 - 0.6 * big);
+        double marine = water * smoothstep(24, 12, t);
+        double polar = 0.6 * smoothstep(55, 70, a);
+        out.inversion = clamp01(Math.max(subtropical, Math.max(marine, polar)) * (1 - out.instability)
+                * (1 - smoothstep(0.5, 0.8, w)));
     }
 
     /** Rain intensity 0..1 of a weather float: 0 when clear, 0.1-0.35 light rain, 0.35-0.75 rain, 0.75-1 storm. */
