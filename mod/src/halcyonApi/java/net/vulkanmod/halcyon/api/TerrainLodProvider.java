@@ -31,4 +31,15 @@ public interface TerrainLodProvider {
      * row-major (j = row). Fills every array of {@code out} for those n * n entries.
      */
     void heightfield(int x0, int z0, int step, int n, HeightfieldGrid out);
+
+    /** Whether {@link #columns} can be called now (tier 2). Render thread. */
+    default boolean hasColumns() { return false; }
+
+    /**
+     * Tier 2: an n x n grid (n <= {@link ColumnGrid#MAX}) of block columns covering [x0 + i * step, x0 + (i + 1) * step)
+     * (same for z), row-major. Each column lists its solid and liquid segments bottom to top, as the chunks will look
+     * from afar (terrain layers, water, trees, structures, buildings). Returns false if it can't (Halcyon then keeps
+     * tier 1 there).
+     */
+    default boolean columns(int x0, int z0, int step, int n, ColumnGrid out) { return false; }
 }

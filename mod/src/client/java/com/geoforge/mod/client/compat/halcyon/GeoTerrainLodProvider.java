@@ -9,6 +9,7 @@ import com.geoforge.mod.client.weather.GeoWeather;
 import com.geoforge.mod.world.SnowModel;
 import net.minecraft.world.level.FoliageColor;
 import net.minecraft.world.level.GrassColor;
+import net.vulkanmod.halcyon.api.ColumnGrid;
 import net.vulkanmod.halcyon.api.HeightfieldGrid;
 import net.vulkanmod.halcyon.api.TerrainLodProvider;
 
@@ -27,6 +28,14 @@ public final class GeoTerrainLodProvider implements TerrainLodProvider {
         BiomeClassifier cl;
         final BiomeClassifier.Result r = new BiomeClassifier.Result();
         com.geoforge.mod.compat.dh.LodSurface surface;
+        com.geoforge.mod.compat.dh.LodColumns columns;
+        ColumnGrid grid;
+        final com.geoforge.mod.compat.dh.LodColumns.Sink sink = new com.geoforge.mod.compat.dh.LodColumns.Sink() {
+            @Override public void segment(int c, int bottom, int top, net.minecraft.world.level.block.state.BlockState b) { grid.add(c, bottom, top, b); }
+            @Override public void tints(int c, int grass, int foliage, int water) {
+                grid.grassColor[c] = grass & 0xFFFFFF; grid.foliageColor[c] = foliage & 0xFFFFFF; grid.waterColor[c] = water & 0xFFFFFF;
+            }
+        };
     }
     /** Block colours (untinted blocks: map colour; tinted ones: their tint at the biome) */
     private static final java.util.concurrent.ConcurrentHashMap<net.minecraft.world.level.block.state.BlockState, Integer> MAP_COLORS = new java.util.concurrent.ConcurrentHashMap<>();
@@ -175,6 +184,27 @@ public final class GeoTerrainLodProvider implements TerrainLodProvider {
             out.canopy[k] = canopy;
             out.canopyColor[k] = canopyColor;
         }
+    }
+
+    /** Tier 2 needs the real generator (singleplayer). */
+    @Override
+    public boolean hasColumns() {
+        WeatherField f = field;
+        return f != null && generator(f.model()) != null;
+    }
+
+    @Override
+    public boolean columns(int x0, int z0, int step, int n, ColumnGrid out) {
+        WeatherField f = field;
+        if (f == null || n > ColumnGrid.MAX) return false;
+        com.geoforge.mod.world.GeoChunkGenerator gen = generator(f.model());
+        if (gen == null) return false;
+        Scratch s = SCRATCH.get();
+        if (s.columns == null) s.columns = new com.geoforge.mod.compat.dh.LodColumns();
+        out.reset(n);
+        s.grid = out;
+        try { s.columns.fill(gen, x0, z0, step, n, s.sink); } finally { s.grid = null; }
+        return true;
     }
 
     /** The singleplayer server's Geoforge generator when it belongs to this world model (null in multiplayer). */
