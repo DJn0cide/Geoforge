@@ -22,6 +22,7 @@ the path or symbol** (`grep -n "WeatherField" CODEMAP.md`) and open the source a
 | Height/water of any column at runtime | `core/model/ColumnSampler.java` |
 | Biome choice | `core/model/BiomeClassifier.java` -> `mod/biome/BiomePicker.java` + `BiomeTable.java` (+ data `geoforge/biomes/*.json`) |
 | Local weather: weather float + bands, sky cover, fronts, wind aloft, water/vegetation, instability/inversion (cloud types) | `core/model/WeatherField.java`; client access `client/weather/GeoWeather.java`; `/gweather` in `GeoforgeClient.java` |
+| Halcyon far terrain (LOD heightfield) | `client/compat/halcyon/GeoTerrainLodProvider.java` (entrypoint `halcyon:terrain`), `compat/dh/LodSurface.java` |
 | Halcyon bridge, planet radius, terrain heights for fog | `client/compat/halcyon/GeoAtmosphereProvider.java` (entrypoint `halcyon:atmosphere`), API copy in `mod/src/halcyonApi/` |
 | Chunk generation entry | `mod/world/GeoChunkGenerator.java` |
 | Surface blocks, snow, trees, treeline | `world/SurfaceBuilder.java`, `SnowModel.java`, `TreeMask.java`, `TreeCalibration.java`, `mixin/TreelineMixin.java` |
@@ -710,6 +711,24 @@ Halcyon `AtmosphereProvider` (entrypoint `halcyon:atmosphere`, priority 100): `a
 - L78 `fillTerrain(x0, z0, step, n, surfaceY, waterY)` — Real surface and water heights from Geoforge's column sampler (the same one the chunk generator and LODs use).
 <!-- /auto -->
 
+### `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/GeoTerrainLodProvider.java`
+Feeds Halcyon's tier-1 far terrain (entrypoint `halcyon:terrain`): ground height, water, ground/canopy colours per column. Singleplayer: real biomes, surface blocks and trees via `LodSurface` (colours from biome grass/foliage tints and map colours). Multiplayer: climate-based colours from BiomeClassifier + SnowModel.
+<!-- auto -->
+- L23 class `GeoTerrainLodProvider` — Far terrain for Halcyon's tier-1 LOD (entrypoint "halcyon:terrain"; only loaded when Halcyon is installed):...
+- L24 class `Scratch`
+- L41 `priority()`
+- L42 `name()`
+- L45 `available()`
+- L51 `worldKey()`
+- L54 `planetRadius()`
+- L62 `heightfield(x0, z0, step, n, out)`
+- L181 `generator(m)` — The singleplayer server's Geoforge generator when it belongs to this world model (null in multiplayer).
+- L194 `blockColor(st, b, gx, gz)` — Colour of a block seen from afar: biome-tinted blocks (grass, oak-like leaves, vines) take the biome's gras...
+- L201 `baseColor(st)`
+- L216 `mul(c, f)`
+- L221 `mix(a, b, t)`
+<!-- /auto -->
+
 ## `mod/src/client/java/com/geoforge/mod/client/mixin/` — Client mixins.
 
 ### `mod/src/client/java/com/geoforge/mod/client/mixin/WorldCreationUiStateMixin.java`
@@ -852,6 +871,24 @@ Compile-time copy of Halcyon's AtmosphereSample (weather float + bands and the o
 - L10 class `AtmosphereSample` — What the atmosphere is doing over one world column, as a world generator reports it to Halcyon.
 - L45 `band(w)` — Weather band: 0 clear, 1 light rain, 2 rain, 3 storm.
 - L49 `set(o)`
+<!-- /auto -->
+
+### `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/HeightfieldGrid.java`
+Compile-only copy of Halcyon's heightfield output class.
+<!-- auto -->
+- L6 class `HeightfieldGrid` — Output of TerrainLodProvider#heightfield: row-major n x n columns.
+<!-- /auto -->
+
+### `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/TerrainLodProvider.java`
+Compile-only copy of Halcyon's far-terrain provider API.
+<!-- auto -->
+- L13 interface `TerrainLodProvider` — Source of far terrain for Halcyon's LODs (see docs/LOD_PLAN.md).
+- L15 `priority()` — Higher wins among available providers.
+- L18 `available()` — False while this provider has nothing to say (wrong world or dimension, data still loading).
+- L21 `name()` — Short name for logs.
+- L24 `worldKey()` — Identity of the current world: when it changes, every LOD tile is rebuilt.
+- L27 `planetRadius()` — Planet radius in blocks (far terrain sinks below the horizon with it); 0 = flat.
+- L33 `heightfield(x0, z0, step, n, out)` — Tier 1: an n x n grid (n <= HeightfieldGrid#MAX) of columns at block (x0 + i * step, z0 + j * step), row-ma...
 <!-- /auto -->
 
 ## `mod/src/main/java/com/geoforge/mod/` — Mod side (Minecraft integration).
@@ -1022,6 +1059,14 @@ Villages and country roads for LODs, so settlements read from afar before their 
 - L87 `building(a, px, pz, colHalf, out)` — Building at a column: height of walls+roof above the ground, materials in out[0] (walls) / out[1] (roof).
 - L100 `road(a, px, pz, colHalf)` — True when the column lies on a road (within half a road width plus half the column).
 - L116 `debug(gen, seed, x0, z0, x1, z1)` — Dev: villages, houses and road polylines the LOD would draw in a block rectangle.
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/compat/dh/LodSurface.java`
+Surface of LOD columns from the real generator rules (biome, top block, snow, coarse tree canopy via LodTrees), for renderer LODs outside Distant Horizons (Halcyon). Server-side generator needed.
+<!-- auto -->
+- L21 class `LodSurface` — Surface of LOD columns from the real generator rules (biome, surface block, snow, tree canopy), shared by r...
+- L34 `LodSurface()`
+- L43 `fill(gen, cs, x0, z0, step, n)` — cs must have been prepared with prepare(x0, z0, n, step).
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/compat/dh/LodTrees.java`
