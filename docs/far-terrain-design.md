@@ -9,9 +9,13 @@ using Distant Horizons with Geoforge.
 
 ## Parts
 - **Core** (client and server): tiles, generation queue, storage, edits, sync.
-- **Terrain source** (interface): answers "what is at this column". Geoforge implements it. Without Geoforge only
-  tier 2 works.
+- **Terrain source** (interface): answers "what is at this column". Geoforge implements it.
+- **Geoforge is required.** Without it, or in a non-Geoforge world, Farfield is inactive (no tier at all): the game
+  runs with no far terrain.
 - **Renderer interface** (client): tile added / changed / removed, with its detail level. The visuals mod only reads.
+  It also gives the planet radius (from the world's map size and scale). The curve is always on; no setting.
+- **When:** built as its own milestone (M6 in Halcyon2's `docs/ROADMAP.md`), not before.
+  M6 is F0 to F4, the whole singleplayer pipeline; F5 and F6 come after version 1 of the renderer.
 
 ## Distances (chunks, defaults, adjustable)
 | | Radius |
