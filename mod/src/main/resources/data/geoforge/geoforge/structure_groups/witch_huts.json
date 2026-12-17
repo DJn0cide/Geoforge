@@ -1,0 +1,17 @@
+{
+  "_comment": "Variants of the same structure from different mods share one grid; one is picked at random per site.",
+  "members": [
+    {
+      "structure_set": "minecraft:swamp_huts",
+      "weight": 1
+    },
+    {
+      "structure_set": "epic:witch_hut",
+      "weight": 1
+    },
+    {
+      "structure_set": "bloomingnature:swamp_hut",
+      "weight": 1
+    }
+  ]
+}

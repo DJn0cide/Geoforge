@@ -1,0 +1,21 @@
+{
+  "_comment": "Variants of the same structure from different mods share one grid; one is picked at random per site.",
+  "members": [
+    {
+      "structure_set": "minecraft:igloos",
+      "weight": 1
+    },
+    {
+      "structure_set": "epic:small_igloo",
+      "weight": 1
+    },
+    {
+      "structure_set": "epic:large_igloo",
+      "weight": 1
+    },
+    {
+      "structure_set": "discoveria:icy_igloo",
+      "weight": 1
+    }
+  ]
+}

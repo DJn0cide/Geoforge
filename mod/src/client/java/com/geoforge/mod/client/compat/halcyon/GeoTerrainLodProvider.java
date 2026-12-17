@@ -3,9 +3,8 @@ package com.geoforge.mod.client.compat.halcyon;
 import com.geoforge.core.math.Noise;
 import com.geoforge.core.model.BiomeClassifier;
 import com.geoforge.core.model.ColumnSampler;
-import com.geoforge.core.model.WeatherField;
 import com.geoforge.core.model.WorldModel;
-import com.geoforge.mod.client.weather.GeoWeather;
+import com.geoforge.mod.client.GeoClientModel;
 import com.geoforge.mod.world.SnowModel;
 import net.minecraft.world.level.FoliageColor;
 import net.minecraft.world.level.GrassColor;
@@ -45,33 +44,31 @@ public final class GeoTerrainLodProvider implements TerrainLodProvider {
     private static final int SAND = 0xDBCFA3, GRAVEL = 0x8A8480, STONE = 0x7D7D7D, SNOW = 0xF0F4F8, SALT = 0xE6E4DC,
             MUD = 0x3C3837, DIRT = 0x866043, BURNT = 0x3A3430, BASALT = 0x4A4A4E, CLAY = 0x9EA4B0;
 
-    private volatile WeatherField field;
+    private volatile WorldModel model;
 
     @Override public int priority() { return 100; }
     @Override public String name() { return "geoforge"; }
 
     @Override
     public boolean available() {
-        WeatherField f = GeoWeather.field();
-        field = f;
-        return f != null;
+        WorldModel m = GeoClientModel.current();
+        model = m;
+        return m != null;
     }
 
-    @Override public Object worldKey() { WeatherField f = field; return f == null ? this : f.model(); }
+    @Override public Object worldKey() { WorldModel m = model; return m == null ? this : m; }
 
     @Override
     public double planetRadius() {
-        WeatherField f = field;
-        if (f == null) return 0.0;
-        WorldModel m = f.model();
+        WorldModel m = model;
+        if (m == null) return 0.0;
         return m.settings.mapHeight() / (Math.PI * m.hScale());
     }
 
     @Override
     public void heightfield(int x0, int z0, int step, int n, HeightfieldGrid out) {
-        WeatherField f = field;
-        if (f == null) return;
-        WorldModel m = f.model();
+        WorldModel m = model;
+        if (m == null) return;
         Scratch s = SCRATCH.get();
         if (s.model != m) {
             s.model = m;
@@ -189,15 +186,15 @@ public final class GeoTerrainLodProvider implements TerrainLodProvider {
     /** Tier 2 needs the real generator (singleplayer). */
     @Override
     public boolean hasColumns() {
-        WeatherField f = field;
-        return f != null && generator(f.model()) != null;
+        WorldModel m = model;
+        return m != null && generator(m) != null;
     }
 
     @Override
     public boolean columns(int x0, int z0, int step, int n, ColumnGrid out) {
-        WeatherField f = field;
-        if (f == null || n > ColumnGrid.MAX) return false;
-        com.geoforge.mod.world.GeoChunkGenerator gen = generator(f.model());
+        WorldModel m = model;
+        if (m == null || n > ColumnGrid.MAX) return false;
+        com.geoforge.mod.world.GeoChunkGenerator gen = generator(m);
         if (gen == null) return false;
         Scratch s = SCRATCH.get();
         if (s.columns == null) s.columns = new com.geoforge.mod.compat.dh.LodColumns();

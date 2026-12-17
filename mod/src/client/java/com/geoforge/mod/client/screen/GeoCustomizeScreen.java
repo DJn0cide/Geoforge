@@ -73,6 +73,11 @@ public final class GeoCustomizeScreen extends Screen {
     private DynamicTexture zoneTexture;
     private volatile int[] pendingZone;
     private boolean zoneVisible;
+    private static final int ZONE_BLOCKS = 8192;
+    private boolean showSites = true;
+    private volatile List<com.geoforge.mod.structure.StructureRarity.Site> zoneSites = List.of();
+    private volatile String siteSummary = "";
+    private boolean structuresReady;
 
     // map rect on screen
     private int mapX, mapY, mapW, mapH;
@@ -148,12 +153,19 @@ public final class GeoCustomizeScreen extends Screen {
             zoneVisible = false;
             validate();
         }).bounds(mapX + 3 * (bw + 4), by, bw, 20).build());
+        addRenderableWidget(Button.builder(Component.literal(showSites ? "Sites: on" : "Sites: off"), b -> {
+            showSites = !showSites;
+            b.setMessage(Component.literal(showSites ? "Sites: on" : "Sites: off"));
+            refreshSites();
+        }).bounds(this.width - 370, this.height - 24, 98, 20)
+                .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Show structure sites in the spawn zone view (Refine, then click the map)"))).build());
         addRenderableWidget(Button.builder(Component.literal("Structures..."), b -> minecraft.setScreen(new StructuresScreen(this, settings.structureSpacing())))
                 .bounds(this.width - 268, this.height - 24, 98, 20)
                 .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Structure rarity per category (settlements, ruins, underground, ocean, sky)"))).build());
         addRenderableWidget(Button.builder(Component.literal("Done"), b -> done()).bounds(this.width - 166, this.height - 24, 80, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Cancel"), b -> onClose()).bounds(this.width - 84, this.height - 24, 78, 20).build());
         if (preview == null) { startPreview(4096, false); dirtyIdle = true; lastChange = System.currentTimeMillis(); }
+        else if (zoneVisible) refreshSites();          // back from the rarity screen
     }
 
     private int sliderIndex, sx0, sy0, sliderW, perCol;
@@ -339,7 +351,7 @@ public final class GeoCustomizeScreen extends Screen {
         if (m == null) return;
         zoneVisible = true;
         CompletableFuture.runAsync(() -> {
-            int px = 512, step = 8;
+            int px = 512, step = ZONE_BLOCKS / 512;
             final MapRender.Layer zl = LAYERS[layer];
             com.geoforge.core.model.Geology geo = new com.geoforge.core.model.Geology(m.l0);
             double[] gtmp = new double[com.geoforge.core.model.Geology.NF];
@@ -378,6 +390,65 @@ public final class GeoCustomizeScreen extends Screen {
             }
             for (int q = -3; q <= 3; q++) { img[(px / 2) * px + px / 2 + q] = 0xFFFF0000; img[(px / 2 + q) * px + px / 2] = 0xFFFF0000; }
             pendingZone = img;
+        });
+        refreshSites();
+    }
+
+    /** Registries of the world being created: structure pools, rarity and modded-biome matching, as the server will build them. */
+    private void prepareStructures() {
+        if (structuresReady) return;
+        structuresReady = true;
+        net.minecraft.core.RegistryAccess ra = context.worldgenLoadContext();
+        com.geoforge.mod.structure.StructureBiomes.build(ra, previewGenerator().getBiomeSource() instanceof com.geoforge.mod.biome.GeoBiomeSource gb ? gb.picker() : null);
+        com.geoforge.mod.structure.StructureGroups.build(ra);
+        com.geoforge.mod.structure.StructureVariants.build(ra);
+        com.geoforge.mod.structure.StructureRarity.load();
+        com.geoforge.mod.structure.StructureRarity.build(ra);
+    }
+
+    private GeoChunkGenerator previewGenerator() {
+        net.minecraft.core.RegistryAccess ra = context.worldgenLoadContext();
+        ChunkGenerator old = context.selectedDimensions().overworld();
+        if (old instanceof GeoChunkGenerator gg) return gg;
+        return new GeoChunkGenerator(settings,
+                ra.lookupOrThrow(Registries.BIOME).getOrThrow(TagKey.create(Registries.BIOME, Geoforge.id("candidates"))),
+                ra.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(NoiseGeneratorSettings.OVERWORLD));
+    }
+
+    /** Surface structure sites in the zone view (same placement, pools and biome rules as the game; underground ones not shown). */
+    private void refreshSites() {
+        WorldModel m = refined;
+        if (m == null || !showSites) { zoneSites = List.of(); siteSummary = ""; return; }
+        GeoSettings s = settings;
+        CompletableFuture.runAsync(() -> {
+            try {
+                synchronized (GeoCustomizeScreen.class) { prepareStructures(); }
+                com.geoforge.mod.world.GeoState.structureSpacing = s.structureSpacing();
+                net.minecraft.core.RegistryAccess ra = context.worldgenLoadContext();
+                GeoChunkGenerator gen = previewGenerator();
+                var bs = (com.geoforge.mod.biome.GeoBiomeSource) gen.getBiomeSource();
+                var rs = net.minecraft.world.level.levelgen.RandomState.create(ra.asGetterLookup(), NoiseGeneratorSettings.OVERWORLD, s.seed());
+                var state = net.minecraft.world.level.chunk.ChunkGeneratorStructureState.createForNormal(rs, s.seed(), bs,
+                        ra.lookupOrThrow(Registries.STRUCTURE_SET));
+                ColumnSampler cs = new ColumnSampler(m, ColumnSampler.WORLD_MIN, ColumnSampler.WORLD_MAX);
+                int h = ZONE_BLOCKS / 2;
+                var sites = com.geoforge.mod.structure.StructureRarity.sites(state, bs.possibleBiomes(), (x, z) -> {
+                    cs.noErosion = true;
+                    cs.prepare(x, z, 1, 1);
+                    cs.noErosion = false;
+                    return bs.surface(m, cs, 0, x, z);
+                }, null, (x, z) -> 0, -h, -h, h - 1, h - 1, 4000);
+                java.util.Map<com.geoforge.mod.structure.StructureRarity.Category, Integer> n = new java.util.EnumMap<>(com.geoforge.mod.structure.StructureRarity.Category.class);
+                for (var st : sites) n.merge(st.category(), 1, Integer::sum);
+                StringBuilder sb = new StringBuilder();
+                n.forEach((c, k) -> sb.append(sb.isEmpty() ? "" : ", ").append(k).append(' ').append(c.label.toLowerCase(java.util.Locale.ROOT)));
+                zoneSites = sites;
+                siteSummary = sites.isEmpty() ? "No surface structures in this zone" : sb.toString();
+            } catch (Throwable t) {
+                Geoforge.LOG.warn("Geoforge: structure preview failed: {}", t.toString());
+                zoneSites = List.of();
+                siteSummary = "Structure preview unavailable";
+            }
         });
     }
 
@@ -440,7 +511,24 @@ public final class GeoCustomizeScreen extends Screen {
             int zx = mapX + mapW - zs - 4, zy = mapY + 4;
             g.fill(zx - 1, zy - 1, zx + zs + 1, zy + zs + 1, 0xFFFFFFFF);
             g.blit(ZONE_TEX, zx, zy, 0f, 0f, zs, zs, zs, zs);
-            g.drawString(font, "Spawn zone, 4096 blocks: " + LAYER_NAMES[layer], zx, zy + zs + 2, 0xFFFFFF);
+            g.drawString(font, "Spawn zone, " + ZONE_BLOCKS + " blocks: " + LAYER_NAMES[layer], zx, zy + zs + 2, 0xFFFFFF);
+            if (showSites) {
+                for (var st : zoneSites) {
+                    int px = zx + (int) ((st.x() + ZONE_BLOCKS / 2.0) / ZONE_BLOCKS * zs), pz = zy + (int) ((st.z() + ZONE_BLOCKS / 2.0) / ZONE_BLOCKS * zs);
+                    g.fill(px - 2, pz - 2, px + 2, pz + 2, 0xFF000000);
+                    g.fill(px - 1, pz - 1, px + 1, pz + 1, st.category().color);
+                }
+                g.drawString(font, siteSummary, zx, zy + zs + 12, 0xD0D0D0);
+                if (mouseX >= zx && mouseY >= zy && mouseX < zx + zs && mouseY < zy + zs) {
+                    for (var st : zoneSites) {
+                        int px = zx + (int) ((st.x() + ZONE_BLOCKS / 2.0) / ZONE_BLOCKS * zs), pz = zy + (int) ((st.z() + ZONE_BLOCKS / 2.0) / ZONE_BLOCKS * zs);
+                        if (Math.abs(px - mouseX) <= 2 && Math.abs(pz - mouseY) <= 2) {
+                            g.renderTooltip(font, Component.literal(st.id() + "  (" + st.x() + ", " + st.z() + ")"), mouseX, mouseY);
+                            break;
+                        }
+                    }
+                }
+            }
         }
         int ty = mapY + mapH + 30;
         g.drawString(font, status + (busy ? "" : ""), mapX, ty, 0xC0C0C0);

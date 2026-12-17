@@ -206,13 +206,24 @@ public final class StructureRarity {
      * Server thread. At most {@code limit} sites; sets whose grid would need more than ~40k cells here are skipped.
      */
     public static List<Site> sites(ServerLevel level, int x0, int z0, int x1, int z1, int limit) {
-        List<Site> out = new ArrayList<>();
-        if (!(level.getChunkSource().getGenerator() instanceof GeoChunkGenerator)) return out;
-        var state = level.getChunkSource().getGeneratorState();
-        long seed = state.getLevelSeed();
-        GeoChunkGenerator gen = (GeoChunkGenerator) level.getChunkSource().getGenerator();
-        var possible = gen.getBiomeSource().possibleBiomes();
+        if (!(level.getChunkSource().getGenerator() instanceof GeoChunkGenerator gen)) return new ArrayList<>();
         var sampler = level.getChunkSource().randomState().sampler();
+        return sites(level.getChunkSource().getGeneratorState(), gen.getBiomeSource().possibleBiomes(), GeoChunkGenerator::surfaceBiomeAt,
+                (bx, y, bz) -> gen.getBiomeSource().getNoiseBiome(bx >> 2, y >> 2, bz >> 2, sampler), gen::datumAt, x0, z0, x1, z1, limit);
+    }
+
+    public interface SurfaceBiome { Holder<Biome> at(int x, int z); }
+    public interface DepthBiome { Holder<Biome> at(int x, int y, int z); }
+    public interface Datum { int at(int x, int z); }
+
+    /**
+     * Sites in a rectangle, for any biome lookup (the world-creation preview has no level). Underground sites are
+     * skipped when {@code depth} is null.
+     */
+    public static List<Site> sites(net.minecraft.world.level.chunk.ChunkGeneratorStructureState state, Set<Holder<Biome>> possible,
+                                   SurfaceBiome surface, DepthBiome depth, Datum datum, int x0, int z0, int x1, int z1, int limit) {
+        List<Site> out = new ArrayList<>();
+        long seed = state.getLevelSeed();
         int cx0 = x0 >> 4, cz0 = z0 >> 4, cx1 = x1 >> 4, cz1 = z1 >> 4;
         for (SetInfo s : SETS) {
             if (!(s.placement instanceof RandomSpreadStructurePlacement rs)) continue;
@@ -234,9 +245,10 @@ public final class StructureRarity {
                         int abs = JigsawHeights.absoluteStart(h.value());
                         Holder<Biome> b;
                         if (s.category == Category.UNDERGROUND) {
-                            int y = gen.datumAt(bx, bz) + (abs != Integer.MIN_VALUE ? abs - 63 : -40);
-                            b = gen.getBiomeSource().getNoiseBiome(bx >> 2, y >> 2, bz >> 2, sampler);
-                        } else b = GeoChunkGenerator.surfaceBiomeAt(bx, bz);
+                            if (depth == null) break;
+                            int y = datum.at(bx, bz) + (abs != Integer.MIN_VALUE ? abs - 63 : -40);
+                            b = depth.at(bx, y, bz);
+                        } else b = surface.at(bx, bz);
                         if (b == null || h.value().biomes().contains(b)) { fit = h.unwrapKey().map(kk -> kk.location().toString()).orElse("?"); break; }
                     }
                     if (fit == null) continue;

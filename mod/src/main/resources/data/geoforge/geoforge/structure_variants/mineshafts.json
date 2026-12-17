@@ -1,0 +1,7 @@
+{
+  "_comment": "At each site of the host structure, one of host + variants is picked at random (among those whose biomes allow the site); the variants' own placements are switched off. 'set:<id>' = every structure of that structure set.",
+  "host": "minecraft:mineshaft",
+  "variants": [
+    "set:bettermineshafts:mineshafts"
+  ]
+}

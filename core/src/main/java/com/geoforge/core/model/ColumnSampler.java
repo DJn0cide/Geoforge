@@ -2112,19 +2112,23 @@ public final class ColumnSampler {
     private static final double H_CELL = 1050, H_MAXR = 1250;    // blocks
     private static final int H_FACES = 5, H_PEAK = 5 + 3 * H_FACES;
     private final java.util.ArrayList<double[]> hornsNear = new java.util.ArrayList<>();
-    private final java.util.HashMap<Long, double[]> hornCache = new java.util.HashMap<>();
+    // direct-mapped (a HashMap<Long, ..> boxed a key per lookup: far LOD grids span ~20k cells, ~20 GB of garbage a minute);
+    // hornSite is deterministic, so a collision only costs a recompute
+    private static final int H_CACHE = 1 << 16;
+    private final long[] hornKeys = new long[H_CACHE];
+    private final double[][] hornVals = new double[H_CACHE][];
     private double oCore, oFoot, oShoulder, oNearHorn;                      // last column: bare rock share (ragged edge), peak share (smooth), shoulder share
 
     private void gatherHorns(double mx0, double mz0, double mx1, double mz1) {
         hornsNear.clear();
-        if (hornCache.size() > 8192) hornCache.clear();
         double cell = H_CELL * hs, pad = (H_MAXR + 2 * P_CELL) * hs;    // ponds look at the ground around their sites
         int i0 = Noise.fastFloor((mx0 - pad) / cell), i1 = Noise.fastFloor((mx1 + pad) / cell);
         int j0 = Noise.fastFloor((mz0 - pad) / cell), j1 = Noise.fastFloor((mz1 + pad) / cell);
         for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) {
             long key = ((long) i << 32) ^ (j & 0xFFFFFFFFL);
-            double[] m = hornCache.get(key);
-            if (m == null) { m = hornSite(i, j, cell); hornCache.put(key, m); }
+            int slot = (int) Hash.mix(key) & (H_CACHE - 1);
+            double[] m = hornVals[slot];
+            if (m == null || hornKeys[slot] != key) { m = hornSite(i, j, cell); hornKeys[slot] = key; hornVals[slot] = m; }
             if (m.length == 0) continue;
             double r = m[2] * hs + pad - H_MAXR * hs;
             if (m[0] + r < mx0 || m[0] - r > mx1 || m[1] + r < mz0 || m[1] - r > mz1) continue;

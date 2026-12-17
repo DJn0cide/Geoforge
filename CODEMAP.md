@@ -2,7 +2,7 @@
 
 Lookup index: what each file and each section in it does, so you can jump to the right place
 instead of reading whole files. **Read only this header (quick index), then grep this file for
-the path or symbol** (`grep -n "WeatherField" CODEMAP.md`) and open the source at the listed line.
+the path or symbol** (`grep -n "ColumnSampler" CODEMAP.md`) and open the source at the listed line.
 
 - Each `### file` entry: summary (most seeded from the class's own Javadoc), then an auto outline
   (`L<line>` declarations and `// ---- name` section comments) between `<!-- auto -->` markers.
@@ -21,9 +21,7 @@ the path or symbol** (`grep -n "WeatherField" CODEMAP.md`) and open the source a
 | Rivers and lakes | `core/model/HydroL1.java`, `sim/Hydrology.java` |
 | Height/water of any column at runtime | `core/model/ColumnSampler.java` |
 | Biome choice | `core/model/BiomeClassifier.java` -> `mod/biome/BiomePicker.java` + `BiomeTable.java` (+ data `geoforge/biomes/*.json`) |
-| Local weather: weather float + bands, sky cover, fronts, wind aloft, water/vegetation, instability/inversion (cloud types) | `core/model/WeatherField.java`; client access `client/weather/GeoWeather.java`; `/gweather` in `GeoforgeClient.java` |
 | Halcyon far terrain (LOD heightfield + columns) | `client/compat/halcyon/GeoTerrainLodProvider.java` (entrypoint `halcyon:terrain`), `compat/dh/LodSurface.java` (tier 1), `compat/dh/LodColumns.java` (tier 2) |
-| Halcyon bridge, planet radius, terrain heights for fog | `client/compat/halcyon/GeoAtmosphereProvider.java` (entrypoint `halcyon:atmosphere`), API copy in `mod/src/halcyonApi/` |
 | Chunk generation entry | `mod/world/GeoChunkGenerator.java` |
 | Surface blocks, snow, trees, treeline | `world/SurfaceBuilder.java`, `SnowModel.java`, `TreeMask.java`, `TreeCalibration.java`, `mixin/TreelineMixin.java` |
 | Caves, ores, geothermal | `world/Caverns.java`, `KarstRivers.java`, `LavaTubes.java`, `DeepOres.java`, `OreContext.java`, `Geothermal.java`, `mixin/OrePlacementMixin.java` |
@@ -248,7 +246,7 @@ Deterministic 2D gradient noise + helpers. Uses only +,-,*,/ and floor so result
 - L276 `cubic(p0, p1, p2, p3, t)` — Cubic (Catmull-Rom) interpolation.
 <!-- /auto -->
 
-## `core/src/main/java/com/geoforge/core/model/` — **Runtime model:** L0 macro layers, L1 hydrology, L2 column sampler, biome classifier, geology, weather.
+## `core/src/main/java/com/geoforge/core/model/` — **Runtime model:** L0 macro layers, L1 hydrology, L2 column sampler, biome classifier, geology.
 
 ### `core/src/main/java/com/geoforge/core/model/BiomeClassifier.java`
 Pure biome inputs for a surface column: terrain class, climate and the biome patch it lies in. Patches are warped Voronoi cells of size settings.biomeSize(); land patches use the climate at the patch site so a whole patch resolves to one biome; mountains use column climate (altitude zonation).
@@ -351,49 +349,49 @@ L2 runtime terrain: per-column surface height, water level and water kind, compu
 - L2087 — limestone massifs (v15)
 - L2091 `massif(qx, qz, base, e, f)`
 - L2109 — horns (v15)
-- L2118 `gatherHorns(mx0, mz0, mx1, mz1)`
-- L2136 `hornSite(i, j, cell)` — {map x, map z, radius in blocks, seed, summits, then per summit: dx, dz, height, shoulder height, radius, f...
-- L2211 `nearRiver(mx, mz, blocks)`
-- L2219 `horns(mx, mz, qx, qz)` — Height of the peaks above the country around them (blocks); adds their slope to the column's gradient.
-- L2273 `crags(qx, qz, base, e, f)` — Crags of horn country: low cliff bands that start and die out along the slopes (streams fall over them in t...
-- L2322 `islands(mx, mz)` — Stretches where a lowland river splits around islands, 0..1.
-- L2327 `island(qx, qz, ux, uz, cellB, sd)` — Signed distance-like value of the river islands at a column (> 0 inside one): lenses drawn out along the cu...
-- L2341 — landforms (v10)
-- L2351 `shapeForms(mx, mz, qx, qz, base, e, sandy, mesa)` — Small landforms shaped into the terrain, each where its climate and rock allow it: granite tors on old upla...
-- L2359 — inselbergs: steep-sided rock domes standing alone above old, dry shield plains (Uluru, Spitzkoppe)
-- L2386 — granite tors: stacks of rounded blocks crowning old crystalline uplands (Dartmoor, Bohemia)
-- L2411 — yardangs: streamlined ridges carved by the wind in soft rock, blunt upwind, tapering downwind
-- L2438 — pingos: ice-cored mounds on flat permafrost plains, some with a collapsed crater
-- L2458 — landslide scars: a bare scarp torn out of a steep wet slope and the debris lobe below it
-- L2484 — the sea floor
-- L2562 `seamountFloor(id, mx, mz)` — Depth of the smooth sea floor under a seamount's centre (cached per seamount).
-- L2579 `iceSheet(idx, mx, mz, base, e)` — Ice sheets (Antarctica, Greenland): where even the warmest month stays below freezing, snow never melts awa...
-- L2597 `surfaceForms(idx, mx, mz, base, e)`
-- L2610 — coastal wetlands: salt marsh (temperate) and mangroves (tropics) on sheltered low shores
-- L2629 — peat bogs: cool, wet, flat lowland hollows - moss, sedge, pools, a few stunted trees
-- L2644 — wadis: the floors of desert valleys are dry sand and gravel beds
-- L2646 — desert pavement (reg/serir): wind-swept gravel plains between the sand seas
-- L2649 — patterned ground: frost-sorted polygons on flat tundra
-- L2651 — fire: burned stands in forests with dry summers (Mediterranean, interior west, boreal)
-- L2675 — windthrow: storm-felled patches in wet temperate and boreal forest, on exposed ground
-- L2691 — avalanche tracks: treeless strips down the couloirs of snowy forested mountain slopes
-- L2719 `mesaFactor(arid, fMesa, mtn)`
-- L2727 `mesaShape(qx, qz, base, e, f)` — Mesa landscape: a flattened pediment plain, cap-rock tables and buttes (cliff + concave talus apron), and o...
-- L2750 `dunes(qx, qz)` — Dune field height (blocks) at detail coords: transverse ridges across a slowly turning wind, asymmetric (ge...
-- L2776 `crescents(u, v, L, H, dens, seed)` — Field of crescent dunes on a jittered grid (L = dune length along the wind, H = height): gentle windward ba...
-- L2803 `coastBase(mx, mz)` — Macro elevation with rough coastlines: near the shoreline the macro surface is sampled through a domain war...
-- L2828 `l1Grad(mx, mz)` — Analytic gradient of the bicubic L1 surface (no extra nodes needed beyond l1Bicubic's).
-- L2847 `l0Grad(mx, mz)` — Gradient of the macro (L0) surface, central differences over +-128 blocks (smooth, any distance).
-- L2856 `cubicDD(p0, p1, p2, p3, t)`
-- L2863 `cubicD(p0, p1, p2, p3, t)`
-- L2868 `shapeDetail(mx, mz, base, micro)` — Large-scale terrain shape (hills, valleys, mountains) above the L1 base; uses the geology in gf.
-- L2884 — 1. eroded hills
-- L2901 — 2. valley network (dry valleys / gullies / karst canyons), three scales
-- L2914 — 3. player-scale undulation: smooth, a few blocks
-- L2918 — 4. broad rolling + basins
-- L2927 — 5. mountains: a valley system first, then the massifs between the valleys
-- L3000 `gully(mx, mz, ux, uz, L, seed, hard)` — Phasor stripe noise aligned with the downhill direction (u): stripes run downhill, so the result reads as g...
-- L3027 `crease(v, w, uShape, karst)` — Valley cross-section from |noise|: 1 at the valley axis, 0 outside.
+- L2122 `gatherHorns(mx0, mz0, mx1, mz1)`
+- L2140 `hornSite(i, j, cell)` — {map x, map z, radius in blocks, seed, summits, then per summit: dx, dz, height, shoulder height, radius, f...
+- L2215 `nearRiver(mx, mz, blocks)`
+- L2223 `horns(mx, mz, qx, qz)` — Height of the peaks above the country around them (blocks); adds their slope to the column's gradient.
+- L2277 `crags(qx, qz, base, e, f)` — Crags of horn country: low cliff bands that start and die out along the slopes (streams fall over them in t...
+- L2326 `islands(mx, mz)` — Stretches where a lowland river splits around islands, 0..1.
+- L2331 `island(qx, qz, ux, uz, cellB, sd)` — Signed distance-like value of the river islands at a column (> 0 inside one): lenses drawn out along the cu...
+- L2345 — landforms (v10)
+- L2355 `shapeForms(mx, mz, qx, qz, base, e, sandy, mesa)` — Small landforms shaped into the terrain, each where its climate and rock allow it: granite tors on old upla...
+- L2363 — inselbergs: steep-sided rock domes standing alone above old, dry shield plains (Uluru, Spitzkoppe)
+- L2390 — granite tors: stacks of rounded blocks crowning old crystalline uplands (Dartmoor, Bohemia)
+- L2415 — yardangs: streamlined ridges carved by the wind in soft rock, blunt upwind, tapering downwind
+- L2442 — pingos: ice-cored mounds on flat permafrost plains, some with a collapsed crater
+- L2462 — landslide scars: a bare scarp torn out of a steep wet slope and the debris lobe below it
+- L2488 — the sea floor
+- L2566 `seamountFloor(id, mx, mz)` — Depth of the smooth sea floor under a seamount's centre (cached per seamount).
+- L2583 `iceSheet(idx, mx, mz, base, e)` — Ice sheets (Antarctica, Greenland): where even the warmest month stays below freezing, snow never melts awa...
+- L2601 `surfaceForms(idx, mx, mz, base, e)`
+- L2614 — coastal wetlands: salt marsh (temperate) and mangroves (tropics) on sheltered low shores
+- L2633 — peat bogs: cool, wet, flat lowland hollows - moss, sedge, pools, a few stunted trees
+- L2648 — wadis: the floors of desert valleys are dry sand and gravel beds
+- L2650 — desert pavement (reg/serir): wind-swept gravel plains between the sand seas
+- L2653 — patterned ground: frost-sorted polygons on flat tundra
+- L2655 — fire: burned stands in forests with dry summers (Mediterranean, interior west, boreal)
+- L2679 — windthrow: storm-felled patches in wet temperate and boreal forest, on exposed ground
+- L2695 — avalanche tracks: treeless strips down the couloirs of snowy forested mountain slopes
+- L2723 `mesaFactor(arid, fMesa, mtn)`
+- L2731 `mesaShape(qx, qz, base, e, f)` — Mesa landscape: a flattened pediment plain, cap-rock tables and buttes (cliff + concave talus apron), and o...
+- L2754 `dunes(qx, qz)` — Dune field height (blocks) at detail coords: transverse ridges across a slowly turning wind, asymmetric (ge...
+- L2780 `crescents(u, v, L, H, dens, seed)` — Field of crescent dunes on a jittered grid (L = dune length along the wind, H = height): gentle windward ba...
+- L2807 `coastBase(mx, mz)` — Macro elevation with rough coastlines: near the shoreline the macro surface is sampled through a domain war...
+- L2832 `l1Grad(mx, mz)` — Analytic gradient of the bicubic L1 surface (no extra nodes needed beyond l1Bicubic's).
+- L2851 `l0Grad(mx, mz)` — Gradient of the macro (L0) surface, central differences over +-128 blocks (smooth, any distance).
+- L2860 `cubicDD(p0, p1, p2, p3, t)`
+- L2867 `cubicD(p0, p1, p2, p3, t)`
+- L2872 `shapeDetail(mx, mz, base, micro)` — Large-scale terrain shape (hills, valleys, mountains) above the L1 base; uses the geology in gf.
+- L2888 — 1. eroded hills
+- L2905 — 2. valley network (dry valleys / gullies / karst canyons), three scales
+- L2918 — 3. player-scale undulation: smooth, a few blocks
+- L2922 — 4. broad rolling + basins
+- L2931 — 5. mountains: a valley system first, then the massifs between the valleys
+- L3004 `gully(mx, mz, ux, uz, L, seed, hard)` — Phasor stripe noise aligned with the downhill direction (u): stripes run downhill, so the result reads as g...
+- L3031 `crease(v, w, uShape, karst)` — Valley cross-section from |noise|: 1 at the valley axis, 0 outside.
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/ErosionField.java`
@@ -499,34 +497,6 @@ Picks a default spawn: temperate, moderately humid lowland, far from the coast, 
 - L4 class `SpawnFinder` — Picks a default spawn: temperate, moderately humid lowland, far from the coast, near the map centre.
 - L5 `SpawnFinder()`
 - L7 `autoSpawn(m)`
-<!-- /auto -->
-
-### `core/src/main/java/com/geoforge/core/model/WeatherField.java`
-Local weather at any column and time, deterministic in seed/position/time. Primary output: weather float `w` (0-0.5 clear, 0.5-0.7 light rain, 0.7-0.9 rain, 0.9-1 storm; `band`, `precipitationOf`) from two drifting rank-equalised noise maps (systems ~40 km, cells ~2-8 km) shifted by climate (rain frequency from humidity, storms need heat+humidity). Also sky cover, frontal factor (systems upwind), wind low/aloft by latitude, ground y, water share (3x3 probes: sea, lakes, wide rivers), vegetation (treeline x humidity).
-<!-- auto -->
-- L20 class `WeatherField` — Local weather at any world column and time: where it rains, where storms build, how damp the air is right now.
-- L35 `band(w)` — Band of a weather float: 0 clear, 1 light rain, 2 rain, 3 storm.
-- L43 class `Sample` — One sample: what the renderer reads.
-- L79 `WeatherField(model)`
-- L100 `mixRaw(gx, gz, u, v, seconds)`
-- L106 `systems(gx, gz, u, v, seconds)` — each layer = the same map sampled twice, the second time rotated ~37 degrees and 1.618x larger: the two rep...
-- L111 `cells(gx, gz, u, v, seconds)`
-- L116 `stretch(sumOfTwo)`
-- L120 `flatten(x)` — Raw blend value to its rank 0..1 (binary search in the measured quantiles).
-- L129 `model()`
-- L132 `sample(gx, gz, seconds, out)` — Weather at game coordinates (blocks) and time (seconds of game time, = game ticks / 20).
-- L205 `precipitationOf(w)` — Rain intensity 0..1 of a weather float: 0 when clear, 0.1-0.35 light rain, 0.35-0.75 rain, 0.75-1 storm.
-- L216 `waterFraction(mx, mz)` — Share of open water around a map point: 3 x 3 probes WATER_RADIUS apart (sea from the macro elevation, lake...
-- L238 class `Phase` — Per-time constants of the drifting layers (age, weight, offsets of both generations of the 4 layers).
-- L241 `Phase(seconds)`
-- L248 `phase(seconds)`
-- L275 `drifting(map, gx, gz, u, v, seconds, period, l...)` — A noise map drifting with the wind.
-- L289 `lookup(m, x, z)`
-- L304 `noiseMap(seed, baseCells)` — Tileable fractal value noise, N x N, with values spread evenly over 0..1 (rank-equalised), so a threshold o...
-- L330 `lattice(seed, oct, i, j)`
-- L334 `sq(x)`
-- L335 `clamp01(x)`
-- L336 `smoothstep(e0, e1, x)`
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/WorldModel.java`
@@ -671,26 +641,23 @@ Golden-hash regression: the macro model and sampled terrain must be bit-identica
 - L77 `settingsHashStable()`
 <!-- /auto -->
 
-### `core/src/test/java/com/geoforge/core/WeatherFieldTest.java`
-Weather float checks on a 1.6M x 0.8M planet: band shares by humidity class (deserts <10% wet, humid >20%, storms only in hot humid air; prints the table), continuity in time (no jumps), determinism.
-<!-- auto -->
-- L15 class `WeatherFieldTest` — The weather float's bands cover believable shares of the planet: deserts are almost always clear, humid pla...
-- L20 `build()`
-- L27 `bandSharesByClimate()` — Shares of each band per humidity class, over random land columns and times.
-- L69 `weatherMovesSmoothly()` — The pattern moves: the same place changes band over a few in-game hours, and a minute changes little.
-- L91 `deterministic()`
-- L103 `sum(v)`
-<!-- /auto -->
-
 ## `mod/`
 
 ### `mod/build.gradle`
 Root build: Java 21 toolchain/compile settings shared by `core` and `mod`.
 
-## `mod/src/client/java/com/geoforge/mod/client/` — Client side: entrypoint, screens, weather access, Halcyon bridge.
+## `mod/src/client/java/com/geoforge/mod/client/` — Client side: entrypoint, screens, model access, Halcyon bridge.
+
+### `mod/src/client/java/com/geoforge/mod/client/GeoClientModel.java`
+The current Geoforge world's planet model on the client (overworld only, null until ready); used by the Halcyon terrain bridge.
+<!-- auto -->
+- L13 class `GeoClientModel` — The planet model of the Geoforge world the client is in (overworld only), for renderer bridges such as Halc...
+- L14 `GeoClientModel()`
+- L16 `current()`
+<!-- /auto -->
 
 ### `mod/src/client/java/com/geoforge/mod/client/GeoforgeClient.java`
-Client entrypoint: map key (default 0) and `/geoforgemap` `/gmap` open GeoMapScreen; receives `GeoNetwork.WorldInfo` (world settings) and clears it on disconnect; `/gweather` prints the local WeatherField sample (band and weather float, sky cover, front, rain, storm, temperature, humidity, wind low/aloft, ground y, water, vegetation).
+Client entrypoint: map key (default 0) and `/geoforgemap` `/gmap` open GeoMapScreen; receives `GeoNetwork.WorldInfo` (world settings) and clears it on disconnect.
 <!-- auto -->
 - L17 class `GeoforgeClient`
 - L25 `openMap(mc)`
@@ -699,36 +666,24 @@ Client entrypoint: map key (default 0) and `/geoforgemap` `/gmap` open GeoMapScr
 
 ## `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/` — Halcyon bridge (loaded only when Halcyon is installed).
 
-### `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/GeoAtmosphereProvider.java`
-Halcyon `AtmosphereProvider` (entrypoint `halcyon:atmosphere`, priority 100): `available()` picks up GeoWeather.field() each frame (false outside Geoforge overworlds / while loading), `sample` copies a WeatherField.Sample (thread-local, worker-safe), `planetRadius` = mapHeight/(pi*hScale), `fillTerrain` = real surface/water heights from a per-thread ColumnSampler (fog maps).
-<!-- auto -->
-- L16 class `GeoAtmosphereProvider` — Feeds Geoforge's local weather to the Halcyon renderer (entrypoint "halcyon:atmosphere"; only loaded when H...
-- L24 `priority()`
-- L25 `name()`
-- L29 `available()` — Render thread, once per frame: picks up the current world's weather field (null outside Geoforge overworlds).
-- L45 `planetRadius()` — Radius of the Geoforge planet in blocks: the map spans pole to pole (half a circumference) over mapHeight m...
-- L53 `sample(x, z, gameTicks, out)`
-- L78 `fillTerrain(x0, z0, step, n, surfaceY, waterY)` — Real surface and water heights from Geoforge's column sampler (the same one the chunk generator and LODs use).
-<!-- /auto -->
-
 ### `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/GeoTerrainLodProvider.java`
 Feeds Halcyon's tier-1 far terrain (entrypoint `halcyon:terrain`): ground height, water, ground/canopy colours per column. Singleplayer: real biomes, surface blocks and trees via `LodSurface` (colours from biome grass/foliage tints and map colours). Multiplayer: climate-based colours from BiomeClassifier + SnowModel.
 <!-- auto -->
-- L24 class `GeoTerrainLodProvider` — Far terrain for Halcyon's tier-1 LOD (entrypoint "halcyon:terrain"; only loaded when Halcyon is installed):...
-- L25 class `Scratch`
-- L50 `priority()`
-- L51 `name()`
-- L54 `available()`
-- L60 `worldKey()`
-- L63 `planetRadius()`
-- L71 `heightfield(x0, z0, step, n, out)`
-- L191 `hasColumns()` — Tier 2 needs the real generator (singleplayer).
-- L197 `columns(x0, z0, step, n, out)`
-- L211 `generator(m)` — The singleplayer server's Geoforge generator when it belongs to this world model (null in multiplayer).
-- L224 `blockColor(st, b, gx, gz)` — Colour of a block seen from afar: biome-tinted blocks (grass, oak-like leaves, vines) take the biome's gras...
-- L231 `baseColor(st)`
-- L246 `mul(c, f)`
-- L251 `mix(a, b, t)`
+- L23 class `GeoTerrainLodProvider` — Far terrain for Halcyon's tier-1 LOD (entrypoint "halcyon:terrain"; only loaded when Halcyon is installed):...
+- L24 class `Scratch`
+- L49 `priority()`
+- L50 `name()`
+- L53 `available()`
+- L59 `worldKey()`
+- L62 `planetRadius()`
+- L69 `heightfield(x0, z0, step, n, out)`
+- L188 `hasColumns()` — Tier 2 needs the real generator (singleplayer).
+- L194 `columns(x0, z0, step, n, out)`
+- L208 `generator(m)` — The singleplayer server's Geoforge generator when it belongs to this world model (null in multiplayer).
+- L221 `blockColor(st, b, gx, gz)` — Colour of a block seen from afar: biome-tinted blocks (grass, oak-like leaves, vines) take the biome's gras...
+- L228 `baseColor(st)`
+- L243 `mul(c, f)`
+- L248 `mix(a, b, t)`
 <!-- /auto -->
 
 ## `mod/src/client/java/com/geoforge/mod/client/mixin/` — Client mixins.
@@ -841,39 +796,7 @@ Structure rarity editor: spacing multiplier per structure category (on top of th
 - L58 `onClose()`
 <!-- /auto -->
 
-## `mod/src/client/java/com/geoforge/mod/client/weather/` — Client access to the planet's WeatherField.
-
-### `mod/src/client/java/com/geoforge/mod/client/weather/GeoWeather.java`
-The local weather of the Geoforge world the client is in (overworld only), for renderers that want it. Null until the planet model is ready, outside Geoforge worlds and in other dimensions. Has no dependency on any renderer.
-<!-- auto -->
-- L17 class `GeoWeather` — The local weather of the Geoforge world the client is in (overworld only), for renderers that want it.
-- L18 `GeoWeather()`
-- L23 `field()`
-- L39 `seconds(gameTicks)` — Game time in seconds as the weather field counts it.
-<!-- /auto -->
-
-## `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/` — Compile-only copy of Halcyon's atmosphere API (keep identical to Halcyon `src/main/java/net/vulkanmod/halcyon/api/`; not shipped).
-
-### `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/AtmosphereProvider.java`
-Compile-time copy of Halcyon's AtmosphereProvider interface (sample, fill, fillTerrain, available, priority, planetRadius).
-<!-- auto -->
-- L13 interface `AtmosphereProvider` — Source of weather data for Halcyon's volumetric atmosphere (clouds, fog, rain).
-- L15 `priority()` — Higher wins among available providers.
-- L18 `available()` — False while this provider has nothing to say (wrong world or dimension, data still loading).
-- L21 `name()` — Short name for logs and the debug overlay.
-- L24 `planetRadius()` — Planet radius in blocks: Halcyon curves its cloud layers with it.
-- L27 `sample(x, z, gameTicks, out)` — One column at world block coordinates x, z and game time in ticks (fractional, includes partial tick).
-- L35 `fillTerrain(x0, z0, step, n, surfaceY, waterY)` — Optional terrain heights for fog maps (valley floors, water): an n x n grid (n <= 64) of columns starting a...
-- L42 `fill(originX, originZ, cell, n, row0, rows...)` — Bulk fill for maps: rows row0 ..
-<!-- /auto -->
-
-### `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/AtmosphereSample.java`
-Compile-time copy of Halcyon's AtmosphereSample (weather float + bands and the other per-column fields).
-<!-- auto -->
-- L10 class `AtmosphereSample` — What the atmosphere is doing over one world column, as a world generator reports it to Halcyon.
-- L45 `band(w)` — Weather band: 0 clear, 1 light rain, 2 rain, 3 storm.
-- L49 `set(o)`
-<!-- /auto -->
+## `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/` — Compile-only copy of Halcyon's terrain LOD API (keep identical to Halcyon `src/main/java/net/vulkanmod/halcyon/api/`; not shipped).
 
 ### `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/ColumnGrid.java`
 Compile-only copy of Halcyon's tier-2 column output class.
@@ -941,16 +864,16 @@ Maps classifier results to biome holders using the compat table (listed + auto-d
 - L77 `pick(r)`
 - L101 — landscape zonation
 - L105 `isForest(h)` — Wooded biome (forest, taiga, jungle, groves...)?
-- L115 `isOpenGrass(h)`
-- L126 `zonate(h, list, r)` — Terrain-driven variety inside a patch: smooth hill/ridge tops of wooded patches become open summit biomes (...
-- L171 `closestOld(list, t, hum)`
-- L187 `closest(list, t, hum, wooded)` — Closest-climate core/variant candidate that is (or is not) wooded.
-- L201 `weighted(list, r, transition, rnd)`
-- L240 `cave(seed, gx, y, gz, depthBelowDatum, tem...)` — Cave biome at a block position (game coords), or null to keep the surface biome.
-- L245 class `CaveSearch` — #cave for many positions of one chunk: keeps the noise cells, the region centres and the last draw.
-- L256 `CaveSearch(seed, temp, hum)`
-- L262 `at(gx, y, gz, depthBelowDatum)`
-- L296 `draw(best, temp, hum)` — Climate-weighted draw (soft): local climate matters, but every cave biome stays possible.
+- L117 `isOpenGrass(h)`
+- L128 `zonate(h, list, r)` — Terrain-driven variety inside a patch: smooth hill/ridge tops of wooded patches become open summit biomes (...
+- L173 `closestOld(list, t, hum)`
+- L190 `closest(list, t, hum, wooded)` — Closest-climate core/variant candidate that is (or is not) wooded.
+- L204 `weighted(list, r, transition, rnd)`
+- L243 `cave(seed, gx, y, gz, depthBelowDatum, tem...)` — Cave biome at a block position (game coords), or null to keep the surface biome.
+- L248 class `CaveSearch` — #cave for many positions of one chunk: keeps the noise cells, the region centres and the last draw.
+- L259 `CaveSearch(seed, temp, hum)`
+- L265 `at(gx, y, gz, depthBelowDatum)`
+- L299 `draw(best, temp, hum)` — Climate-weighted draw (soft): local climate matters, but every cave biome stays possible.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/biome/BiomeTable.java`
@@ -1074,11 +997,13 @@ Villages and country roads for LODs, so settlements read from afar before their 
 - L24 record `House` — One building: oriented rectangle, wall height, roof rise, materials.
 - L26 class `Area`
 - L29 `isEmpty()`
-- L39 `gather(gen, seed, x0, z0, x1, z1, step)` — Houses and roads touching the block rectangle; detail decides what is still visible.
-- L48 `layout(gen, seed, site, out)`
-- L87 `building(a, px, pz, colHalf, out)` — Building at a column: height of walls+roof above the ground, materials in out[0] (walls) / out[1] (roof).
-- L100 `road(a, px, pz, colHalf)` — True when the column lies on a road (within half a road width plus half the column).
-- L116 `debug(gen, seed, x0, z0, x1, z1)` — Dev: villages, houses and road polylines the LOD would draw in a block rectangle.
+- L38 `index()`
+- L62 `cell(v, n)`
+- L72 `gather(gen, seed, x0, z0, x1, z1, step)` — Houses and roads touching the block rectangle; detail decides what is still visible.
+- L83 `layout(gen, seed, site, out)`
+- L125 `building(a, px, pz, colHalf, out)` — Building at a column: height of walls+roof above the ground, materials in out[0] (walls) / out[1] (roof).
+- L138 `road(a, px, pz, colHalf)` — True when the column lies on a road (within half a road width plus half the column).
+- L159 `debug(gen, seed, x0, z0, x1, z1)` — Dev: villages, houses and road polylines the LOD would draw in a block rectangle.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/compat/dh/LodSurface.java`
@@ -1151,6 +1076,13 @@ absolute(y) -> y + (datum - 63) while a Geoforge datum is active on this thread.
 <!-- auto -->
 - L15 class `AbsoluteAnchorMixin` — absolute(y) -> y + (datum - 63) while a Geoforge datum is active on this thread.
 - L19 `geoforge$datum(ctx, cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/ArchitecturyInvokeMixin.java`
+Modpack fix: Architectury's event listeners are invoked by plain reflection instead of per-call method handles (render-thread garbage).
+<!-- auto -->
+- L19 class `ArchitecturyInvokeMixin` — Architectury (modpack) dispatches every loop event listener through MethodHandles.unreflect().bindTo() .inv...
+- L21 `geoforge$invoke(listener, method, args, cir)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/mixin/BelowTopAnchorMixin.java`
@@ -2023,7 +1955,7 @@ Per-chunk tree cover factors (ColumnSampler.treeF: stand age, burns, windthrow, 
 ## `mod/src/main/resources/` — Mod metadata and mixin configs.
 
 ### `mod/src/main/resources/fabric.mod.json`
-Mod metadata: entrypoints (`main` Geoforge, `client` GeoforgeClient, `halcyon:atmosphere` GeoAtmosphereProvider), mixin configs, access widener, dependencies.
+Mod metadata: entrypoints (`main` Geoforge, `client` GeoforgeClient, `halcyon:terrain` GeoTerrainLodProvider), mixin configs, access widener, dependencies.
 
 ### `mod/src/main/resources/geoforge.client.mixins.json`
 Client mixins (world creation "Customize" button).

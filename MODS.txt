@@ -1,5 +1,5 @@
 GEOFORGE - MOD LIST
-Minecraft 1.21.1, Fabric Loader 0.19.3 (0.16.0 or newer), last updated 2026-12-10
+Minecraft 1.21.1, Fabric Loader 0.20.1 (0.20.1 or newer: Moonlight and Every Compat need it), last updated 2026-12-11
 
 Where:  B = server and every player    S = server only    C = players only
 Versions are the ones tested together. All performance mods are on modrinth.com.
@@ -46,17 +46,49 @@ C  Sodium 0.8.13, Sodium Extra 0.9.4, Iris 1.8.14-beta.1 (shaders), ImmediatelyF
    EntityCulling 1.10.5, More Culling 1.0.10, BadOptimizations 2.4.1
 
 
-5. CONTENT MODS (the ones you provided; Geoforge places their biomes, trees and caves)
---------------------------------------------------------------------------------------
-B  Geophilic                     3.6
-B  Missing Wilds                 1.4.0 beta        (bundles Default Resources, MidnightLib)
-B  Nature's Spirit               2.2.5             needs TerraBlender
-B  [Let's Do] Alpine Whispers    1.0.2             needs Architectury
-B  [Let's Do] Blooming Nature    1.1.10            needs Architectury
-B  [Let's Do] Meadow             1.4.8             needs Architectury
-B  YUNG's Cave Biomes            3.1.1             needs YUNG's API, TerraBlender, GeckoLib, Cloth Config
-   Libraries: TerraBlender 4.1.0.8, YUNG's API 5.1.9, Architectury 13.0.11, Cloth Config 15.0.140,
-              GeckoLib 4.9.2, Biolith 3.0.14 (no mod here lists it as needed; kept because everything was tested with it)
+5. CONTENT MODS (the pack you provided, 2026-12-11; all B = server and every player)
+-------------------------------------------------------------------------------------
+   Structures
+     Abu Simbel, Ancient Jungle Ring, Aztec Ruins, ATi Structures (Vanilla Edition) 1.4.5, AS Edo Japan 0.2.1,
+     Better Archeology 1.3.9, Delfos, Discoveria 2.0.3, Dungeons and Taverns 4.4.4 + its Ancient City, Nether
+     Fortress, Pillager Outpost, Stronghold and Swamp Hut overhauls, Epic Structures (Dungeons 1.2.9, Igloo 1.0.5,
+     Jungle Temples 1.0.1, Villages Standalone 1.0.1, Witch Huts 1.3.0), Forest Ruins 1.0.0, Friends&Foes Beekeeper
+     Hut 3.0.5, Grim Kingdoms 2.0.4 (normal edition), Japanese Castle, Japanese Temple, Katters Structures 2.1,
+     Little Structures 2.1, Luki's Grand Capitals 1.1.3, Medieval Buildings 1.1.1, Moog's Voyager Structures 5.2.1,
+     Moss Ruins 1.3, Mycenae, Newgrange, Petra, Philip's Ruins, Red's More Structures 1.1.3, Stonehenge,
+     Structory 1.3.17, Villages&Pillages 2.0.0, When Dungeons Arise 2.1.68 + Seven Seas 1.0.4, Yggdrasil 6.0.0,
+     YUNG's Better Dungeons 5.1.4, Better Mineshafts 5.1.1, Better Nether Fortresses 3.1.5, Better Ocean
+     Monuments 4.1.2, Better Strongholds 5.1.3, Bridges 5.1.1, Extras 5.1.1
+   Biomes and world
+     Nature's Spirit 2.2.6, Galosphere 1.5.4, [Let's Do] Alpine Whispers 1.0.4, Blooming Nature 1.1.15, Meadow 1.4.11
+   Other content
+     [Let's Do] Bakery, Beachparty, Brewery, Camping, Candlelight, Farm & Charm, Furniture, Hearth & Timber,
+     HerbalBrews, Lili's Lucky Lures, LilisPottery, Smoker, Vinery, Wok & Bowl, Apple Wood Rebarked, Corn Expansion,
+     Compat, Every Compat, Sawmill Compat, More Compatibility Variants; Armor of the Ages 1.5.11, Dawn Of Time 1.6.8
+     + Beyond Vanilla 0.2.0, Friends&Foes 5.0.7, Handcrafted 4.0.3, Universal Sawmill 1.9.3, Every Compat 2.11.64
+   Libraries
+     Architectury 13.0.12, Biolith 3.0.14, Cloth Config 15.0.140, Foundation 1.1.0, Fusion 1.3.17, Moog's Structure
+     Lib 4.1.1, Moonlight 3.9.4, Resourceful Lib 3.0.12, Resourceful Config 3.0.11, YetAnotherConfigLib 3.8.2,
+     YUNG's API 5.1.9, Trinkets 3.10.0 (needed by [Let's Do] Beachparty)
+
+   How Geoforge handles the structures
+     - Pools: when several mods make the same kind of structure, each site picks one of them at random (villages,
+       witch huts, jungle temples, desert pyramids, igloos: data/geoforge/geoforge/structure_groups; strongholds,
+       mineshafts, nether fortresses, ocean monuments: data/geoforge/geoforge/structure_variants).
+     - Biomes: a structure made for a vanilla biome also spawns in modded biomes of the same kind (a desert temple in
+       any desert).
+     - Rarity: structures are 2x further apart than vanilla by default (world creation "Spacing"), times 2-4x per
+       category ("Structures..." button). The spawn zone view in world creation shows where they will be.
+     - LOD: Distant Horizons shows the real structures before their chunks are generated.
+   Known limits
+     - Two mods replacing the same vanilla file: only one of them is used (Luki's Grand Capitals vs Dungeons and
+       Taverns for pillager outposts; Luki's vs Nature's Spirit for the vanilla village list).
+
+
+   Removed (dropped 2026-12-11): Lithostitched (installable: it bundles Apollib), emi-letsdo-compat (needs EMI),
+   Farmer's Structures (needs Farmer's Delight), Geophilic, Missing Wilds, TerraBlender, YUNG's Cave Biomes and their libraries (not in the pack),
+   Grim Kingdoms vanilla edition, the Dungeons and Taverns standalone desert temple / jungle temple / ocean monument /
+   mansion / end castle jars (they only switched off the vanilla versions, which now share pools instead).
 
 
 6. TESTED AND NOT NEEDED
@@ -86,4 +118,5 @@ B  YUNG's Cave Biomes            3.1.1             needs YUNG's API, TerraBlende
    Vanilla + the optimisation mods above             250            76
    Vanilla terrain + this whole pack                 134            33
    Geoforge + the optimisation mods                  362           105
-   Geoforge + this whole pack                        304            86
+   Geoforge + this whole pack (old pack, 12-10)       304            86
+   Geoforge + the new pack (2026-12-11)               472            83

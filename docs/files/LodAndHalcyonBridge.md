@@ -1,0 +1,22 @@
+# LOD + Halcyon bridge  (`mod/.../compat/dh/*`, `client/compat/halcyon/*`, `mod/src/halcyonApi/`)
+Far terrain without loading chunks. Distant Horizons does not run under Halcyon (Vulkan), so Halcyon has its own LOD
+fed by Geoforge.
+
+- **GeoTerrainLodProvider** (entrypoint `halcyon:terrain`): tier-1 heightfield: ground height, water, ground/canopy
+  colours. Singleplayer: real biomes/surface/trees via `LodSurface`; multiplayer: climate colours from
+  `BiomeClassifier` + `SnowModel`.
+- **LodColumns** (tier 2): block columns (surface layers, arches, water/ice/lava, villages, roads, structure
+  footprints, trees, snow) written as segments to a `Sink`, plus biome tints. Needs the server-side generator.
+- **GeoDhGenerator**: the same fill logic for Distant Horizons; no chunk pipeline, no features; forests get a leaf
+  canopy; Y relative to the level's min height. Helpers: `LodSurface`, `LodTrees`, `TreeFeatures`, `LodSettlements`,
+  `LodRebuild`, `DhCompat`, `structure/LodStructures`.
+- `GeoClientModel` (client): the current world's `WorldModel`; null outside Geoforge overworlds and until it is ready.
+- No weather bridge for now (the `WeatherField` / `halcyon:atmosphere` work was removed 2026-12-17; see git history
+  c5086fb, 31e710b, baa10cd). The model's climate (temperature, humidity) is unchanged.
+- `mod/src/halcyonApi/` is a compile-only copy of Halcyon's API: keep identical to Halcyon's.
+
+Gotchas: runs on render/worker threads: no shared samplers. Far chunks never load; LOD is the only far view.
+- **LodSettlements.road** uses a per-`Area` cell index (16-block cells, built on the first query) instead of scanning every
+  road segment per column; `BiomePicker.isForest` / `closestOld` read their caches with `get` before `computeIfAbsent`.
+- **ArchitecturyInvokeMixin** (modpack): Architectury's loop events invoked listeners via `invokeWithArguments`, ~57 GB of
+  render-thread garbage per 75 s of flight; now plain reflection.

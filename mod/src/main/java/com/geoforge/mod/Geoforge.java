@@ -44,11 +44,13 @@ public final class Geoforge implements ModInitializer {
         });
         ResourceManagerHelper.get(PackType.SERVER_DATA).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
             @Override public ResourceLocation getFabricId() { return id("structure_groups"); }
-            @Override public void onResourceManagerReload(ResourceManager rm) { com.geoforge.mod.structure.StructureGroups.loadJson(rm); }
+            @Override public void onResourceManagerReload(ResourceManager rm) { com.geoforge.mod.structure.StructureGroups.loadJson(rm); com.geoforge.mod.structure.StructureVariants.loadJson(rm); }
         });
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, rm, ok) -> {
             if (ok && overworldGenerator(server) != null) {
+                com.geoforge.mod.structure.StructureBiomes.build(server.registryAccess(), ((com.geoforge.mod.biome.GeoBiomeSource) overworldGenerator(server).getBiomeSource()).picker());
                 com.geoforge.mod.structure.StructureGroups.build(server.registryAccess());
+                com.geoforge.mod.structure.StructureVariants.build(server.registryAccess());
                 com.geoforge.mod.structure.StructureRarity.build(server.registryAccess());
             }
         });
@@ -57,9 +59,13 @@ public final class Geoforge implements ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPED.register(s -> {
             GeoState.reset(); ModelCache.clear(); GeoChunkGenerator.ACTIVE = null; SnowModel.clear();
             com.geoforge.mod.structure.StructureGroups.clear();
+            com.geoforge.mod.structure.StructureVariants.clear();
+            com.geoforge.mod.structure.StructureBiomes.clear();
+            com.geoforge.mod.structure.LodStructures.stop();
             com.geoforge.mod.structure.StructureRarity.clear();
             com.geoforge.mod.world.Roads.clear();
         });
+        ServerLifecycleEvents.SERVER_STARTED.register(s -> { if (overworldGenerator(s) != null) com.geoforge.mod.structure.LodStructures.start(s.overworld()); });
         ServerLifecycleEvents.SERVER_STARTED.register(SelfTest::run);
         ServerLifecycleEvents.SERVER_STOPPING.register(srv -> com.geoforge.mod.world.TreeCalibration.save());
         ServerLifecycleEvents.SERVER_STARTING.register(s -> { com.geoforge.mod.world.TravelGovernor.load(); com.geoforge.mod.world.TravelGovernor.reset(); });
@@ -91,7 +97,9 @@ public final class Geoforge implements ModInitializer {
         long seed = server.getWorldData().worldGenOptions().seed();
         gen.initSeed(seed);
         com.geoforge.mod.world.OreOverrides.load();
+        com.geoforge.mod.structure.StructureBiomes.build(server.registryAccess(), ((com.geoforge.mod.biome.GeoBiomeSource) gen.getBiomeSource()).picker());
         com.geoforge.mod.structure.StructureGroups.build(server.registryAccess());
+        com.geoforge.mod.structure.StructureVariants.build(server.registryAccess());
         com.geoforge.mod.structure.StructureRarity.load();
         com.geoforge.mod.structure.StructureRarity.build(server.registryAccess());
         GeoState.structureSpacing = gen.settings().structureSpacing();

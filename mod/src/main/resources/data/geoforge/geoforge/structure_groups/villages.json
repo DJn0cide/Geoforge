@@ -1,0 +1,33 @@
+{
+  "_comment": "Variants of the same structure from different mods share one grid; one is picked at random per site.",
+  "members": [
+    {
+      "structure_set": "minecraft:villages",
+      "weight": 1
+    },
+    {
+      "structure_set": "epic:villages",
+      "weight": 1
+    },
+    {
+      "structure_set": "kattersstructures:villages",
+      "weight": 1
+    },
+    {
+      "structure_set": "nova_structures:villages_birch",
+      "weight": 1
+    },
+    {
+      "structure_set": "nova_structures:villages_jungle",
+      "weight": 1
+    },
+    {
+      "structure_set": "nova_structures:villages_swamp",
+      "weight": 1
+    },
+    {
+      "structure_set": "villagesandpillages:village_witch",
+      "weight": 1
+    }
+  ]
+}

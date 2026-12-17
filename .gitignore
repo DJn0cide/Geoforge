@@ -16,3 +16,4 @@ mod/libs/perf-orig/
 mod/libs/candidates/
 mod/libs/perf-old/
 mod/libs/removed/
+dist/

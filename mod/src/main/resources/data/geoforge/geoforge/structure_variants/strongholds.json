@@ -1,0 +1,7 @@
+{
+  "_comment": "At each site of the host structure, one of host + variants is picked at random; the variants' own placements are switched off.",
+  "host": "minecraft:stronghold",
+  "variants": [
+    "betterstrongholds:stronghold"
+  ]
+}

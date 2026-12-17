@@ -1,0 +1,22 @@
+# ColumnSampler  (`core/.../core/model/ColumnSampler.java`, ~3000 lines)
+L2 runtime terrain: surface height, water level and water kind for any column, computed on demand from the macro
+model (no cross-chunk state). **Not thread-safe: one instance per thread.** Inputs/outputs are GAME coordinates
+(spawn offset applied inside). It is the single source of terrain truth for chunks, LODs and the map.
+
+## Sections (grep the `// ----` comments)
+- `prepare(gx,gz,size,step)` — samples a grid; `Snapshot` hands results from one chunk-gen step to the next.
+- geology lattice (`buildLattice`) and L1 nodes (`cacheNodes`): per-region caches feeding the column.
+- rivers (meandering channels, valleys, levees), dendritic drainage (sub-L1 valleys), small lakes, volcanoes.
+- `column(idx,mx,mz)` — the main per-column recipe, numbered passes: 1 eroded hills, 2 valley network (3 scales),
+  3 player-scale undulation, 4 broad rolling + basins, 5 mountains (valley system first, massifs between),
+  5b gullies, 5c horns, 5d limestone massifs, 6 mesa country, 6a karst (dolines/poljes), 6b sand seas,
+  7 sea cliffs, 7b low sandy coasts.
+- landforms (v10): inselbergs, granite tors, yardangs, pingos, landslide scars.
+- sea floor; coastal wetlands, peat bogs; wadis, desert pavement, patterned ground; fire, windthrow, avalanche tracks
+  (these are surface-cover modifiers, not height).
+- `crease(v,w,uShape,karst)` — valley cross-section helper used by the valley passes.
+
+## Gotchas
+- Any change alters terrain: bump `WORLDGEN_VERSION`, check `DeterminismTest`.
+- Hot path (called per column, also by LOD/Halcyon providers): profile before and after.
+- `hornCache` is a direct-mapped array cache (no boxed `Long` keys): far LOD grids look up ~20k cells per `prepare`.

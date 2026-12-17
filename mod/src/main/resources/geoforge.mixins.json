@@ -24,6 +24,15 @@
     "NoiseBasedCountAccessor",
     "JigsawStructureAccessor",
     "JigsawStartHeightMixin",
+    "MoogsStartHeightMixin",
+    "MoogsSpacingMixin",
+    "SinglePoolElementInvoker",
+    "ListPoolElementAccessor",
+    "StructureTemplateAccessor",
+    "TemplatePieceAccessor",
+    "StructureVariantsMixin",
+    "StructureSuppressMixin",
+    "StructureBiomesMixin",
     "TreelineMixin",
     "OceanMonumentMixin",
     "CountPlacementMixin",
@@ -35,7 +44,8 @@
     "PlacementFilterInvoker",
     "RepeatingPlacementInvoker",
     "HeightRangeAccessor",
-    "HeightmapPlacementAccessor"
+    "HeightmapPlacementAccessor",
+    "ArchitecturyInvokeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

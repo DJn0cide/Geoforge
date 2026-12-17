@@ -103,6 +103,8 @@ public final class BiomePicker {
 
     /** Wooded biome (forest, taiga, jungle, groves...)? Tags first, then id keywords (works for modded biomes). */
     public boolean isForest(Holder<Biome> h) {
+        Boolean cached = forestCache.get(h);       // computeIfAbsent locks on a hit; this runs per candidate per column
+        if (cached != null) return cached;
         return forestCache.computeIfAbsent(h, b -> {
             if (b.is(net.minecraft.tags.BiomeTags.IS_FOREST) || b.is(net.minecraft.tags.BiomeTags.IS_TAIGA) || b.is(net.minecraft.tags.BiomeTags.IS_JUNGLE)) return true;
             String id = b.unwrapKey().map(k -> k.location().getPath()).orElse("");
@@ -173,10 +175,11 @@ public final class BiomePicker {
         Holder<Biome> pick = null;
         for (Candidate c : list) {
             if (c.entry.role() == BiomeTable.Role.CAVE || c.entry.role() == BiomeTable.Role.TRANSITION) continue;
-            if (!oldCache.computeIfAbsent(c.holder, b -> {
+            Boolean old0 = oldCache.get(c.holder);
+            if (!(old0 != null ? old0 : oldCache.computeIfAbsent(c.holder, b -> {
                 String id = b.unwrapKey().map(k -> k.location().getPath()).orElse("");
                 return isForest(b) && (id.contains("old_growth") || id.contains("ancient") || id.contains("primeval"));
-            })) continue;
+            }))) continue;
             double d = dist2(c.entry, t, hum);
             if (d < best) { best = d; pick = c.holder; }
         }

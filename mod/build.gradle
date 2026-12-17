@@ -8,7 +8,7 @@ repositories {
     mavenCentral()
 }
 
-// Halcyon renderer API, compile-time copy only (GeoAtmosphereProvider); never shipped, Halcyon provides the real classes
+// Halcyon renderer API, compile-time copy only (GeoTerrainLodProvider); never shipped, Halcyon provides the real classes
 sourceSets { halcyonApi { java.srcDir 'src/halcyonApi/java' } }
 
 loom {

@@ -575,6 +575,53 @@ public final class SelfTest {
                 100 * all[1] / all[0], 100 * all[2] / all[0], 100 * all[3] / all[0], sb));
     }
 
+    /** LOD structures vs the real chunks: footprints found, build time, and how well the LOD column tops match. */
+    private static void lodStructureReport(ServerLevel level, int cx0, int cz0, int r) {
+        var LS = com.geoforge.mod.structure.LodStructures.class;
+        if (!com.geoforge.mod.structure.LodStructures.active()) { Geoforge.LOG.info("SELFTEST LOD structures: inactive"); return; }
+        long t0 = System.nanoTime();
+        int bx0 = (cx0 - r) * 16, bz0 = (cz0 - r) * 16, bx1 = (cx0 + r) * 16 + 15, bz1 = (cz0 + r) * 16 + 15;
+        int feet = 0;
+        for (int z = bz0; z <= bz1; z += 1024) for (int x = bx0; x <= bx1; x += 1024)
+            feet += com.geoforge.mod.structure.LodStructures.gather(x, z, Math.min(bx1, x + 1023), Math.min(bz1, z + 1023), 4).size();
+        double ms = (System.nanoTime() - t0) / 1e6;
+        // real starts above ground in the same area
+        int real = 0;
+        java.util.List<net.minecraft.world.level.levelgen.structure.StructureStart> surf = new java.util.ArrayList<>();
+        for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++) {
+            ChunkAccess c = level.getChunk(cx0 + dx, cz0 + dz, ChunkStatus.STRUCTURE_STARTS, true);
+            for (var st : c.getAllStarts().values()) {
+                if (!st.isValid()) continue;
+                var bb = st.getBoundingBox();
+                int g = level.getChunkSource().getGenerator().getBaseHeight(bb.getCenter().getX(), bb.getCenter().getZ(), Heightmap.Types.WORLD_SURFACE_WG, level, level.getChunkSource().randomState());
+                if (bb.maxY() >= g - 3) { real++; surf.add(st); }
+            }
+        }
+        // column tops: real (full chunks) vs LOD, over the structures' bounding boxes
+        int cols = 0, match = 0, lodOnly = 0, realOnly = 0;
+        net.minecraft.world.level.block.state.BlockState[] mats = new net.minecraft.world.level.block.state.BlockState[2];
+        for (int i = 0; i < Math.min(12, surf.size()); i++) {
+            var bb = surf.get(i * Math.max(1, surf.size() / 12) % surf.size()).getBoundingBox();
+            var fl = com.geoforge.mod.structure.LodStructures.gather(bb.minX(), bb.minZ(), bb.maxX(), bb.maxZ(), 1);
+            for (int z = bb.minZ(); z <= bb.maxZ(); z += 2) for (int x = bb.minX(); x <= bb.maxX(); x += 2) {
+                ChunkAccess c = level.getChunk(x >> 4, z >> 4, ChunkStatus.FULL, true);
+                int ground = level.getChunkSource().getGenerator().getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, level, level.getChunkSource().randomState()) - 1;
+                int top = c.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x & 15, z & 15);
+                int[] lc = com.geoforge.mod.structure.LodStructures.column(fl, x, z, 1, mats);
+                boolean rs = top > ground + 1, ls = lc != null && lc[0] > ground + 1;
+                if (!rs && !ls) continue;
+                cols++;
+                if (rs && ls && Math.abs(lc[0] - top + 1) <= 2) match++;
+                else if (ls && !rs) lodOnly++;
+                else if (rs && !ls) realOnly++;
+            }
+        }
+        Geoforge.LOG.info(String.format("SELFTEST LOD structures: %d footprints vs %d real surface starts in %d chunks (%.0f ms, %d site builds, %.1f ms each); "
+                        + "%d raised columns checked: %.0f%% same top (+-2), %d only in LOD, %d only real", feet, real, (2 * r + 1) * (2 * r + 1), ms,
+                com.geoforge.mod.structure.LodStructures.BUILDS.get(), com.geoforge.mod.structure.LodStructures.BUILD_NS.get() / 1e6 / Math.max(1, com.geoforge.mod.structure.LodStructures.BUILDS.get()),
+                cols, 100.0 * match / Math.max(1, cols), lodOnly, realOnly));
+    }
+
     private static final Map<String, Integer> GROUND = new TreeMap<>();
     private static final long[] TRUNKS = new long[2];
 
@@ -800,6 +847,7 @@ public final class SelfTest {
         server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "geoforge dumpbiomes");
         int sr = Integer.getInteger("geoforge.selftest.structures", 0);
         if (sr > 0) structureReport(level, cx0, cz0, sr);
+        if (sr > 0) lodStructureReport(level, cx0, cz0, Math.min(sr, 60));
         if (level.getChunkSource().getGenerator() instanceof GeoChunkGenerator g2) {
             long tt = System.nanoTime();
             StringBuilder tb = new StringBuilder();

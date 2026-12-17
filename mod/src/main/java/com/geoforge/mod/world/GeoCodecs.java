@@ -34,8 +34,8 @@ public final class GeoCodecs {
             Codec.LONG.optionalFieldOf("seed", 0L).forGetter(GeoSettings::seed),
             MAP_SIZE.optionalFieldOf("map", new MapSize(GeoSettings.DEFAULT_WIDTH, GeoSettings.DEFAULT_HEIGHT, GeoSettings.DEFAULT_HSCALE, GeoSettings.DEFAULT_WSCALE))
                     .forGetter(s -> new MapSize(s.mapWidth(), s.mapHeight(), s.horizontalScale(), s.worldScale())),
-            Codec.doubleRange(0.05, 0.95).optionalFieldOf("land_fraction", 0.42).forGetter(GeoSettings::landFraction),
-            Codec.intRange(4, 200).optionalFieldOf("plate_count", 24).forGetter(GeoSettings::plateCount),
+            Codec.doubleRange(0.05, 0.95).optionalFieldOf("land_fraction", 0.30).forGetter(GeoSettings::landFraction),
+            Codec.intRange(4, 200).optionalFieldOf("plate_count", 7).forGetter(GeoSettings::plateCount),
             Codec.doubleRange(0.1, 3).optionalFieldOf("mountain_height", 1.0).forGetter(GeoSettings::mountainHeight),
             Codec.doubleRange(0, 3).optionalFieldOf("erosion", 1.0).forGetter(GeoSettings::erosion),
             Codec.doubleRange(0.05, 8).optionalFieldOf("river_density", 1.0).forGetter(GeoSettings::riverDensity),
@@ -45,7 +45,7 @@ public final class GeoCodecs {
             Codec.doubleRange(0.2, 4).optionalFieldOf("polar_extent", 1.0).forGetter(GeoSettings::polarExtent),
             Codec.intRange(-1, 3).optionalFieldOf("polar_layout", -1).forGetter(GeoSettings::polarLayout),
             Codec.intRange(1000, 500_000).optionalFieldOf("biome_size", 12_000).forGetter(GeoSettings::biomeSize),
-            Codec.doubleRange(0.25, 16).optionalFieldOf("structure_spacing", 1.0).forGetter(GeoSettings::structureSpacing),
+            Codec.doubleRange(0.25, 16).optionalFieldOf("structure_spacing", GeoSettings.DEFAULT_SPACING).forGetter(GeoSettings::structureSpacing),
             RESOURCES.optionalFieldOf("resources", new Resources(1, 1)).forGetter(s -> new Resources(s.oreStrength(), s.geothermalStrength())),
             SPAWN.optionalFieldOf("spawn").forGetter(s -> s.spawnX() == GeoSettings.AUTO ? java.util.Optional.empty()
                     : java.util.Optional.of(new Spawn(s.spawnX(), s.spawnZ())))

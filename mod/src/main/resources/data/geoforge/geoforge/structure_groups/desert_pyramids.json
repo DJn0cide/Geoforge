@@ -1,0 +1,21 @@
+{
+  "_comment": "Variants of the same structure from different mods share one grid; one is picked at random per site.",
+  "members": [
+    {
+      "structure_set": "minecraft:desert_pyramids",
+      "weight": 1
+    },
+    {
+      "structure_set": "nova_structures:desert_ruins",
+      "weight": 1
+    },
+    {
+      "structure_set": "discoveria:pyramid",
+      "weight": 1
+    },
+    {
+      "structure_set": "redsmorestructures:desert_pyramid",
+      "weight": 1
+    }
+  ]
+}

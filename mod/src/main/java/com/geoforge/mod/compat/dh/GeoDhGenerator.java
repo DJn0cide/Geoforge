@@ -50,7 +50,7 @@ public final class GeoDhGenerator implements IDhApiWorldGenerator {
         ColumnSampler cs; WorldModel model;
         final int[] surf = new int[W * W], water = new int[W * W];
         final byte[] kind = new byte[W * W];
-        final BlockState[] mat = new BlockState[2], bmat = new BlockState[2];
+        final BlockState[] mat = new BlockState[2], bmat = new BlockState[2], smat = new BlockState[2];
         final float[] snow = new float[1];
         final List<DhApiTerrainDataPoint> col = new ArrayList<>(8);
         final LodTrees.Column tree = new LodTrees.Column();
@@ -153,6 +153,8 @@ public final class GeoDhGenerator implements IDhApiWorldGenerator {
         // villages and roads (same sites and routes as the chunks)
         LodSettlements.Area area = LodSettlements.gather(gen, seed, x0, z0, x0 + w * step, z0 + w * step, step);
         boolean towns = !area.isEmpty();
+        // real structures (templates of the starts the chunks will make)
+        List<com.geoforge.mod.structure.LodStructures.Foot> feet = com.geoforge.mod.structure.LodStructures.gather(x0, z0, x0 + w * step, z0 + w * step, step);
         double colHalf = step * 0.5;
         // materials + biome + trees straight from the prepared sampler
         {
@@ -208,7 +210,17 @@ public final class GeoDhGenerator implements IDhApiWorldGenerator {
                 if (s.snowCols != null && s.mat[0] == SNOW) s.snowCols[o] = 1;
                 pt(col, out, (byte) 0, 0, 15, ry - 1, ry, block(s.mat[0]), bw);
                 int cursor = ry;
-                if (bld > 0) {
+                int[] sc = feet.isEmpty() ? null : com.geoforge.mod.structure.LodStructures.column(feet, gx - half, gz - half, step, s.smat);
+                if (sc != null && sc[0] >= y) {
+                    int tTop = sc[0] - minY + 1, tBase = sc[1] - minY;
+                    if (tBase > cursor + 2) { pt(col, out, (byte) 0, 0, 15, cursor, tBase, air, bw); cursor = tBase; }   // floating
+                    if (tTop - 1 > cursor) pt(col, out, (byte) 0, 0, 15, cursor, tTop - 1, block(s.smat[1]), bw);
+                    if (tTop > cursor) { pt(col, out, (byte) 0, 0, 15, Math.max(cursor, tTop - 1), tTop, block(s.smat[0]), bw); cursor = tTop; }
+                    if (wy != ColumnSampler.NO_WATER && wy > y && wy - minY + 1 > cursor) {
+                        pt(col, out, (byte) 0, 0, 15, cursor, wy - minY + 1, block(Blocks.WATER.defaultBlockState()), bw);
+                        cursor = wy - minY + 1;
+                    }
+                } else if (bld > 0) {
                     int wallH = bld / 100, ridge = bld % 100;
                     pt(col, out, (byte) 0, 0, 15, cursor, cursor + wallH, block(s.bmat[0]), bw);
                     pt(col, out, (byte) 0, 0, 15, cursor + wallH, cursor + wallH + 1 + ridge, block(s.bmat[1]), bw);

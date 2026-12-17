@@ -1,0 +1,21 @@
+{
+  "_comment": "Variants of the same structure from different mods share one grid; one is picked at random per site.",
+  "members": [
+    {
+      "structure_set": "minecraft:jungle_temples",
+      "weight": 1
+    },
+    {
+      "structure_set": "epic:epic_temple",
+      "weight": 1
+    },
+    {
+      "structure_set": "nova_structures:jungle_ruins",
+      "weight": 1
+    },
+    {
+      "structure_set": "ruinarium:aztecjungletemple",
+      "weight": 1
+    }
+  ]
+}
