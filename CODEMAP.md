@@ -1048,23 +1048,23 @@ Tree cover for LODs. Trees sit on a jittered grid (one candidate per cell, kept 
 ### `mod/src/main/java/com/geoforge/mod/compat/dh/TreeFeatures.java`
 Tree cover of a biome read straight from its tree features (vanilla and modded), no world generation needed: expected trees per chunk from the placement modifiers (count, rarity, noise-threshold count) and random selectors; per tree configuration the trunk height, crown radius/depth, leaf and log blocks and crown shape.
 <!-- auto -->
-- L35 class `TreeFeatures` — Tree cover of a biome read straight from its tree features (vanilla and modded), no world generation needed...
-- L36 `TreeFeatures()`
-- L42 interface `CountNoise` — A tree count that depends on where the chunk is: vanilla's biome-info noise placements (noise_threshold_cou...
-- L44 record `Found`
-- L50 `mean(n)` — Mean of a count noise over a large area (normalises the local factor).
-- L57 `cover(biome)`
-- L129 `sources(biome, ra)` — Dev: the top-level vegetation features that lead to trees, with their expected trees per chunk.
-- L147 `describe(b)` — One-line description of a biome's LOD tree cover (dev/self-test).
-- L160 `walkPlaced(pf, w, noise, out, depth)`
-- L167 `walk(ConfiguredFeature<?, cf, w, noise, ou...)`
-- L188 `expectedCount(mods, noise)` — Constant expected count of a placement chain; a position-dependent noise count goes to noise[0] (multiplied...
-- L221 `isStateAtPosition(p, pr)`
-- L224 `isFluidAtPosition(p, pr)`
-- L227 `getBlockEntity(p)`
-- L229 `getHeightmapPos(t, p)`
-- L237 `measure(tc, r)` — Grows the tree a few times in an empty world with its own trunk and foliage placers (as TreeFeature does) a...
-- L274 `species(tc, r)`
+- L34 class `TreeFeatures` — Tree cover of a biome read straight from its tree features (vanilla and modded), no world generation needed...
+- L35 `TreeFeatures()`
+- L41 interface `CountNoise` — A tree count that depends on where the chunk is: vanilla's biome-info noise placements (noise_threshold_cou...
+- L43 record `Found`
+- L49 `mean(n)` — Mean of a count noise over a large area (normalises the local factor).
+- L56 `cover(biome)`
+- L128 `sources(biome, ra)` — Dev: the top-level vegetation features that lead to trees, with their expected trees per chunk.
+- L145 `describe(b)` — One-line description of a biome's LOD tree cover (dev/self-test).
+- L158 `walkPlaced(pf, w, noise, out, depth)`
+- L165 `walk(ConfiguredFeature<?, cf, w, noise, ou...)`
+- L186 `expectedCount(mods, noise)` — Constant expected count of a placement chain; a position-dependent noise count goes to noise[0] (multiplied...
+- L219 `isStateAtPosition(p, pr)`
+- L222 `isFluidAtPosition(p, pr)`
+- L225 `getBlockEntity(p)`
+- L227 `getHeightmapPos(t, p)`
+- L235 `measure(tc, r)` — Grows the tree a few times in an empty world with its own trunk and foliage placers (as TreeFeature does) a...
+- L272 `species(tc, r)`
 <!-- /auto -->
 
 ## `mod/src/main/java/com/geoforge/mod/mixin/` — Worldgen mixins: vertical anchors relative to the datum, placements/budgets, structures (spacing, groups, variants, heights), snow/treeline, perf.
@@ -1091,7 +1091,7 @@ Modpack fix: Architectury's event listeners are invoked by plain reflection inst
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/mixin/BelowSeaLevelMixin.java`
-TODO: summary.
+Mineshafts and strongholds pick their level in the virtual vanilla column.
 <!-- auto -->
 - L11 class `BelowSeaLevelMixin` — Mineshafts and strongholds pick a level between the world's bottom and the sea: the virtual vanilla column,...
 - L13 `geoforge$sea(sea)`
@@ -1325,7 +1325,7 @@ Biome-specific structures also accept modded biomes of the same kind (StructureB
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/mixin/StructureHeightMixin.java`
-TODO: summary.
+Wraps `Structure.generate`: right start heights, room for the fitted ground.
 <!-- auto -->
 - L31 class `StructureHeightMixin` — Start heights (StructureHeights), and room around surface structures for the ground that is fitted to them ...
 - L33 `geoforge$heights(ra, gen, bs, rs, tm, seed)`
@@ -1333,7 +1333,7 @@ TODO: summary.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/mixin/StructureInvoker.java`
-TODO: summary.
+Access to protected `Structure` methods for the height probe.
 <!-- auto -->
 - L10 interface `StructureInvoker`
 - L11 `geoforge$findGenerationPoint(ctx)`
@@ -1490,7 +1490,7 @@ Biome-specific structures also spawn in modded biomes of the same kind: a desert
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/structure/StructureGround.java`
-TODO: summary.
+Fits the ground to structures: raised under them, cut back around them, rock kept around buried ones.
 <!-- auto -->
 - L35 class `StructureGround` — Fits the ground to the structures (vanilla's terrain_adaptation, which works on noise density; Geoforge ter...
 - L36 `StructureGround()`
@@ -1539,7 +1539,7 @@ Structure groups ("pools"): several structure sets (e.g. villages from different
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/structure/StructureHeights.java`
-TODO: summary.
+Start heights of all structures, modded types included.
 <!-- auto -->
 - L23 class `StructureHeights` — Start heights of all structures in Geoforge worlds (StructureHeightMixin wraps Structure.generate).
 - L24 `StructureHeights()`
@@ -1585,7 +1585,7 @@ Structure rarity for Geoforge worlds. A planet-sized world with 32 m blocks shou
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/structure/StructureSurvey.java`
-TODO: summary.
+Dev check (`-PstructureSurvey=n`): how starts sit on the ground, vanilla against Geoforge.
 <!-- auto -->
 - L34 class `StructureSurvey` — Dev check (-PstructureSurvey=n): builds every structure n times on vanilla terrain and on Geoforge terrain,...
 - L35 `StructureSurvey()`
@@ -1894,7 +1894,7 @@ Country roads between settlements. Village sites come from the settlement group'
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/world/ScatterReplay.java`
-TODO: summary.
+Fast exact replay of the "tens of thousands of darts" rock features.
 <!-- auto -->
 - L43 class `ScatterReplay` — "Throw tens of thousands of darts, place a block where a test over the blocks around holds" (Nature's Spiri...
 - L45 class `Node` — Compiled test: matching_blocks = bit test at an offset; negative kinds are combinations.
@@ -1923,23 +1923,24 @@ Dev self-test (-Dgeoforge.selftest=radiusChunks[,centerX,centerZ]): generates a 
 - L25 `SelfTest()`
 - L28 `oreReport(level, cx0, cz0, r)` — Counts ore blocks in the fully decorated inner chunks and logs them next to the province multipliers.
 - L65 `caveReport(level, cx0, cz0, r)` — Air fraction per 100-block depth band below the datum, and surface breaches, over the inner chunks.
-- L148 `groundReport(level, gen, cx0, cz0, r)` — Snow depth and ice, white ground in chunks vs LOD, rock over geodes, hot rock by depth.
-- L223 `oreDepthReport(level, cx, cz, r)` — Ores by height: blocks per 10 000 rock blocks, and how much of it is exposed in caves; plus what lines spec...
-- L303 `slice(level, cx, cz, r)` — Picture: a vertical cut through the world from the surface to bedrock, caves black, ores in bright colours.
-- L324 `mouthReport(level, gen, cx, cz, r)` — Cave mouths: ground that is missing where the terrain model has it, and whether water stands at the edge.
-- L350 `sideBySide(level, gen, cx, cz, r)` — Picture: real chunks (left) and the LOD generated for the same ground (right), from above.
-- L384 `lodEditTest(level, cx, cz)` — Distant Horizons chunk filter: which changes mark a chunk for conversion.
-- L404 `biomeCensus(level, cx0, cz0)` — Surface biome histogram over the whole map (land only) plus a local 250 km square.
-- L424 `structureReport(level, cx0, cz0, r)` — Counts structure starts (STRUCTURE_STARTS status only, cheap) in a (2r+1)^2 chunk square.
-- L456 `travel(server, speeds, radius)` — Travel benchmark (-Dgeoforge.selftest.travel=speeds): a simulated player flies in a straight line at each s...
-- L538 `treeReport(level, gen, cx0, cz0, r)` — Tree cover of the real (decorated) chunks against the LOD of the same ground, per biome: share of columns u...
-- L543 `treeSurvey(level, gen, n)` — Tree survey (-Dgeoforge.selftest.treeSites=n): the tree report over n random land sites, per biome.
-- L579 `lodStructureReport(level, cx0, cz0, r)` — LOD structures vs the real chunks: footprints found, build time, and how well the LOD column tops match.
-- L628 `treeReport(level, gen, cx0, cz0, r, Map<String, ...)`
-- L723 `dhBench(server)` — DH LOD benchmark (-Dgeoforge.selftest.dhbench=true): time the LOD computation per detail level.
-- L751 `loadAll(server, level, cx, cz, r)` — Request a square of chunks at once and wait for all of them.
-- L761 `cpuTime()`
-- L765 `run(server)`
+- L148 `lodGenerator(gen)` — The LOD generator, or null (said in the log) when Distant Horizons is not in this run.
+- L160 `groundReport(level, gen, cx0, cz0, r)` — Snow depth and ice, white ground in chunks vs LOD, rock over geodes, hot rock by depth.
+- L235 `oreDepthReport(level, cx, cz, r)` — Ores by height: blocks per 10 000 rock blocks, and how much of it is exposed in caves; plus what lines spec...
+- L315 `slice(level, cx, cz, r)` — Picture: a vertical cut through the world from the surface to bedrock, caves black, ores in bright colours.
+- L336 `mouthReport(level, gen, cx, cz, r)` — Cave mouths: ground that is missing where the terrain model has it, and whether water stands at the edge.
+- L362 `sideBySide(level, gen, cx, cz, r)` — Picture: real chunks (left) and the LOD generated for the same ground (right), from above.
+- L396 `lodEditTest(level, cx, cz)` — Distant Horizons chunk filter: which changes mark a chunk for conversion.
+- L416 `biomeCensus(level, cx0, cz0)` — Surface biome histogram over the whole map (land only) plus a local 250 km square.
+- L436 `structureReport(level, cx0, cz0, r)` — Counts structure starts (STRUCTURE_STARTS status only, cheap) in a (2r+1)^2 chunk square.
+- L468 `travel(server, speeds, radius)` — Travel benchmark (-Dgeoforge.selftest.travel=speeds): a simulated player flies in a straight line at each s...
+- L550 `treeReport(level, gen, cx0, cz0, r)` — Tree cover of the real (decorated) chunks against the LOD of the same ground, per biome: share of columns u...
+- L555 `treeSurvey(level, gen, n)` — Tree survey (-Dgeoforge.selftest.treeSites=n): the tree report over n random land sites, per biome.
+- L591 `lodStructureReport(level, cx0, cz0, r)` — LOD structures vs the real chunks: footprints found, build time, and how well the LOD column tops match.
+- L640 `treeReport(level, gen, cx0, cz0, r, Map<String, ...)`
+- L735 `dhBench(server)` — DH LOD benchmark (-Dgeoforge.selftest.dhbench=true): time the LOD computation per detail level.
+- L763 `loadAll(server, level, cx, cz, r)` — Request a square of chunks at once and wait for all of them.
+- L773 `cpuTime()`
+- L777 `run(server)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/world/SnowModel.java`

@@ -144,6 +144,18 @@ public final class SelfTest {
         Geoforge.LOG.info("SELFTEST underground biomes (60-700 below datum): {}", cb);
     }
 
+    /** The LOD generator, or null (said in the log) when Distant Horizons is not in this run. */
+    private static Object lodGenerator(GeoChunkGenerator gen) throws ReflectiveOperationException {
+        Class<?> level;
+        try {
+            level = Class.forName("com.seibel.distanthorizons.api.interfaces.world.IDhApiLevelWrapper");
+        } catch (ClassNotFoundException e) {
+            Geoforge.LOG.info("SELFTEST: no LOD comparison (run with -PwithDH)");
+            return null;
+        }
+        return Class.forName("com.geoforge.mod.compat.dh.GeoDhGenerator").getConstructor(level, GeoChunkGenerator.class).newInstance(null, gen);
+    }
+
     /** Snow depth and ice, white ground in chunks vs LOD, rock over geodes, hot rock by depth. */
     private static void groundReport(ServerLevel level, GeoChunkGenerator gen, int cx0, int cz0, int r) {
         int[] layers = new int[9];
@@ -349,8 +361,8 @@ public final class SelfTest {
     /** Picture: real chunks (left) and the LOD generated for the same ground (right), from above. */
     private static void sideBySide(ServerLevel level, GeoChunkGenerator gen, int cx, int cz, int r) {
         try {
-            Object g = Class.forName("com.geoforge.mod.compat.dh.GeoDhGenerator").getConstructor(
-                    Class.forName("com.seibel.distanthorizons.api.interfaces.world.IDhApiLevelWrapper"), GeoChunkGenerator.class).newInstance(null, gen);
+            Object g = lodGenerator(gen);
+            if (g == null) return;
             var m = g.getClass().getMethod("benchTops", int.class, int.class, int[].class);
             int n = (2 * r + 1) * 16, gap = 8;
             int[][] col = new int[2][n * n], hgt = new int[2][n * n];
@@ -627,8 +639,8 @@ public final class SelfTest {
 
     private static void treeReport(ServerLevel level, GeoChunkGenerator gen, int cx0, int cz0, int r, Map<String, double[]> per, double[] all, boolean print) {
         try {
-            Object g = Class.forName("com.geoforge.mod.compat.dh.GeoDhGenerator").getConstructor(
-                    Class.forName("com.seibel.distanthorizons.api.interfaces.world.IDhApiLevelWrapper"), GeoChunkGenerator.class).newInstance(null, gen);
+            Object g = lodGenerator(gen);
+            if (g == null) return;
             var bt = g.getClass().getMethod("benchTrees", int.class, int.class, int.class, int.class);
             StringBuilder grid = new StringBuilder();
             for (int dz = -r; dz <= r; dz++) {
@@ -723,8 +735,8 @@ public final class SelfTest {
     private static void dhBench(MinecraftServer server) {
         if (!(server.overworld().getChunkSource().getGenerator() instanceof GeoChunkGenerator gen)) return;
         try {
-            Object g = Class.forName("com.geoforge.mod.compat.dh.GeoDhGenerator").getConstructor(
-                    Class.forName("com.seibel.distanthorizons.api.interfaces.world.IDhApiLevelWrapper"), GeoChunkGenerator.class).newInstance(null, gen);
+            Object g = lodGenerator(gen);
+            if (g == null) return;
             var m = g.getClass().getMethod("benchFill", int.class, int.class, int.class, int.class);
             Geoforge.LOG.info("SELFTEST LOD settlements within 20 km of spawn: {}", com.geoforge.mod.compat.dh.LodSettlements.debug(gen,
                     gen.model().settings.seed(), -20000, -20000, 20000, 20000));
