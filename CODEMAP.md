@@ -843,6 +843,17 @@ Mod entrypoint: registers chunk generator + biome source `geoforge:planet`, relo
 - L88 `onServerStarting(server)`
 <!-- /auto -->
 
+## `mod/src/main/java/com/geoforge/mod/api/`
+
+### `mod/src/main/java/com/geoforge/mod/api/GeoClimate.java`
+Read-only climate for other mods (Equilibrium): temperature, yearly mean, humidity, magma and lava levels.
+<!-- auto -->
+- L10 class `GeoClimate` — Read-only climate for other mods.
+- L11 `GeoClimate()`
+- L20 record `Sample` — @param temperature degC now, corrected for altitude, without day and night; the yearly mean until there are...
+- L23 `at(level, x, y, z)` — The climate at a position, or null when the level is not a Geoforge planet.
+<!-- /auto -->
+
 ## `mod/src/main/java/com/geoforge/mod/biome/` — Biome selection from the model and the data-driven biome table.
 
 ### `mod/src/main/java/com/geoforge/mod/biome/BiomeDrafts.java`
