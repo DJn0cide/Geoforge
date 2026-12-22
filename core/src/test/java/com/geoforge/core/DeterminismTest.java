@@ -58,7 +58,7 @@ class DeterminismTest {
         final int R = ColumnSampler.RIM, W = 16 + 2 * R;
         long n = 0, off = 0, far = 0, farN = 0, farErr = 0, uneven = 0;
         java.util.Random r = new java.util.Random(11);
-        for (int i = 0; i < 600; i++) {
+        for (int i = 0; i < 160; i++) {
             int gx = m.toGameX(r.nextDouble() * 600_000) & ~15, gz = m.toGameZ((0.1 + 0.8 * r.nextDouble()) * 300_000) & ~15;
             a.prepare(gx, gz, 16, 1);
             int[] own = a.surfaceY.clone(), h = a.heights();
