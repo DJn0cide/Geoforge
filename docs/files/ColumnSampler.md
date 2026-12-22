@@ -5,6 +5,7 @@ model (no cross-chunk state). **Not thread-safe: one instance per thread.** Inpu
 
 ## Sections (grep the `// ----` comments)
 - `prepare(gx,gz,size,step)` — samples a grid; `Snapshot` hands results from one chunk-gen step to the next.
+- `heights()` — surface heights with a border of `RIM` (3) neighbour columns, for slope rules. `Snapshot.rim` carries them.
 - geology lattice (`buildLattice`) and L1 nodes (`cacheNodes`): per-region caches feeding the column.
 - rivers (meandering channels, valleys, levees), dendritic drainage (sub-L1 valleys), small lakes, volcanoes.
 - `column(idx,mx,mz)` — the main per-column recipe, numbered passes: 1 eroded hills, 2 valley network (3 scales),
@@ -17,6 +18,9 @@ model (no cross-chunk state). **Not thread-safe: one instance per thread.** Inpu
 - `crease(v,w,uShape,karst)` — valley cross-section helper used by the valley passes.
 
 ## Gotchas
+- **Only strict maths**: `StrictMath.*`, `Noise.hypot` and the `Noise` polynomials. `Math.sin/cos/pow/exp/...` may differ between
+  machines, and server and client must agree. (`Math.sqrt/abs/min/max/floor` are exact.)
+- The geology lattice starts at each grid's own corner: the same column can differ by 1 block between two grids (~1%).
 - Any change alters terrain: bump `WORLDGEN_VERSION`, check `DeterminismTest`.
 - Hot path (called per column, also by LOD/Halcyon providers): profile before and after.
 - `hornCache` is a direct-mapped array cache (no boxed `Long` keys): far LOD grids look up ~20k cells per `prepare`.

@@ -29,7 +29,7 @@ public final class LavaTubes {
         for (int v = 0; v < nv; v++) {
             if (cs.volcanoType(v) == 2) continue;                    // cinder cones: no tubes
             double x = cs.volcanoGameX(v), z = cs.volcanoGameZ(v), r = cs.volcanoRadius(v);
-            if (Math.hypot(bx + 8 - x, bz + 8 - z) > r + 24) continue;
+            if (Noise.hypot(bx + 8 - x, bz + 8 - z) > r + 24) continue;
             vx[used] = x; vz[used] = z; vr[used] = r; vs[used] = cs.volcanoSeed(v); used++;
         }
         if (used == 0) return;
@@ -44,13 +44,13 @@ public final class LavaTubes {
                     int k = z * 16 + x;
                     if (cs.kind[k] != ColumnSampler.LAND) continue;
                     double dx = bx + x - vx[v], dz = bz + z - vz[v];
-                    double r = Math.hypot(dx, dz);
+                    double r = Noise.hypot(dx, dz);
                     double rr = r / vr[v];
                     if (rr < 0.12 || rr > 0.92) continue;
                     // the tube winds as it runs downslope
                     double a = a0 + 0.35 * Noise.fbm(th, rr * 3.0, 0.5, 2);
-                    double lat = (-dx * Math.sin(a) + dz * Math.cos(a));        // signed distance from the tube line
-                    double along = dx * Math.cos(a) + dz * Math.sin(a);
+                    double lat = (-dx * StrictMath.sin(a) + dz * StrictMath.cos(a));        // signed distance from the tube line
+                    double along = dx * StrictMath.cos(a) + dz * StrictMath.sin(a);
                     if (along <= 0) continue;
                     double rad = 3 + 1.5 * (0.5 + 0.5 * Noise.fbm(th ^ 1, rr * 8, 1.5, 1));
                     if (Math.abs(lat) > rad + 1) continue;

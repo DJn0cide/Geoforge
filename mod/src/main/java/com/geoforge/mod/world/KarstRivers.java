@@ -63,7 +63,7 @@ public final class KarstRivers {
                     if (Hash.unit(hh) > 0.18 * karst) continue;
                     double px = (ci + di + 0.2 + 0.6 * Hash.unit(Hash.mix(hh))) * cell, pz = (cj + dj + 0.2 + 0.6 * Hash.unit(Hash.mix(hh ^ 1))) * cell;
                     double r = 4 + 6 * Hash.unit(Hash.mix(hh ^ 2));
-                    double d = Math.hypot(gx + 0.5 - px, gz + 0.5 - pz) / r;
+                    double d = Noise.hypot(gx + 0.5 - px, gz + 0.5 - pz) / r;
                     if (d >= 1 || s - wl < 5 || s - wl > 32) continue;
                     int bottom = wl - 4 - (int) (6 * (1 - d * d));
                     for (int y = Math.max(minY, bottom); y <= s; y++) {

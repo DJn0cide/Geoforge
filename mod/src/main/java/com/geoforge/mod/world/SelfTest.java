@@ -842,6 +842,7 @@ public final class SelfTest {
         if (level.getChunkSource().getGenerator() instanceof GeoChunkGenerator gt) treeReport(level, gt, cx0, cz0, r - 1);
         if (Boolean.getBoolean("geoforge.selftest.treesOnly")) { server.halt(false); return; }
         if (level.getChunkSource().getGenerator() instanceof GeoChunkGenerator gg) groundReport(level, gg, cx0, cz0, r - 1);
+        if (ScatterReplay.CHECK) Geoforge.LOG.info("SELFTEST scatter replay: {} runs, {} blocks placed, {} blocks differ", ScatterReplay.CHECKED, ScatterReplay.PLACED_N, ScatterReplay.WRONG);
         if (Boolean.getBoolean("geoforge.selftest.groundOnly")) { server.halt(false); return; }
         oreReport(level, cx0, cz0, Math.min(4, r - 1));
         caveReport(level, cx0, cz0, Math.min(4, r - 1));

@@ -479,7 +479,7 @@ public final class L0Sim {
             float v = elev[k] - sea;
             // soft ceiling: the highest ranges approach ~1250 blocks smoothly (no clipped, flat-topped summits)
             // the highest summits approach ~y 950 in the game (the detail adds ~150-200 blocks on top of this surface)
-            if (v > 450) v = (float) (450 + 290 * Math.tanh((v - 450) / 290.0));
+            if (v > 450) v = (float) (450 + 290 * StrictMath.tanh((v - 450) / 290.0));
             elev[k] = Math.max(-990f, v);
         }
         // inland basins below sea level (not connected to the ocean) become low land

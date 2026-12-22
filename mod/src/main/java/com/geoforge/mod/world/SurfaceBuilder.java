@@ -319,7 +319,7 @@ public final class SurfaceBuilder {
         for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) {
             long h = Hash.hash(seed ^ 0x9071L, ci + di, cj + dj);
             double sx = ci + di + 0.15 + 0.7 * Hash.unit(h), sz = cj + dj + 0.15 + 0.7 * Hash.unit(Hash.mix(h));
-            double d = Math.hypot(px - sx, pz - sz);
+            double d = com.geoforge.core.math.Noise.hypot(px - sx, pz - sz);
             if (d < d1) { d2 = d1; d1 = d; id = h; } else if (d < d2) d2 = d;
         }
         if ((d2 - d1) * cs < 0.9) return 0;

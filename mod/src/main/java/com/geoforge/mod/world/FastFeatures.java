@@ -44,9 +44,11 @@ public final class FastFeatures {
     /** Dev switch -Dgeoforge.fastFeatures=false: the original features, for comparison. */
     static final boolean ON = !"false".equals(System.getProperty("geoforge.fastFeatures"));
 
-    private enum Kind { NONE, LOST_CAVES, SCULK, SCULK_VEIN, LAYER, ORE_LAYER }
+    private enum Kind { NONE, LOST_CAVES, SCULK, SCULK_VEIN, LAYER, ORE_LAYER, SCATTER }
 
     private record Plan(Kind kind, Map<Block, BlockState> swap, PlacementModifier range, OreConfiguration ore) {}
+    private static final Map<PlacedFeature, ScatterReplay> SCATTERS = new ConcurrentHashMap<>();
+    private static final boolean SCATTER_ON = !"false".equals(System.getProperty("geoforge.scatterReplay"));
     private static final Plan NONE = new Plan(Kind.NONE, null, null, null);
     private static final Map<PlacedFeature, Plan> PLANS = new ConcurrentHashMap<>();
 
@@ -94,6 +96,11 @@ public final class FastFeatures {
             case SCULK_VEIN -> {}                                     // part of the sculk pass
             case LAYER -> layer(w, level, pf, p);
             case ORE_LAYER -> oreLayer(w, level, p, random);
+            case SCATTER -> {
+                var gen = ((net.minecraft.server.level.WorldGenRegion) level).getLevel().getChunkSource().getGenerator();
+                ScatterReplay s = SCATTERS.get(pf);
+                return ScatterReplay.CHECK ? s.check(level, origin, random, gen) : s.run(level, origin, random, gen);
+            }
             default -> { return false; }
         }
         return true;
@@ -105,6 +112,12 @@ public final class FastFeatures {
         if (id.equals("yungscavebiomes:lost_caves/lost_caves_surface_replace")) return LOST == null ? NONE : new Plan(Kind.LOST_CAVES, null, null, null);
         if (id.equals("minecraft:sculk_patch_deep_dark")) return new Plan(Kind.SCULK, null, null, null);
         if (id.equals("minecraft:sculk_vein")) return new Plan(Kind.SCULK_VEIN, null, null, null);
+        ScatterReplay scatter = SCATTER_ON ? ScatterReplay.of(pf) : null;
+        if (scatter != null) {
+            com.geoforge.mod.Geoforge.LOG.info("Geoforge: {} runs as a replay", id);
+            SCATTERS.put(pf, scatter);
+            return new Plan(Kind.SCATTER, null, null, null);
+        }
         // rock layers: hundreds of overlapping replace_blobs or huge "ore" blobs per chunk
         int count = 1;
         PlacementModifier range = null;

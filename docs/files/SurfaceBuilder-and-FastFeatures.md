@@ -11,5 +11,16 @@ caves, replaced rock layers, sculk patches. `Kind`/`Plan`/`Work` (per-chunk done
 one column around it). Sections: rock layers (`layer`), caves (`airColumns` reads whole sections as 16 bits per
 column; returns false on global palettes). Budgets: `FeatureBudget`, `PlacementLoop`, `Perf`.
 
+## ScatterReplay (`ScatterReplay.java`)
+Exact replay of random-scatter features (Nature's Spirit cliffs, Meadow limestone boulders: tens of thousands of random tries each).
+Draws the same random numbers as the original against a map of the positions that are still open, and stops when none is left.
+Same blocks as the original; check with `-PscatterCheck` (runs both, logs the difference), switch off with `-PnoScatterReplay`.
+`own` = classes the block itself must have, tested before the full condition.
+
+## Roads (`Roads.java`)
+Links between settlements are cached per grid cell (`LINKS`, `NEAR`); a chunk only tests the road segments within 4 blocks of it.
+
 ## Gotchas
+Slope, snow, wall and scree rules read `rim` (`ColumnSampler.heights()`: the chunk plus 3 columns around it). Never go back to
+`surfaceY` with `x > 0` style guards: the rule then breaks off at the chunk border.
 These exist for speed (target hardware is slow, see memory notes): profile before/after any change.

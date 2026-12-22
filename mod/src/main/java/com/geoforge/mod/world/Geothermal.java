@@ -108,7 +108,7 @@ public final class Geothermal {
                 double f = magmaMax * (0.04 + 0.96 * t * t);
                 if (f <= 0) continue;
                 Hash.Rng rng = new Hash.Rng(Hash.hash(seed ^ 0x6E0L, cx, y, cz));
-                double expected = -Math.log(1 - f) * 256; // sampling with replacement: unique coverage = f
+                double expected = -StrictMath.log(1 - f) * 256; // sampling with replacement: unique coverage = f
                 int n = (int) expected + (rng.nextDouble() < expected - (int) expected ? 1 : 0);
                 for (int i = 0; i < n; i++) {
                     int r = rng.nextInt(256);

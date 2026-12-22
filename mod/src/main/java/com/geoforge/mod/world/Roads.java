@@ -30,7 +30,31 @@ public final class Roads {
     private static final ThreadLocal<ColumnSampler> SAMPLER = new ThreadLocal<>();
     private static volatile WorldModel samplerModel;
 
-    public static void clear() { SITE.clear(); PATHS.clear(); }
+    /** One road link and the rectangle its route stays in. */
+    private record Link(int[] a, int[] b, long key, double minX, double minZ, double maxX, double maxZ) {}
+    private static final ConcurrentHashMap<Long, List<Link>> LINKS = new ConcurrentHashMap<>();   // by cell of the first site
+    private static final ConcurrentHashMap<Long, List<Link>> NEAR = new ConcurrentHashMap<>();    // all links within R cells of a cell
+    private static final int R = 5;
+
+    public static void clear() { SITE.clear(); PATHS.clear(); LINKS.clear(); NEAR.clear(); }
+
+    private static long cell(int k, int l) { return ((long) k << 32) ^ (l & 0xFFFFFFFFL); }
+
+    private static List<Link> links(GeoChunkGenerator gen, StructureGroups.Group g, long seed, double mul, int k, int l, double linkMax) {
+        List<Link> have = LINKS.get(cell(k, l));
+        if (have != null) return have;
+        int[] a = site(gen, g, seed, mul, k, l);
+        List<Link> out = new ArrayList<>();
+        if (a != null) for (int[] b : nearest(gen, g, seed, mul, a, linkMax)) {
+            if (b[2] < a[2] || (b[2] == a[2] && b[3] < a[3])) continue;     // each link once (a < b)
+            out.add(new Link(a, b, Hash.hash(seed ^ 0x40ADL, a[2] * 31 + b[2], a[3] * 31 + b[3]),
+                    Math.min(a[0], b[0]) - 400, Math.min(a[1], b[1]) - 400, Math.max(a[0], b[0]) + 400, Math.max(a[1], b[1]) + 400));
+        }
+        LINKS.put(cell(k, l), out);
+        return out;
+    }
+
+    private static double[] path(GeoChunkGenerator gen, Link k) { return PATHS.computeIfAbsent(k.key, kk -> route(gen.model(), k.a, k.b)); }
 
     private static ColumnSampler sampler(WorldModel m) {
         ColumnSampler cs = SAMPLER.get();
@@ -61,7 +85,7 @@ public final class Roads {
     }
 
     /** Paint the roads crossing this chunk. {@code cs} is the chunk's prepared 16x16 sampler. */
-    public static void paint(GeoChunkGenerator gen, ChunkAccess chunk, ColumnSampler cs, long seed) {
+    public static void paint(GeoChunkGenerator gen, ChunkAccess chunk, ColumnSampler cs, int[] rim, long seed) {
         StructureGroups.Group g = settlements();
         if (g == null) return;
         if (SITE.size() > 200_000) SITE.clear();
@@ -71,37 +95,38 @@ public final class Roads {
         double cellBlocks = sp * 16.0, linkMax = 4.5 * cellBlocks;
         int bx = chunk.getPos().getMinBlockX(), bz = chunk.getPos().getMinBlockZ();
         int ck = Math.floorDiv(bx, sp * 16), cl = Math.floorDiv(bz, sp * 16);
-        int R = 5;
-        List<double[]> paths = new ArrayList<>();
-        for (int l = cl - R; l <= cl + R; l++) for (int k = ck - R; k <= ck + R; k++) {
-            int[] a = site(gen, g, seed, mul, k, l);
-            if (a == null) continue;
-            for (int[] b : nearest(gen, g, seed, mul, a, linkMax)) {
-                if (b[2] < a[2] || (b[2] == a[2] && b[3] < a[3])) continue;     // each link once (a < b)
-                double minX = Math.min(a[0], b[0]) - 400, maxX = Math.max(a[0], b[0]) + 400;
-                double minZ = Math.min(a[1], b[1]) - 400, maxZ = Math.max(a[1], b[1]) + 400;
-                if (bx + 16 < minX || bx > maxX || bz + 16 < minZ || bz > maxZ) continue;
-                long key = Hash.hash(seed ^ 0x40ADL, a[2] * 31 + b[2], a[3] * 31 + b[3]);
-                double[] p = PATHS.computeIfAbsent(key, kk -> route(gen.model(), a, b));
-                if (p.length >= 4) paths.add(p);
+        List<Link> near = NEAR.get(cell(ck, cl));
+        if (near == null) {
+            if (NEAR.size() > 4096) { NEAR.clear(); LINKS.clear(); }
+            near = new ArrayList<>();
+            for (int l = cl - R; l <= cl + R; l++) for (int k = ck - R; k <= ck + R; k++) near.addAll(links(gen, g, seed, mul, k, l, linkMax));
+            NEAR.put(cell(ck, cl), near);
+        }
+        // the road segments that come within 4 blocks of this chunk
+        double[] seg = null;
+        int ns = 0;
+        for (Link k : near) {
+            if (bx + 16 < k.minX || bx > k.maxX || bz + 16 < k.minZ || bz > k.maxZ) continue;
+            double[] p = path(gen, k);
+            for (int i = 0; i + 3 < p.length; i += 2) {
+                if (bx + 20 < Math.min(p[i], p[i + 2]) || bx - 4 > Math.max(p[i], p[i + 2]) || bz + 20 < Math.min(p[i + 1], p[i + 3]) || bz - 4 > Math.max(p[i + 1], p[i + 3])) continue;
+                if (seg == null) seg = new double[64]; else if (ns + 4 > seg.length) seg = Arrays.copyOf(seg, 2 * ns);
+                seg[ns++] = p[i]; seg[ns++] = p[i + 1]; seg[ns++] = p[i + 2]; seg[ns++] = p[i + 3];
             }
         }
-        if (paths.isEmpty()) return;
+        if (ns == 0) return;
         BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
         BlockState path = Blocks.DIRT_PATH.defaultBlockState(), gravel = Blocks.GRAVEL.defaultBlockState(),
                 plank = Blocks.SPRUCE_SLAB.defaultBlockState(), cobble = Blocks.COBBLESTONE.defaultBlockState();
         for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
             double px = bx + x + 0.5, pz = bz + z + 0.5;
             double best = 1e9;
-            for (double[] p : paths) {
-                for (int i = 0; i + 3 < p.length; i += 2) {
-                    double ax = p[i], az = p[i + 1], qx = p[i + 2], qz = p[i + 3];
-                    if (px < Math.min(ax, qx) - 4 || px > Math.max(ax, qx) + 4 || pz < Math.min(az, qz) - 4 || pz > Math.max(az, qz) + 4) continue;
-                    double vx = qx - ax, vz = qz - az, l2 = vx * vx + vz * vz;
-                    double t = l2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / l2)) : 0;
-                    double dx = ax + vx * t - px, dz = az + vz * t - pz;
-                    best = Math.min(best, dx * dx + dz * dz);
-                }
+            for (int i = 0; i < ns; i += 4) {
+                double ax = seg[i], az = seg[i + 1], qx = seg[i + 2], qz = seg[i + 3];
+                double vx = qx - ax, vz = qz - az, l2 = vx * vx + vz * vz;
+                double t = l2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / l2)) : 0;
+                double dx = ax + vx * t - px, dz = az + vz * t - pz;
+                best = Math.min(best, dx * dx + dz * dz);
             }
             if (best > 1.6 * 1.6) continue;
             int k = z * 16 + x, y = cs.surfaceY[k];
@@ -115,11 +140,8 @@ public final class Roads {
             mp.set(bx + x, y, bz + z);
             BlockState cur = chunk.getBlockState(mp);
             if (cur.isAir() || !cur.getFluidState().isEmpty()) continue;
-            int steep = 0;
-            if (x > 0) steep = Math.max(steep, Math.abs(y - cs.surfaceY[k - 1]));
-            if (x < 15) steep = Math.max(steep, Math.abs(y - cs.surfaceY[k + 1]));
-            if (z > 0) steep = Math.max(steep, Math.abs(y - cs.surfaceY[k - 16]));
-            if (z < 15) steep = Math.max(steep, Math.abs(y - cs.surfaceY[k + 16]));
+            int w = 16 + 2 * ColumnSampler.RIM, r = (z + ColumnSampler.RIM) * w + x + ColumnSampler.RIM;
+            int steep = Math.max(Math.max(Math.abs(y - rim[r - 1]), Math.abs(y - rim[r + 1])), Math.max(Math.abs(y - rim[r - w]), Math.abs(y - rim[r + w])));
             boolean worn = ((Hash.hash(seed ^ 0x40AEL, bx + x, bz + z) >>> 60) & 3) == 0;
             chunk.setBlockState(mp, steep >= 2 ? (worn ? cobble : gravel) : (worn ? gravel : path), false);
             mp.setY(y + 1);
@@ -150,21 +172,13 @@ public final class Roads {
         double mul = GeoState.structureSpacing * StructureRarity.mul(g.placement0);
         int sp = Math.max(2, (int) Math.round(g.spacing * mul));
         double cellBlocks = sp * 16.0, linkMax = 4.5 * cellBlocks;
-        int R = 5;
         for (int l = Math.floorDiv(z0, sp * 16) - R; l <= Math.floorDiv(z1, sp * 16) + R; l++)
-            for (int k = Math.floorDiv(x0, sp * 16) - R; k <= Math.floorDiv(x1, sp * 16) + R; k++) {
-                int[] a = site(gen, g, seed, mul, k, l);
-                if (a == null) continue;
-                for (int[] b : nearest(gen, g, seed, mul, a, linkMax)) {
-                    if (b[2] < a[2] || (b[2] == a[2] && b[3] < a[3])) continue;
-                    double minX = Math.min(a[0], b[0]) - 400, maxX = Math.max(a[0], b[0]) + 400;
-                    double minZ = Math.min(a[1], b[1]) - 400, maxZ = Math.max(a[1], b[1]) + 400;
-                    if (x1 < minX || x0 > maxX || z1 < minZ || z0 > maxZ) continue;
-                    long key = Hash.hash(seed ^ 0x40ADL, a[2] * 31 + b[2], a[3] * 31 + b[3]);
-                    double[] p = PATHS.computeIfAbsent(key, kk -> route(gen.model(), a, b));
+            for (int k = Math.floorDiv(x0, sp * 16) - R; k <= Math.floorDiv(x1, sp * 16) + R; k++)
+                for (Link q : links(gen, g, seed, mul, k, l, linkMax)) {
+                    if (x1 < q.minX || x0 > q.maxX || z1 < q.minZ || z0 > q.maxZ) continue;
+                    double[] p = path(gen, q);
                     if (p.length >= 4) paths.add(p);
                 }
-            }
         return paths;
     }
 
@@ -203,15 +217,15 @@ public final class Roads {
         for (int l = a[3] - 5; l <= a[3] + 5; l++) for (int k = a[2] - 5; k <= a[2] + 5; k++) {
             if (k == a[2] && l == a[3]) continue;
             int[] b = site(gen, g, seed, mul, k, l);
-            if (b != null && Math.hypot(b[0] - a[0], b[1] - a[1]) <= maxD) cand.add(b);
+            if (b != null && com.geoforge.core.math.Noise.hypot(b[0] - a[0], b[1] - a[1]) <= maxD) cand.add(b);
         }
-        cand.sort(Comparator.comparingDouble(b -> Math.hypot(b[0] - a[0], b[1] - a[1])));
+        cand.sort(Comparator.comparingDouble(b -> com.geoforge.core.math.Noise.hypot(b[0] - a[0], b[1] - a[1])));
         return cand.size() > 2 ? cand.subList(0, 2) : cand;
     }
 
     /** A* route on a 32-block grid between two sites; returns a smoothed polyline {x0,z0,x1,z1,...} or empty. */
     private static double[] route(WorldModel m, int[] a, int[] b) {
-        double span = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        double span = com.geoforge.core.math.Noise.hypot(a[0] - b[0], a[1] - b[1]);
         final int GRID = span > 4000 ? 64 : span > 2000 ? 48 : 32;     // coarser search grid for long links
         int x0 = Math.min(a[0], b[0]) - 12 * GRID, z0 = Math.min(a[1], b[1]) - 12 * GRID;
         int w = (Math.max(a[0], b[0]) + 12 * GRID - x0) / GRID + 1, h = (Math.max(a[1], b[1]) + 12 * GRID - z0) / GRID + 1;
@@ -235,13 +249,13 @@ public final class Roads {
         PriorityQueue<double[]> open = new PriorityQueue<>(Comparator.comparingDouble(o -> o[0]));
         g[s] = 0;
         int tx = t % w, tz = t / w;
-        open.add(new double[]{Math.hypot(s % w - tx, s / w - tz) * GRID, s});
+        open.add(new double[]{com.geoforge.core.math.Noise.hypot(s % w - tx, s / w - tz) * GRID, s});
         boolean done = false;
         while (!open.isEmpty()) {
             double[] cur = open.poll();
             int c = (int) cur[1];
             if (c == t) { done = true; break; }
-            if (cur[0] - Math.hypot(c % w - tx, c / w - tz) * GRID > g[c] + 1e-6) continue;
+            if (cur[0] - com.geoforge.core.math.Noise.hypot(c % w - tx, c / w - tz) * GRID > g[c] + 1e-6) continue;
             int cx = c % w, cz = c / w;
             for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
                 if (dx == 0 && dz == 0) continue;
@@ -261,7 +275,7 @@ public final class Roads {
                 double ng = g[c] + cost;
                 if (ng < g[n]) {
                     g[n] = ng; from[n] = c;
-                    open.add(new double[]{ng + Math.hypot(nx - tx, nz - tz) * GRID, n});
+                    open.add(new double[]{ng + com.geoforge.core.math.Noise.hypot(nx - tx, nz - tz) * GRID, n});
                 }
             }
         }

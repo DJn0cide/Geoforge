@@ -11,12 +11,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * If an intentional algorithm change alters these hashes, bump GeoSettings.WORLDGEN_VERSION and update GOLDEN_*.
  */
 class DeterminismTest {
-    static final long GOLDEN_MODEL = 0x9b0514d1354f66bdL;   // worldgen v16
-    static final long GOLDEN_COLUMNS = 0xaf6bf317ad9b5395L;  // worldgen v16
+    static final long GOLDEN_MODEL = 0x9b0514d1354f66bdL;   // worldgen v16, unchanged by v17
+    static final long GOLDEN_COLUMNS = 0xaf6bf317ad9b5395L;  // worldgen v16, unchanged by v17
 
     static GeoSettings small() {
         return GeoSettings.defaults(424242L).withMapSize(600_000, 300_000);
     }
+
+    private static WorldModel shared;
+    /** The small world, built once for all tests that only read it. */
+    static synchronized WorldModel model() { return shared == null ? shared = WorldModel.build(small(), null) : shared; }
 
     static long columnHash(WorldModel m) {
         ColumnSampler cs = new ColumnSampler(m, ColumnSampler.WORLD_MIN, ColumnSampler.WORLD_MAX);
@@ -36,7 +40,7 @@ class DeterminismTest {
 
     @Test
     void repeatableAndGolden() {
-        WorldModel a = WorldModel.build(small(), null);
+        WorldModel a = model();
         WorldModel b = WorldModel.build(small(), null);
         assertEquals(a.contentHash(), b.contentHash(), "model differs between runs");
         long ca = columnHash(a), cb = columnHash(b);
@@ -44,6 +48,43 @@ class DeterminismTest {
         System.out.printf("model hash %016x, column hash %016x, spawn %d,%d%n", a.contentHash(), ca, a.spawnX, a.spawnZ);
         if (GOLDEN_MODEL != 0L) assertEquals(GOLDEN_MODEL, a.contentHash(), "golden model hash changed");
         if (GOLDEN_COLUMNS != 0L) assertEquals(GOLDEN_COLUMNS, ca, "golden column hash changed");
+    }
+
+    /** The border heights a chunk uses for its slope, snow and scree rules are the ones its neighbour generates. */
+    @Test
+    void bordersMatchNeighbours() {
+        WorldModel m = model();
+        ColumnSampler a = new ColumnSampler(m, ColumnSampler.WORLD_MIN, ColumnSampler.WORLD_MAX), b = new ColumnSampler(m, ColumnSampler.WORLD_MIN, ColumnSampler.WORLD_MAX);
+        final int R = ColumnSampler.RIM, W = 16 + 2 * R;
+        long n = 0, off = 0, far = 0, farN = 0, farErr = 0, uneven = 0;
+        java.util.Random r = new java.util.Random(11);
+        for (int i = 0; i < 600; i++) {
+            int gx = m.toGameX(r.nextDouble() * 600_000) & ~15, gz = m.toGameZ((0.1 + 0.8 * r.nextDouble()) * 300_000) & ~15;
+            a.prepare(gx, gz, 16, 1);
+            int[] own = a.surfaceY.clone(), h = a.heights();
+            for (int k = 0; k < 256; k++) assertEquals(own[k], h[(k / 16 + R) * W + k % 16 + R], "heights() changed the chunk itself");
+            b.prepare(gx + 16, gz, 16, 1);
+            boolean steep = false;
+            for (int z = 0; z < 16; z++) {
+                int y = b.surfaceY[z * 16];
+                n++;
+                int e = Math.abs(h[(z + R) * W + R + 16] - y);
+                if (e != 0) off++;
+                if (e > 1) far++;
+                steep |= Math.abs(y - own[z * 16 + 15]) >= 2;
+            }
+            if (steep) uneven++;
+            for (int z = 0; z < 16; z++) for (int d = 1; d < R; d++) {
+                farN++;
+                farErr += Math.abs(h[(z + R) * W + R + 16 + d] - b.surfaceY[z * 16 + d]);
+            }
+        }
+        System.out.printf("border: %d of %d columns differ, outer rings off by %.3f blocks on average, %d steep borders%n", off, n, farErr / (double) farN, uneven);
+        // the geology lattice starts at each grid's own corner, so a column can round the other way; more is only possible
+        // beside standing water (raised banks)
+        org.junit.jupiter.api.Assertions.assertTrue(far <= n / 1000, far + " border columns are more than a block off");
+        org.junit.jupiter.api.Assertions.assertTrue(off <= n / 40, off + " of " + n + " border columns differ from the neighbour's");
+        org.junit.jupiter.api.Assertions.assertTrue(farErr <= farN / 2, "outer rings too far off");
     }
 
     /** Horn country and its peaks (v15): present, the same on every run, and the same whatever grid samples them. */

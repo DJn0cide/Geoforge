@@ -76,7 +76,7 @@ public final class DeepOres {
                 if (top <= minY) continue;
                 for (int y0 = Math.floorDiv(minY, 16) * 16; y0 < top; y0 += 16) {
                     double f;
-                    if (dia) f = soft(rich) * BEDROCK * Math.pow(Noise.clamp((top - (y0 + 8)) / (double) (top - minY), 0, 1), DIAMOND_POW);
+                    if (dia) f = soft(rich) * BEDROCK * StrictMath.pow(Noise.clamp((top - (y0 + 8)) / (double) (top - minY), 0, 1), DIAMOND_POW);
                     else {
                         double t = Noise.clamp((magma - (y0 + 8)) / (double) Math.max(1, magma - minY), 0, 1);
                         f = soft(rich) * (SCATTER + (BEDROCK - SCATTER) * t) * Noise.smoothstep(0, FADE, top - (y0 + 8)) * OreOverrides.deepRichness;

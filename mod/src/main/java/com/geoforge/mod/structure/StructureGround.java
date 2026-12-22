@@ -170,8 +170,21 @@ public final class StructureGround {
     }
 
     /** Applies pads (from {@link #gather}) to the chunk's sampled heights. */
-    public static void shape(List<Object> pads, ColumnSampler cs, int bx, int bz) {
+    public static void shape(List<Object> pads, ColumnSampler cs, int[] rim, int bx, int bz) {
         if (pads.isEmpty() || !ON) return;
+        final int W = 16 + 2 * ColumnSampler.RIM;
+        for (int i = 0; i < W * W; i++) {                                              // the neighbours' columns, as they will be shaped there
+            int x = i % W - ColumnSampler.RIM, z = i / W - ColumnSampler.RIM;
+            if (x >= 0 && z >= 0 && x < 16 && z < 16) continue;
+            for (Object o : pads) {
+                Pad p = (Pad) o;
+                int px = bx + x - p.x0, pz = bz + z - p.z0;
+                if (px < 0 || pz < 0 || px >= p.w || pz >= p.d) continue;
+                int lo = p.fill[pz * p.w + px], hi = p.cut[pz * p.w + px];
+                if (rim[i] > hi && rim[i] - hi <= MAX_CUT + REACH) rim[i] = hi;
+                if (rim[i] < lo && lo - rim[i] <= MAX_FILL + REACH) rim[i] = lo;
+            }
+        }
         int wet = NONE_LO;
         for (int k = 0; k < 256; k++) if (cs.waterY[k] != ColumnSampler.NO_WATER) wet = Math.max(wet, cs.waterY[k]);
         for (int k = 0; k < 256; k++) {
@@ -194,6 +207,7 @@ public final class StructureGround {
             }
             if (y == y0) continue;
             cs.surfaceY[k] = y;
+            rim[((k >> 4) + ColumnSampler.RIM) * W + (k & 15) + ColumnSampler.RIM] = y;
             cs.archLo[k] = cs.archHi[k] = ColumnSampler.NO_WATER;
             cs.fallTop[k] = ColumnSampler.NO_WATER;
             if (water && y >= cs.waterY[k]) { cs.waterY[k] = ColumnSampler.NO_WATER; cs.kind[k] = ColumnSampler.LAND; }

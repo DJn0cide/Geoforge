@@ -126,7 +126,7 @@ public final class TerrainAtlas {
         for (int z = 1; z < px - 1; z++) for (int x = 1; x < px - 1; x++) {
             int o = z * px + x;
             double dx = (h[o + 1] - h[o - 1]) / (2.0 * step), dz = (h[o + px] - h[o - px]) / (2.0 * step);
-            slopeSum += Math.hypot(dx, dz); n++;
+            slopeSum += com.geoforge.core.math.Noise.hypot(dx, dz); n++;
             // hillshade: sun from NW, 35 deg
             double nx = -dx, nz = -dz, ny = 1, len = Math.sqrt(nx * nx + ny * ny + nz * nz);
             double lx = -0.57, ly = 0.57, lz = -0.57;

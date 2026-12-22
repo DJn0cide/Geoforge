@@ -57,7 +57,7 @@ public final class Hydrology {
                     int k = j * w + i;
                     if (ocean0[k] || area[k] < 2) continue;
                     double relief = Math.max(0, e1[k] - Math.max(base[k], -40));
-                    double f = Noise.smoothstep(0.3, 2.6, Math.log10(area[k]));
+                    double f = Noise.smoothstep(0.3, 2.6, StrictMath.log10(area[k]));
                     int d = (int) Math.round(strength * relief * f);
                     if (d <= 0) continue;
                     incision[k] = (short) d;
@@ -279,8 +279,8 @@ public final class Hydrology {
         double gauss = 0;                                                // ~N(0,1) from 4 uniforms
         for (int q = 0; q < 4; q++) gauss += Hash.unit(Hash.mix(hh + q)) - 0.5;
         gauss *= Math.sqrt(3);
-        double med = 2.0 * Math.pow(40, Noise.smoothstep(0.15, 0.8, hum)) * density;
-        return Math.min(500, med * Math.exp(1.1 * gauss));
+        double med = 2.0 * StrictMath.pow(40, Noise.smoothstep(0.15, 0.8, hum)) * density;
+        return Math.min(500, med * StrictMath.exp(1.1 * gauss));
     }
 
     /** Evaporation from an open water surface per L1 cell, in the same units as {@link #runoff}. */

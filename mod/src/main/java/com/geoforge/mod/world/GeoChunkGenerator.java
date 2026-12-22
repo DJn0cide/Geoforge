@@ -268,9 +268,12 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         List<Object> pads = com.geoforge.mod.structure.StructureGround.gather(this, sm, chunk);   // samples the ground itself: first
         ColumnSampler cs = sampler();
         cs.prepare(bx, bz, 16, 1);
-        com.geoforge.mod.structure.StructureGround.shape(pads, cs, bx, bz);
+        int[] rim = cs.heights();
+        com.geoforge.mod.structure.StructureGround.shape(pads, cs, rim, bx, bz);
         if (sampled.size() > 2048) sampled.clear();          // chunks whose surface step never came
-        sampled.put(pos.toLong(), cs.save());
+        ColumnSampler.Snapshot snap = cs.save();
+        snap.rim = rim;
+        sampled.put(pos.toLong(), snap);
         int dsTop = cs.datumY(bx + 8, bz + 8) - 63; // vanilla y=0 equivalent: deepslate below
         long seed = model().settings.seed();
         int minSurf = Integer.MAX_VALUE, maxTop = Integer.MIN_VALUE, minWaterTop = Integer.MAX_VALUE;
@@ -349,7 +352,15 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         ChunkPos pos = chunk.getPos();
         int bx = pos.getMinBlockX(), bz = pos.getMinBlockZ();
         ColumnSampler.Snapshot done = sampled.remove(pos.toLong());
-        if (done != null) cs.restore(done); else cs.prepare(bx, bz, 16, 1);
+        int[] rim;
+        if (done != null) { cs.restore(done); rim = done.rim; }
+        else {                                                                          // the world was closed between the two steps
+            List<Object> pads = com.geoforge.mod.structure.StructureGround.gather(this, sm, chunk);
+            cs.prepare(bx, bz, 16, 1);
+            rim = cs.heights();
+            com.geoforge.mod.structure.StructureGround.shape(pads, cs, rim, bx, bz);
+        }
+        final int W = 16 + 2 * ColumnSampler.RIM;
         BiomePicker picker = geoBiomes.picker();
         BlockState[] mat = scratch.get().mat;
         long seed = m.settings.seed();
@@ -365,29 +376,21 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
             for (int x = 0; x < 16; x++) {
                 int k = z * 16 + x;
                 int y = cs.surfaceY[k];
-                int slope = 0;
-                if (x > 0) slope = Math.max(slope, Math.abs(y - cs.surfaceY[k - 1]));
-                if (x < 15) slope = Math.max(slope, Math.abs(y - cs.surfaceY[k + 1]));
-                if (z > 0) slope = Math.max(slope, Math.abs(y - cs.surfaceY[k - 16]));
-                if (z < 15) slope = Math.max(slope, Math.abs(y - cs.surfaceY[k + 16]));
+                int r = (z + ColumnSampler.RIM) * W + x + ColumnSampler.RIM, yw = rim[r - 1], ye = rim[r + 1], yn = rim[r - W], ys = rim[r + W];
+                int slope = Math.max(Math.max(Math.abs(y - yw), Math.abs(y - ye)), Math.max(Math.abs(y - yn), Math.abs(y - ys)));
                 Holder<Biome> biome = chunk.getNoiseBiome(QuartPos.fromBlock(bx + x), QuartPos.fromBlock(y), QuartPos.fromBlock(bz + z));
                 SurfaceBuilder.Spec spec = SurfaceBuilder.spec(biome, picker);
-                // terrain derivatives for the snow model (one-sided at the chunk edge)
-                int xl = x > 0 ? k - 1 : k, xr = x < 15 ? k + 1 : k, zl = z > 0 ? k - 16 : k, zr = z < 15 ? k + 16 : k;
-                double dhdx = (cs.surfaceY[xr] - cs.surfaceY[xl]) / (double) Math.max(1, (xr - xl)), dhdz = (cs.surfaceY[zr] - cs.surfaceY[zl]) / (double) Math.max(1, (zr - zl) / 16);
+                // terrain derivatives for the snow model
+                double dhdx = (ye - yw) / 2.0, dhdz = (ys - yn) / 2.0;
                 double slopeF = Math.max(Math.abs(dhdx), Math.abs(dhdz));
-                double curv = (x > 0 && x < 15 ? cs.surfaceY[k - 1] + cs.surfaceY[k + 1] - 2.0 * y : 0) + (z > 0 && z < 15 ? cs.surfaceY[k - 16] + cs.surfaceY[k + 16] - 2.0 * y : 0);
+                double curv = yw + ye + yn + ys - 4.0 * y;
                 int depth = SurfaceBuilder.column(m, spec, cs, k, bx + x, bz + z, slope, mat, seed, slopeF, curv, dhdz, snowTmp);
                 snowScores[k] = snowTmp[0];
                 boolean banded = depth < 0;
                 if (banded) depth = -depth;
-                // exposed rock: a wall is visible from the top of this column down to its lowest neighbour (mirrored at
-                // the chunk edge); paint it with the bedrock strata instead of uniform stone
-                int lowN = y;
-                lowN = Math.min(lowN, x > 0 ? cs.surfaceY[k - 1] : 2 * y - cs.surfaceY[k + 1]);
-                lowN = Math.min(lowN, x < 15 ? cs.surfaceY[k + 1] : 2 * y - cs.surfaceY[k - 1]);
-                lowN = Math.min(lowN, z > 0 ? cs.surfaceY[k - 16] : 2 * y - cs.surfaceY[k + 16]);
-                lowN = Math.min(lowN, z < 15 ? cs.surfaceY[k + 16] : 2 * y - cs.surfaceY[k - 16]);
+                // exposed rock: a wall is visible from the top of this column down to its lowest neighbour; paint it with the
+                // bedrock strata instead of uniform stone
+                int lowN = Math.min(y, Math.min(Math.min(yw, ye), Math.min(yn, ys)));
                 int exposed = Math.min(96, y - lowN);
                 boolean rocky = !banded && mat[0] != SurfaceBuilder.SAND && mat[0] != SurfaceBuilder.RED_SAND
                         && cs.waterY[k] == ColumnSampler.NO_WATER && cs.kind[k] != ColumnSampler.LAVA;
@@ -399,9 +402,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
                         || mat[0] == SurfaceBuilder.GRAVEL || mat[0] == SurfaceBuilder.COARSE || mat[0] == SurfaceBuilder.PODZOL)) {
                     int hiN = y;
                     for (int dz = -3; dz <= 3; dz++) for (int dx = -3; dx <= 3; dx++) {
-                        int xx = x + dx, zz = z + dz;
-                        if (xx < 0 || zz < 0 || xx > 15 || zz > 15) continue;
-                        hiN = Math.max(hiN, cs.surfaceY[zz * 16 + xx] - (Math.abs(dx) + Math.abs(dz)));
+                        hiN = Math.max(hiN, rim[r + dz * W + dx] - (Math.abs(dx) + Math.abs(dz)));
                     }
                     long hh = Hash.hash(seed ^ 0x7A1L, bx + x, bz + z);
                     double p = com.geoforge.core.math.Noise.smoothstep(6, 16, hiN - y);
@@ -441,7 +442,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         TreeMask.put(pos.x, pos.z, java.util.Arrays.copyOf(cs.treeF, 256));
         alpineFlowersAndFalls(chunk, cs, m, seed, snowScores, province, gf[com.geoforge.core.model.Geology.F_HORN] > 0.3);
         SurfaceDetails.apply(chunk, cs, m, seed, province, scree, snowScores);
-        Roads.paint(this, chunk, cs, seed);
+        Roads.paint(this, chunk, cs, rim, seed);
         Perf.record(Perf.SURFACE, System.nanoTime() - t0);
     }
 

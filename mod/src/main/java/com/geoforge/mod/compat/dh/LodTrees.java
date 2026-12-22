@@ -226,7 +226,7 @@ final class LodTrees {
         int cx = gx + columnSize / 2, cz = gz + columnSize / 2;
         double ok = 0, wt = 0;
         for (int i = 0; i < cov.species.length; i++) { ok += cov.weights[i] * cov.species[i].success(grad); wt += cov.weights[i]; }
-        double coverage = 1 - Math.exp(-dens * crown * cov.local(cx, cz) * (wt > 0 ? ok / wt : 1));   // overlapping crowns (Poisson)
+        double coverage = 1 - StrictMath.exp(-dens * crown * cov.local(cx, cz) * (wt > 0 ? ok / wt : 1));   // overlapping crowns (Poisson)
         long h = Hash.hash(seed ^ 0xC0A5L, Math.floorDiv(gx, columnSize), Math.floorDiv(gz, columnSize));
         if (Hash.unit(h) >= coverage) return;
         Species sp = cov.pick(Hash.mix(h), cx, cz);

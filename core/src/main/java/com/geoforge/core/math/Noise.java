@@ -19,6 +19,9 @@ public final class Noise {
         }
     }
 
+    /** Length of (x, z). Plain operations: exact on every JVM and several times faster than Math.hypot, whose overflow guards coordinates never need. */
+    public static double hypot(double x, double z) { return Math.sqrt(x * x + z * z); }
+
     public static int fastFloor(double v) {
         int i = (int) v;
         return v < i ? i - 1 : i;

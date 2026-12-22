@@ -99,7 +99,7 @@ public final class LodSettlements {
             double ang = a0 + 2 * Math.PI * lane / lanes + 0.25 * (Hash.unit(Hash.mix(hi ^ 1)) - 0.5);
             double along = 8 + 52 * Hash.unit(Hash.mix(hi ^ 2));
             double side = (Hash.unit(Hash.mix(hi ^ 3)) < 0.5 ? -1 : 1) * (5.5 + 2.5 * Hash.unit(Hash.mix(hi ^ 4)));
-            double ca = Math.cos(ang), sa = Math.sin(ang);
+            double ca = StrictMath.cos(ang), sa = StrictMath.sin(ang);
             double cx = site[0] + ca * along - sa * side, cz = site[1] + sa * along + ca * side;
             double hw = 2 + Hash.unit(Hash.mix(hi ^ 5)) * 1.5, hl = 3 + Hash.unit(Hash.mix(hi ^ 6)) * 2;
             boolean overlap = false;
@@ -117,7 +117,7 @@ public final class LodSettlements {
         // lanes as paths
         for (int l = 0; l < lanes; l++) {
             double ang = a0 + 2 * Math.PI * l / lanes;
-            out.paths.add(new double[]{site[0], site[1], site[0] + Math.cos(ang) * 62, site[1] + Math.sin(ang) * 62});
+            out.paths.add(new double[]{site[0], site[1], site[0] + StrictMath.cos(ang) * 62, site[1] + StrictMath.sin(ang) * 62});
         }
     }
 
