@@ -770,6 +770,10 @@ public final class SelfTest {
             if (!Boolean.getBoolean("geoforge.selftest.keep")) server.halt(false);
             return;
         }
+        int ss = Integer.getInteger("geoforge.selftest.structureSurvey", 0);
+        if (ss > 0) { com.geoforge.mod.structure.StructureSurvey.run(server, ss); server.halt(false); return; }
+        int sc = Integer.getInteger("geoforge.selftest.structureChunks", 0);
+        if (sc > 0) { com.geoforge.mod.structure.StructureSurvey.chunks(server, sc, 240, -108); server.halt(false); return; }
         int treeSites = Integer.getInteger("geoforge.selftest.treeSites", 0);
         if (treeSites > 0 && server.overworld().getChunkSource().getGenerator() instanceof GeoChunkGenerator tg) {
             treeSurvey(server.overworld(), tg, treeSites);

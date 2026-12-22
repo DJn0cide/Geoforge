@@ -27,6 +27,9 @@ loom {
             else if (project.hasProperty('j25')) vmArgs '-Xmx12G', '-XX:+UseZGC', '-XX:+UseCompactObjectHeaders', '--enable-native-access=ALL-UNNAMED'
             else vmArgs '-Xmx12G', '-XX:+UseZGC', '-XX:+ZGenerational'
             if (project.hasProperty('structures')) vmArg "-Dgeoforge.selftest.structures=${project.property('structures')}"
+            if (project.hasProperty('structureSurvey')) vmArg "-Dgeoforge.selftest.structureSurvey=${project.property('structureSurvey')}"
+            if (project.hasProperty('structureChunks')) vmArg "-Dgeoforge.selftest.structureChunks=${project.property('structureChunks')}"
+            if (project.hasProperty('noStructureGround')) vmArg '-Dgeoforge.structureGround=false'
             if (project.hasProperty('survey')) vmArg "-Dgeoforge.selftest.survey=true"
             if (project.hasProperty('roads')) vmArg "-Dgeoforge.selftest.roads=true"
             if (project.hasProperty('treeSites')) vmArg "-Dgeoforge.selftest.treeSites=${project.property('treeSites')}"

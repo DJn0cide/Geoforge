@@ -62,6 +62,7 @@ public final class Geoforge implements ModInitializer {
             com.geoforge.mod.structure.StructureVariants.clear();
             com.geoforge.mod.structure.StructureBiomes.clear();
             com.geoforge.mod.structure.LodStructures.stop();
+            com.geoforge.mod.structure.StructureGround.clear();
             com.geoforge.mod.structure.StructureRarity.clear();
             com.geoforge.mod.world.Roads.clear();
         });
@@ -102,6 +103,7 @@ public final class Geoforge implements ModInitializer {
         com.geoforge.mod.structure.StructureVariants.build(server.registryAccess());
         com.geoforge.mod.structure.StructureRarity.load();
         com.geoforge.mod.structure.StructureRarity.build(server.registryAccess());
+        GeoState.server = server;
         GeoState.structureSpacing = gen.settings().structureSpacing();
         GeoSettings eff = gen.effectiveSettings();
         Path dir = server.getWorldPath(LevelResource.ROOT).resolve("geoforge");

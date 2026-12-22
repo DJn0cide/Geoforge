@@ -834,8 +834,8 @@ Mod entrypoint: registers chunk generator + biome source `geoforge:planet`, relo
 - L30 class `Geoforge`
 - L34 `id(path)`
 - L37 `onInitialize()`
-- L78 `overworldGenerator(server)`
-- L87 `onServerStarting(server)`
+- L79 `overworldGenerator(server)`
+- L88 `onServerStarting(server)`
 <!-- /auto -->
 
 ## `mod/src/main/java/com/geoforge/mod/biome/` — Biome selection from the model and the data-driven biome table.
@@ -1085,6 +1085,14 @@ Modpack fix: Architectury's event listeners are invoked by plain reflection inst
 - L21 `geoforge$invoke(listener, method, args, cir)`
 <!-- /auto -->
 
+### `mod/src/main/java/com/geoforge/mod/mixin/BelowSeaLevelMixin.java`
+TODO: summary.
+<!-- auto -->
+- L11 class `BelowSeaLevelMixin` — Mineshafts and strongholds pick a level between the world's bottom and the sea: the virtual vanilla column,...
+- L13 `geoforge$sea(sea)`
+- L16 `geoforge$bottom(minY)`
+<!-- /auto -->
+
 ### `mod/src/main/java/com/geoforge/mod/mixin/BelowTopAnchorMixin.java`
 below_top(k) -> (datum + 256) - k : the virtual vanilla top (319) sits 256 above the datum.
 <!-- auto -->
@@ -1311,6 +1319,21 @@ Biome-specific structures also accept modded biomes of the same kind (StructureB
 - L16 `geoforge$widen(cir)`
 <!-- /auto -->
 
+### `mod/src/main/java/com/geoforge/mod/mixin/StructureHeightMixin.java`
+TODO: summary.
+<!-- auto -->
+- L31 class `StructureHeightMixin` — Start heights (StructureHeights), and room around surface structures for the ground that is fitted to them ...
+- L33 `geoforge$heights(ra, gen, bs, rs, tm, seed)`
+- L41 `geoforge$room(bb, cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/StructureInvoker.java`
+TODO: summary.
+<!-- auto -->
+- L10 interface `StructureInvoker`
+- L11 `geoforge$findGenerationPoint(ctx)`
+<!-- /auto -->
+
 ### `mod/src/main/java/com/geoforge/mod/mixin/StructurePlacementAccessor.java`
 Invoker: `StructurePlacement.salt`.
 <!-- auto -->
@@ -1434,17 +1457,19 @@ Real structures for LODs, before their chunks exist.
 - L43 `LodStructures()`
 - L46 class `Foot` — Columns of one structure over its bounding rectangle; top = Integer.MIN_VALUE where it has no block.
 - L50 `Foot(x0, z0, w, d)`
-- L57 `put(x, y, z, s)`
-- L71 `start(overworld)`
-- L72 `stop()`
-- L73 `active()`
-- L76 `gather(x0, z0, x1, z1, step)` — Footprints of the surface structures touching a block rectangle (empty past the given LOD step).
-- L110 `build(lvl, cp)`
-- L137 `piece(p, tm, f)`
-- L162 `flatten(e)`
-- L171 `skip(s)`
-- L177 `template(t, ps, origin, f)`
-- L190 `column(feet, x0, z0, size, mats)` — Column query: [top y, base y] or null, and the top block / the block under it in mats[0] / mats[1].
+- L58 `baseAt(x, z)` — Lowest block of the column, Integer.MAX_VALUE if it has none.
+- L59 `put(x, y, z, s)`
+- L69 `foot(p, tm)` — The columns of one piece.
+- L81 `start(overworld)`
+- L82 `stop()`
+- L83 `active()`
+- L86 `gather(x0, z0, x1, z1, step)` — Footprints of the surface structures touching a block rectangle (empty past the given LOD step).
+- L120 `build(lvl, cp)`
+- L147 `piece(p, tm, f)`
+- L172 `flatten(e)`
+- L181 `skip(s)`
+- L187 `template(t, ps, origin, f)`
+- L200 `column(feet, x0, z0, size, mats)` — Column query: [top y, base y] or null, and the top block / the block under it in mats[0] / mats[1].
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/structure/StructureBiomes.java`
@@ -1457,6 +1482,29 @@ Biome-specific structures also spawn in modded biomes of the same kind: a desert
 - L44 `kind(h)`
 - L50 `build(ra, picker)` — Call before the levels are created (their structure state reads Structure.biomes()).
 - L88 `similar(a, b)` — Same terrain class and close climate (for biomes without a kind tag).
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/structure/StructureGround.java`
+TODO: summary.
+<!-- auto -->
+- L35 class `StructureGround` — Fits the ground to the structures (vanilla's terrain_adaptation, which works on noise density; Geoforge ter...
+- L36 `StructureGround()`
+- L46 class `Pad` — Per column of the start's surroundings: the ground must reach at least fill and at most cut.
+- L59 `clear()`
+- L61 — surface
+- L64 `gather(gen, sm, chunk)` — The pads that reach into this chunk.
+- L75 `pad(gen, st, sm)`
+- L85 `build(gen, st)`
+- L142 `drop(d10)` — Height the ground gives up over a distance (x10): level at the wall, then steepening to a 45 degree slope a...
+- L148 `spread(src, dist, w, d, up)` — Two passes over the grid carry every source height outwards; the winning source of a column is the one that...
+- L173 `shape(pads, cs, bx, bz)` — Applies pads (from #gather) to the chunk's sampled heights.
+- L204 `standing(gen, st, level)` — Dev check on finished chunks: {columns the start stands on, those with nothing solid within two blocks unde...
+- L219 `hanging(gen, st)` — Dev check: share (%) of the columns a start stands on that hang more than a block over the ground, before a...
+- L232 — underground
+- L234 `keepsRock(st)`
+- L241 `rockAround(sm, chunk)` — Rock (true) that caves may not take: a bitset over the chunk column, or null when no such structure is near.
+- L266 `restoreRock(rock, chunk, deepslateTop)` — Puts the rock back that was carved out of #rockAround.
+- L279 `hollow(sm, chunk)` — The hollow around buried beard_box structures (ancient cities): vanilla's own density term against solid rock.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/structure/StructureGroups.java`
@@ -1483,6 +1531,18 @@ Structure groups ("pools"): several structure sets (e.g. villages from different
 - L211 `valid(m, biome)`
 - L216 `pick(g, h, biome)`
 - L230 `groups()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/structure/StructureHeights.java`
+TODO: summary.
+<!-- auto -->
+- L23 class `StructureHeights` — Start heights of all structures in Geoforge worlds (StructureHeightMixin wraps Structure.generate).
+- L24 `StructureHeights()`
+- L29 `generate(s, ctx, original)`
+- L66 `settle(s, st, g, cx, cz)` — The start height was taken at the chunk corner: sit on the ground of the first piece / stay under it on ste...
+- L87 `span(st)`
+- L93 `move(st, dy)`
+- L97 `open(c)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/structure/StructureRarity.java`
@@ -1517,6 +1577,20 @@ Structure rarity for Geoforge worlds. A planet-sized world with 32 m blocks shou
 - L216 interface `DepthBiome`
 - L217 interface `Datum`
 - L223 `sites(state, possible)` — Sites in a rectangle, for any biome lookup (the world-creation preview has no level).
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/structure/StructureSurvey.java`
+TODO: summary.
+<!-- auto -->
+- L34 class `StructureSurvey` — Dev check (-PstructureSurvey=n): builds every structure n times on vanilla terrain and on Geoforge terrain,...
+- L35 `StructureSurvey()`
+- L37 record `Site`
+- L38 record `World`
+- L40 `run(server, n)`
+- L95 `chunks(server, n, cx, cz)` — Dev check (-PstructureChunks=n): n surface structures on uneven ground in finished chunks: how much of thei...
+- L131 `hang(g, st)`
+- L136 `height(w, x, z, floor)`
+- L141 `one(w, server, s, q, seed)` — First piece against the surface and the solid ground at its centre, ground relief under it, share of pieces...
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/structure/StructureVariants.java`
@@ -1660,24 +1734,26 @@ Geoforge planet generator. Extends NoiseBasedChunkGenerator (made extendable via
 - L202 `createBiomes(randomState, blender, sm, chunk)` — ------------------------------------------------------------------ biomes
 - L258 — terrain fill
 - L264 `fillFromNoise(blender, randomState, sm, chunk)`
-- L340 — surface
-- L342 `buildSurface(region, sm, randomState, chunk)` — ------------------------------------------------------------------ surface
-- L454 `alpineFlowersAndFalls(chunk, cs, m, seed, snow, province, c...)` — Alpine meadows get flowers just below and above the treeline; and where a rock wall drops into a humid vall...
-- L509 — carvers (datum per start chunk)
-- L511 `applyCarvers(region, seed, randomState, biomeManager)` — ------------------------------------------------------------------ carvers (datum per start chunk)
-- L604 `skipCarver(h)`
-- L614 `disableCarver(h, ex)`
-- L620 class `LavaLevel`
-- L628 class `GeoCarvingContext` — Carving context that answers top materials from our surface table instead of vanilla surface rules.
-- L629 `GeoCarvingContext(gen, ra, h, rs)`
-- L634 `topMaterial(Function<BlockPos, biome, chunk, pos,...)`
-- L641 — features & structures with datum
-- L643 `applyBiomeDecoration(level, chunk, sm)` — ------------------------------------------------------------------ features & structures with datum
-- L674 `createStructures(ra, state, sm, chunk, tm)`
-- L684 — heights
-- L686 `getBaseHeight(x, z, type, level, rs)` — ------------------------------------------------------------------ heights
-- L696 `getBaseColumn(x, z, level, rs)`
-- L710 `addDebugScreenInfo(list, rs, pos)`
+- L343 — surface
+- L345 `buildSurface(region, sm, randomState, chunk)` — ------------------------------------------------------------------ surface
+- L457 `alpineFlowersAndFalls(chunk, cs, m, seed, snow, province, c...)` — Alpine meadows get flowers just below and above the treeline; and where a rock wall drops into a humid vall...
+- L512 — carvers (datum per start chunk)
+- L514 `applyCarvers(region, seed, randomState, biomeManager)` — ------------------------------------------------------------------ carvers (datum per start chunk)
+- L609 `skipCarver(h)`
+- L619 `disableCarver(h, ex)`
+- L625 class `LavaLevel`
+- L633 class `GeoCarvingContext` — Carving context that answers top materials from our surface table instead of vanilla surface rules.
+- L634 `GeoCarvingContext(gen, ra, h, rs)`
+- L639 `topMaterial(Function<BlockPos, biome, chunk, pos,...)`
+- L646 — features & structures with datum
+- L648 `applyBiomeDecoration(level, chunk, sm)` — ------------------------------------------------------------------ features & structures with datum
+- L679 `createStructures(ra, state, sm, chunk, tm)`
+- L689 — heights
+- L691 `getBaseHeight(x, z, type, level, rs)` — ------------------------------------------------------------------ heights
+- L701 `groundAt(x, z)` — First free y over the solid ground / over ground or water (allocation free, no heightmap type).
+- L702 `topAt(x, z)`
+- L705 `getBaseColumn(x, z, level, rs)`
+- L719 `addDebugScreenInfo(list, rs, pos)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/world/GeoCodecs.java`
@@ -1695,8 +1771,8 @@ Process-wide state for the active Geoforge world (one integrated/dedicated serve
 <!-- auto -->
 - L6 class `GeoState` — Process-wide state for the active Geoforge world (one integrated/dedicated server at a time).
 - L7 `GeoState()`
-- L15 `datumOffset(gx, gz)` — datum - 63 at a game position (0 when not in a Geoforge world).
-- L22 `reset()`
+- L18 `datumOffset(gx, gz)` — datum - 63 at a game position (0 when not in a Geoforge world).
+- L25 `reset()`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/world/Geothermal.java`

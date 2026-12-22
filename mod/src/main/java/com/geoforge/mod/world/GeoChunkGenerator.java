@@ -263,10 +263,12 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
     @Override
     public CompletableFuture<ChunkAccess> fillFromNoise(Blender blender, RandomState randomState, StructureManager sm, ChunkAccess chunk) {
         long t0 = System.nanoTime();
-        ColumnSampler cs = sampler();
         ChunkPos pos = chunk.getPos();
         int bx = pos.getMinBlockX(), bz = pos.getMinBlockZ();
+        List<Object> pads = com.geoforge.mod.structure.StructureGround.gather(this, sm, chunk);   // samples the ground itself: first
+        ColumnSampler cs = sampler();
         cs.prepare(bx, bz, 16, 1);
+        com.geoforge.mod.structure.StructureGround.shape(pads, cs, bx, bz);
         if (sampled.size() > 2048) sampled.clear();          // chunks whose surface step never came
         sampled.put(pos.toLong(), cs.save());
         int dsTop = cs.datumY(bx + 8, bz + 8) - 63; // vanilla y=0 equivalent: deepslate below
@@ -333,6 +335,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
                 else hmSurf.update(x, cs.surfaceY[k], z, STONE);
             }
         }
+        com.geoforge.mod.structure.StructureGround.hollow(sm, chunk);
         Perf.record(Perf.FILL, System.nanoTime() - t0);
         return CompletableFuture.completedFuture(chunk);
     }
@@ -518,6 +521,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         Aquifer aquifer = Aquifer.createDisabled((x, y, z) -> LAVA_STATUS_FOR.apply(y));
         GeoCarvingContext ctx = new GeoCarvingContext(this, region.registryAccess(), chunk.getHeightAccessorForGeneration(), randomState);
         CarvingMask mask = ((ProtoChunk) chunk).getOrCreateCarvingMask(step);
+        java.util.BitSet rock = step == GenerationStep.Carving.AIR ? com.geoforge.mod.structure.StructureGround.rockAround(sm, chunk) : null;
         CarveGuard guard = new CarveGuard();
         guard.minX = cp.getMinBlockX(); guard.minZ = cp.getMinBlockZ(); guard.seed = seed;
         int minSurf = Integer.MAX_VALUE;
@@ -594,6 +598,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
             Caverns.apply(this, chunk, datum);
             KarstRivers.apply(this, chunk, datum);
             LavaTubes.apply(this, chunk, cs);
+            com.geoforge.mod.structure.StructureGround.restoreRock(rock, chunk, datum - 63);
         }
     }
 
@@ -691,6 +696,10 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         if (type == Heightmap.Types.OCEAN_FLOOR_WG || type == Heightmap.Types.OCEAN_FLOOR) return s + 1;
         return (w != ColumnSampler.NO_WATER && w > s ? w : s) + 1;
     }
+
+    /** First free y over the solid ground / over ground or water (allocation free, no heightmap type). */
+    public int groundAt(int x, int z) { return getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, null, null); }
+    public int topAt(int x, int z) { return getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, null, null); }
 
     @Override
     public NoiseColumn getBaseColumn(int x, int z, LevelHeightAccessor level, RandomState rs) {
