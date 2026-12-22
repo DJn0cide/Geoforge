@@ -63,7 +63,7 @@ public final class OreProvinces {
             double pz = (cz + dz + 0.15 + 0.7 * Hash.unit(Hash.mix(h2))) * DISTRICT_CELL;
             double radius = 900 + 1200 * Hash.unit(Hash.mix(h2 ^ 0x55));
             double peak = 5 + 5 * Hash.unit(Hash.mix(h2 ^ 0xAA));
-            double d = Math.hypot(x - px, z - pz);
+            double d = Noise.hypot(x - px, z - pz);
             if (d < radius * 1.6) best = Math.max(best, 1 + (peak - 1) * Noise.smoothstep(radius * 1.6, radius * 0.4, d));
         }
         return best;

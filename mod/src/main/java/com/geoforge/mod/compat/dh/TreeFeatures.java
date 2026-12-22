@@ -8,7 +8,6 @@ import net.minecraft.core.Holder;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.levelgen.GenerationStep;
 import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
 import net.minecraft.world.level.levelgen.feature.WeightedPlacedFeature;
 import net.minecraft.world.level.levelgen.feature.configurations.RandomBooleanFeatureConfiguration;
@@ -57,8 +56,8 @@ public final class TreeFeatures {
     static LodTrees.Cover cover(Holder<Biome> biome) {
         List<Found> trees = new ArrayList<>();
         List<net.minecraft.core.HolderSet<PlacedFeature>> steps = biome.value().getGenerationSettings().features();
-        int veg = GenerationStep.Decoration.VEGETAL_DECORATION.ordinal();
-        if (steps.size() > veg) for (Holder<PlacedFeature> pf : steps.get(veg)) walkPlaced(pf.value(), 1.0, null, trees, 0);
+        // every step: some modded biomes (Nature's Spirit cedar thicket) leave a step out, which moves their trees to another one
+        for (var step : steps) for (Holder<PlacedFeature> pf : step) walkPlaced(pf.value(), 1.0, null, trees, 0);
         if (trees.isEmpty()) return LodTrees.NONE;
         // merge identical configs, build species weighted by expected trees per chunk
         Map<TreeConfiguration, Double> merged = new IdentityHashMap<>();
@@ -130,8 +129,7 @@ public final class TreeFeatures {
         var reg = ra.registryOrThrow(net.minecraft.core.registries.Registries.PLACED_FEATURE);
         StringBuilder sb = new StringBuilder();
         List<net.minecraft.core.HolderSet<PlacedFeature>> steps = biome.value().getGenerationSettings().features();
-        int veg = GenerationStep.Decoration.VEGETAL_DECORATION.ordinal();
-        if (steps.size() > veg) for (Holder<PlacedFeature> pf : steps.get(veg)) {
+        for (var step : steps) for (Holder<PlacedFeature> pf : step) {
             List<Found> f = new ArrayList<>();
             walkPlaced(pf.value(), 1.0, null, f, 0);
             if (f.isEmpty()) continue;

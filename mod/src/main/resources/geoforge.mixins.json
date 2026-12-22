@@ -45,7 +45,10 @@
     "RepeatingPlacementInvoker",
     "HeightRangeAccessor",
     "HeightmapPlacementAccessor",
-    "ArchitecturyInvokeMixin"
+    "ArchitecturyInvokeMixin",
+    "StructureInvoker",
+    "StructureHeightMixin",
+    "BelowSeaLevelMixin"
   ],
   "injectors": {
     "defaultRequire": 1

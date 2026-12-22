@@ -30,7 +30,7 @@ public final class MouthCheck {
                 double x = ax + (bx - ax) * t, z = az + (bz - az) * t;
                 boolean wet = false;
                 for (int o = -240; o <= 240 && !wet; o += 3) {
-                    double nx = -(bz - az), nz = bx - ax, nl = Math.hypot(nx, nz);
+                    double nx = -(bz - az), nz = bx - ax, nl = com.geoforge.core.math.Noise.hypot(nx, nz);
                     cs.prepare(m.toGameX(x + nx / nl * o), m.toGameZ(z + nz / nl * o), 1, 1);
                     wet = cs.waterY[0] != ColumnSampler.NO_WATER;
                 }

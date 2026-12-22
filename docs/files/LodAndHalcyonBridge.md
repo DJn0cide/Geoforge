@@ -20,3 +20,5 @@ Gotchas: runs on render/worker threads: no shared samplers. Far chunks never loa
   road segment per column; `BiomePicker.isForest` / `closestOld` read their caches with `get` before `computeIfAbsent`.
 - **ArchitecturyInvokeMixin** (modpack): Architectury's loop events invoked listeners via `invokeWithArguments`, ~57 GB of
   render-thread garbage per 75 s of flight; now plain reflection.
+- **TreeFeatures** reads trees from every decoration step: Nature's Spirit `cedar_thicket` leaves one step out, so its trees are not in
+  `VEGETAL_DECORATION` (it had no far trees until 2026-12-22: 0% cover against 89% real). Check: `-PtreeSites=7 -PtreesOnly -PwithDH`.

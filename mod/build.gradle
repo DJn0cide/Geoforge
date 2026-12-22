@@ -27,11 +27,16 @@ loom {
             else if (project.hasProperty('j25')) vmArgs '-Xmx12G', '-XX:+UseZGC', '-XX:+UseCompactObjectHeaders', '--enable-native-access=ALL-UNNAMED'
             else vmArgs '-Xmx12G', '-XX:+UseZGC', '-XX:+ZGenerational'
             if (project.hasProperty('structures')) vmArg "-Dgeoforge.selftest.structures=${project.property('structures')}"
+            if (project.hasProperty('structureSurvey')) vmArg "-Dgeoforge.selftest.structureSurvey=${project.property('structureSurvey')}"
+            if (project.hasProperty('structureChunks')) vmArg "-Dgeoforge.selftest.structureChunks=${project.property('structureChunks')}"
+            if (project.hasProperty('noStructureGround')) vmArg '-Dgeoforge.structureGround=false'
             if (project.hasProperty('survey')) vmArg "-Dgeoforge.selftest.survey=true"
             if (project.hasProperty('roads')) vmArg "-Dgeoforge.selftest.roads=true"
             if (project.hasProperty('treeSites')) vmArg "-Dgeoforge.selftest.treeSites=${project.property('treeSites')}"
             if (project.hasProperty('treesOnly')) vmArg "-Dgeoforge.selftest.treesOnly=true"
             if (project.hasProperty('warmup')) vmArg "-Dgeoforge.selftest.warmup=${project.property('warmup')}"
+            if (project.hasProperty('scatterCheck')) vmArg '-Dgeoforge.scatterCheck=true'
+            if (project.hasProperty('noScatterReplay')) vmArg '-Dgeoforge.scatterReplay=false'
             if (project.hasProperty('slowFeatures')) vmArg '-Dgeoforge.fastFeatures=false'
             if (project.hasProperty('lodAll')) vmArg "-Dgeoforge.lod.rebuildAll=${project.property('lodAll')}"
             if (project.hasProperty('groundOnly')) vmArg "-Dgeoforge.selftest.groundOnly=true"

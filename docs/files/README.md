@@ -16,5 +16,5 @@ change the code** (rule 1 in `CLAUDE.md`). Halcyon (the renderer) keeps its own 
 | Screens.md | Customize screen, world map, structures UI |
 | Geoforge-entry-and-infra.md | entrypoint, ModelCache, TravelGovernor, SelfTest, biomes |
 
-Not yet documented (add when touched): `Roads`, `Caverns`/`KarstRivers`/`LavaTubes`/`DeepOres`/`Geothermal`,
+Not yet documented (add when touched): `Caverns`/`KarstRivers`/`LavaTubes`/`DeepOres`/`Geothermal`,
 `MapRender`/CLI tools, `GeoNetwork`/`GeoCommands`, `ErosionField`/`MacroL0`.

@@ -54,6 +54,8 @@ public final class LodStructures {
             Arrays.fill(base, Integer.MAX_VALUE);
             topBlock = new BlockState[w * d]; wall = new BlockState[w * d];
         }
+        /** Lowest block of the column, Integer.MAX_VALUE if it has none. */
+        int baseAt(int x, int z) { return base[(z - z0) * w + (x - x0)]; }
         void put(int x, int y, int z, BlockState s) {
             int i = (z - z0) * w + (x - x0);
             if (i < 0 || x < x0 || x >= x0 + w || z < z0 || z >= z0 + d) return;
@@ -61,6 +63,14 @@ public final class LodStructures {
             else if (y == top[i] - 1) wall[i] = s;
             if (y < base[i]) base[i] = y;
         }
+    }
+
+    /** The columns of one piece. */
+    static Foot foot(StructurePiece p, StructureTemplateManager tm) {
+        BoundingBox b = p.getBoundingBox();
+        Foot f = new Foot(b.minX(), b.minZ(), b.getXSpan(), b.getZSpan());
+        piece(p, tm, f);
+        return f;
     }
 
     private static volatile ServerLevel LEVEL;

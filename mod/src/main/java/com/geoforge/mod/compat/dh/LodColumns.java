@@ -105,7 +105,7 @@ public final class LodColumns {
             int[] sc = feet.isEmpty() ? null : LodStructures.column(feet, gx - half, gz - half, step, smat);
             if (sc != null && sc[0] >= y) {
                 int tTop = sc[0] + 1, tBase = sc[1];
-                if (tBase > cursor + 2) cursor = tBase;                       // floating
+                if (tBase > cursor + com.geoforge.mod.structure.StructureGround.MAX_FILL) cursor = tBase;                       // floating
                 if (tTop - 1 > cursor) out.segment(o, cursor, tTop - 1, smat[1]);
                 if (tTop > cursor) { out.segment(o, Math.max(cursor, tTop - 1), tTop, smat[0]); cursor = tTop; }
                 if (wy != ColumnSampler.NO_WATER && wy > y && wy + 1 > cursor) out.segment(o, cursor, wy + 1, WATER);

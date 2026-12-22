@@ -244,7 +244,7 @@ public final class BiomeClassifier {
             int ii = ci + di, jj = cj + dj;
             long hsh = Hash.hash(sPatch, ii, jj);
             double sx = (ii + 0.15 + 0.7 * Hash.unit(hsh)) * patch, sz = (jj + 0.15 + 0.7 * Hash.unit(Hash.mix(hsh))) * patch;
-            double d = Math.hypot(wx - sx, wz - sz);
+            double d = Noise.hypot(wx - sx, wz - sz);
             if (d < d1) { d2 = d1; d1 = d; id1 = hsh; s1x = sx; s1z = sz; } else if (d < d2) d2 = d;
         }
         r.patchId = id1;

@@ -213,7 +213,7 @@ public final class GeoDhGenerator implements IDhApiWorldGenerator {
                 int[] sc = feet.isEmpty() ? null : com.geoforge.mod.structure.LodStructures.column(feet, gx - half, gz - half, step, s.smat);
                 if (sc != null && sc[0] >= y) {
                     int tTop = sc[0] - minY + 1, tBase = sc[1] - minY;
-                    if (tBase > cursor + 2) { pt(col, out, (byte) 0, 0, 15, cursor, tBase, air, bw); cursor = tBase; }   // floating
+                    if (tBase > cursor + com.geoforge.mod.structure.StructureGround.MAX_FILL) { pt(col, out, (byte) 0, 0, 15, cursor, tBase, air, bw); cursor = tBase; }   // floating
                     if (tTop - 1 > cursor) pt(col, out, (byte) 0, 0, 15, cursor, tTop - 1, block(s.smat[1]), bw);
                     if (tTop > cursor) { pt(col, out, (byte) 0, 0, 15, Math.max(cursor, tTop - 1), tTop, block(s.smat[0]), bw); cursor = tTop; }
                     if (wy != ColumnSampler.NO_WATER && wy > y && wy - minY + 1 > cursor) {

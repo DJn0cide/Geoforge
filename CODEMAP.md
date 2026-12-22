@@ -219,31 +219,32 @@ Deterministic 2D gradient noise + helpers. Uses only +,-,*,/ and floor so result
 <!-- auto -->
 - L7 class `Noise` — Deterministic 2D gradient noise + helpers.
 - L8 `Noise()`
-- L22 `fastFloor(v)`
-- L27 `fade(t)`
-- L31 `grad(seed, ix, iz, dx, dz)`
-- L37 `gradient(seed, x, z)` — Gradient noise, roughly in [-1, 1].
-- L51 `gradientD(seed, x, z, out)` — Gradient noise with analytic derivatives: out = {value, d/dx, d/dz} (same scaling as #gradient).
-- L76 `erodedFbm(seed, x, z, octaves, k, tmp)` — "Eroded" fBm: each octave is damped by the accumulated slope of the coarser octaves, so steep flanks stay s...
-- L94 `fbm(seed, x, z, octaves, lacunarity, gain)` — Fractal Brownian motion of gradient noise.
-- L106 `fbm(seed, x, z, octaves)`
-- L111 `ridgedSoft(seed, x, z, octaves, soft)` — Ridged multifractal with rounded crests (soft |n|): ridgelines without knife-edge cusps.
-- L129 `ridged(seed, x, z, octaves)` — Ridged multifractal in [0,1]: sharp crests (1) along noise zero-crossings.
-- L146 `gradient3(seed, x, y, z)` — Deterministic 3D value-gradient noise (for caves); roughly [-1,1].
-- L164 `g3(seed, ix, iy, iz, dx, dy, dz)`
-- L168 `dot3(h, dx, dy, dz)`
-- L190 class `Cell3` — #gradient3 for runs of nearby points: keeps the eight corner gradients of the last noise cell (hashing them...
-- L196 `Cell3(seed)`
-- L198 `at(x, y, z)`
-- L217 `clamp(v, lo, hi)`
-- L221 `smoothstep(e0, e1, x)`
-- L226 `lerp(a, b, t)`
-- L230 — fast maths
-- L234 `cosTurn(t)` — cos(2 pi t), error below 1e-7.
-- L246 `sinTurn(t)` — sin(2 pi t), error below 1e-7.
-- L249 `powUnit(x, e)` — x^e for 0 <= x <= 1 and 0 < e < 4, relative error below 1e-6.
-- L270 `gauss(d, w)` — Gaussian-like bump exp(-(d/w)^2) via StrictMath (deterministic).
-- L276 `cubic(p0, p1, p2, p3, t)` — Cubic (Catmull-Rom) interpolation.
+- L23 `hypot(x, z)` — Length of (x, z).
+- L25 `fastFloor(v)`
+- L30 `fade(t)`
+- L34 `grad(seed, ix, iz, dx, dz)`
+- L40 `gradient(seed, x, z)` — Gradient noise, roughly in [-1, 1].
+- L54 `gradientD(seed, x, z, out)` — Gradient noise with analytic derivatives: out = {value, d/dx, d/dz} (same scaling as #gradient).
+- L79 `erodedFbm(seed, x, z, octaves, k, tmp)` — "Eroded" fBm: each octave is damped by the accumulated slope of the coarser octaves, so steep flanks stay s...
+- L97 `fbm(seed, x, z, octaves, lacunarity, gain)` — Fractal Brownian motion of gradient noise.
+- L109 `fbm(seed, x, z, octaves)`
+- L114 `ridgedSoft(seed, x, z, octaves, soft)` — Ridged multifractal with rounded crests (soft |n|): ridgelines without knife-edge cusps.
+- L132 `ridged(seed, x, z, octaves)` — Ridged multifractal in [0,1]: sharp crests (1) along noise zero-crossings.
+- L149 `gradient3(seed, x, y, z)` — Deterministic 3D value-gradient noise (for caves); roughly [-1,1].
+- L167 `g3(seed, ix, iy, iz, dx, dy, dz)`
+- L171 `dot3(h, dx, dy, dz)`
+- L193 class `Cell3` — #gradient3 for runs of nearby points: keeps the eight corner gradients of the last noise cell (hashing them...
+- L199 `Cell3(seed)`
+- L201 `at(x, y, z)`
+- L220 `clamp(v, lo, hi)`
+- L224 `smoothstep(e0, e1, x)`
+- L229 `lerp(a, b, t)`
+- L233 — fast maths
+- L237 `cosTurn(t)` — cos(2 pi t), error below 1e-7.
+- L249 `sinTurn(t)` — sin(2 pi t), error below 1e-7.
+- L252 `powUnit(x, e)` — x^e for 0 <= x <= 1 and 0 < e < 4, relative error below 1e-6.
+- L273 `gauss(d, w)` — Gaussian-like bump exp(-(d/w)^2) via StrictMath (deterministic).
+- L279 `cubic(p0, p1, p2, p3, t)` — Cubic (Catmull-Rom) interpolation.
 <!-- /auto -->
 
 ## `core/src/main/java/com/geoforge/core/model/` — **Runtime model:** L0 macro layers, L1 hydrology, L2 column sampler, biome classifier, geology.
@@ -278,120 +279,122 @@ L2 runtime terrain: per-column surface height, water level and water kind, compu
 - L246 `containLakes(mx0, mz0, ms)` — No lake water may stand next to lower dry ground (it would hang as a wall): lake levels come from the smoot...
 - L332 `ringIndex(x, z, n)`
 - L340 class `Snapshot` — Per-column results of one grid, to hand them from one generation step of a chunk to the next.
-- L347 `intOut()`
-- L348 `byteOut()`
-- L349 `floatOut()`
-- L353 `save()`
-- L364 `restore(s)` — Put a saved grid back into the output arrays (volcano lists and other working state are not restored).
-- L372 `sampleColumn(gx, gz)` — Convenience single-column sample; returns surface y (results in index 0).
-- L378 `datumY(gx, gz)` — Datum (game y) for a position, quantised to 4 blocks.
-- L385 — geology lattice
-- L386 `buildLattice(mx0, mz0, span)` — ------------------------------------------------------------------ geology lattice
-- L407 `shapeAt(x, z)`
-- L412 `geology(mx, mz, out, o)`
-- L414 `geoAt(mx, mz)`
-- L436 — L1 nodes
-- L437 `cacheNodes(mx0, mz0, mx1, mz1)` — ------------------------------------------------------------------ L1 nodes
-- L452 `l1Node(i, j)` — L1 node elevation including the drainage incision computed by the hydrology.
-- L466 `node(i, j)`
-- L473 `l1BicubicLake(mx, mz, id, floor)` — L1 surface with nodes outside lake id raised to at least floor.
-- L487 `lakeNode(i, j, id, floor)`
-- L492 `l1Bicubic(mx, mz)`
-- L504 — rivers
-- L513 `gatherRivers(mx0, mz0, mx1, mz1)`
-- L555 `nodeX(i, j)` — River node position: cell centre jittered (deterministic), so channels don't follow the 512-block grid.
-- L556 `nodeZ(i, j)`
-- L559 `upstream(i, j)` — Main upstream cell (widest river cell draining into (i,j)), or null.
-- L574 `segment(i, j, ri, rj, la, lb, wa, wb, endLake...)` — Geometry and valley shape of the river reach that starts in cell (i, j): {bbox culling box, points, paramet...
-- L669 `branch(r, i, j)` — A side channel that leaves the river and joins it again further down (an anabranch around a big island), or...
-- L699 `turn(base0, q)` — Turning of the course at vertex q of a reach (sine of the angle between the pieces meeting there).
-- L706 `levelAt(s, t)` — Water level of reach s at t (before incision): straight between the nodes, or in steps where it has waterfa...
-- L724 `addSegment(i, j, ri, rj, la, lb, wa, wb, endLake...)`
-- L737 `pushSeg(r)`
-- L758 — dendritic drainage (sub-L1 valleys)
-- L778 `drainBase(bx, bz)` — Routing height at a block position: macro surface minus the L1 drainage incision (bilinear).
-- L789 `buildDrainage(mx0, mz0, mx1, mz1)`
-- L868 `carveLevel(L, bx, bz)` — 0..1 valley profile of level L at a block position (1 on the channel line).
-- L896 `hypot(x, z)` — Plain sqrt(x^2 + z^2): no overflow care needed at map scale, many times faster than Math.hypot.
-- L898 `segDist2(px, pz, ax, az, bx, bz)`
-- L911 `drainageCarve(bx, bz, base)` — Depth (blocks) of the dendritic valleys at a block position.
-- L924 — small lakes
-- L938 `gatherPonds(mx0, mz0, mx1, mz1)`
-- L963 `pondSite(i, j, cell, dens)`
-- L1040 — volcanoes
-- L1049 `volcanoCount()` — Volcanoes found by the last prepare(): count, and per volcano game-x/z of the vent, radius (blocks), type, ...
-- L1050 `volcanoGameX(v)`
-- L1051 `volcanoGameZ(v)`
-- L1052 `volcanoRadius(v)`
-- L1053 `volcanoType(v)`
-- L1054 `volcanoSeed(v)`
-- L1057 `gatherVolcanoes(mx0, mz0, mx1, mz1)` — Volcanoes near the block being sampled: volcanic arcs (stratovolcanoes), hotspots (shields), rifts (cinder ...
-- L1102 `nearLake(i, j)`
-- L1108 `sideSlope(c, width)` — Side slope of a valley wall (vertical per horizontal block) for canyon-ness c.
-- L1122 `upland(i, j, level)` — River incision at a node: {depth below the hydrological water level, canyon-ness 0..1, floodplain half-width}.
-- L1132 `valley(mx, mz, level, width, lake, cut, above)`
-- L1201 `karst(mx, mz)`
-- L1205 `ardeche(mx, mz, above)` — Ardeche country 0..1: limestone plateaus whose rivers cut deep, entrenched meanders (and sometimes an arch).
-- L1220 `foreland(mx, mz)` — Foreland basin 0..1: low ground within ~100 km of a high range (sediment shed by the mountains fills it: th...
-- L1235 `subdivide(base, a, b, sin, hsh, depth)`
-- L1247 `growSegs()`
-- L1269 — column
-- L1270 `column(idx, mx, mz)` — ------------------------------------------------------------------ column
-- L1948 `detail(mx, mz, base)`
-- L1956 — 5b. slope-aligned erosion: gullies and spurs running straight downhill
-- L1973 — 5c. horns: lone peaks on green shoulders
-- L1978 — 5d. limestone massifs: forested slopes crowned by a band of cliffs, a tilted table on top (Vercors,
-- L1986 — 6. mesa country (only in distinct arid provinces, like the Colorado Plateau or the Moroccan hamada):
-- L1992 — 6a. karst: dolines (sinkhole funnels pitting the limestone plateau) and poljes (large flat-floored
-- L2027 — 6b. sand seas: dunes from ripples to big ridges in hot, dry, flat country
-- L2036 — 7. sea cliffs: the land rises abruptly within a few blocks of the shoreline
-- L2063 — 7b. low sandy coasts: barrier islands with tidal inlets, shallow lagoons behind them (Landes, Venice,
-- L2087 — limestone massifs (v15)
-- L2091 `massif(qx, qz, base, e, f)`
-- L2109 — horns (v15)
-- L2122 `gatherHorns(mx0, mz0, mx1, mz1)`
-- L2140 `hornSite(i, j, cell)` — {map x, map z, radius in blocks, seed, summits, then per summit: dx, dz, height, shoulder height, radius, f...
-- L2215 `nearRiver(mx, mz, blocks)`
-- L2223 `horns(mx, mz, qx, qz)` — Height of the peaks above the country around them (blocks); adds their slope to the column's gradient.
-- L2277 `crags(qx, qz, base, e, f)` — Crags of horn country: low cliff bands that start and die out along the slopes (streams fall over them in t...
-- L2326 `islands(mx, mz)` — Stretches where a lowland river splits around islands, 0..1.
-- L2331 `island(qx, qz, ux, uz, cellB, sd)` — Signed distance-like value of the river islands at a column (> 0 inside one): lenses drawn out along the cu...
-- L2345 — landforms (v10)
-- L2355 `shapeForms(mx, mz, qx, qz, base, e, sandy, mesa)` — Small landforms shaped into the terrain, each where its climate and rock allow it: granite tors on old upla...
-- L2363 — inselbergs: steep-sided rock domes standing alone above old, dry shield plains (Uluru, Spitzkoppe)
-- L2390 — granite tors: stacks of rounded blocks crowning old crystalline uplands (Dartmoor, Bohemia)
-- L2415 — yardangs: streamlined ridges carved by the wind in soft rock, blunt upwind, tapering downwind
-- L2442 — pingos: ice-cored mounds on flat permafrost plains, some with a collapsed crater
-- L2462 — landslide scars: a bare scarp torn out of a steep wet slope and the debris lobe below it
-- L2488 — the sea floor
-- L2566 `seamountFloor(id, mx, mz)` — Depth of the smooth sea floor under a seamount's centre (cached per seamount).
-- L2583 `iceSheet(idx, mx, mz, base, e)` — Ice sheets (Antarctica, Greenland): where even the warmest month stays below freezing, snow never melts awa...
-- L2601 `surfaceForms(idx, mx, mz, base, e)`
-- L2614 — coastal wetlands: salt marsh (temperate) and mangroves (tropics) on sheltered low shores
-- L2633 — peat bogs: cool, wet, flat lowland hollows - moss, sedge, pools, a few stunted trees
-- L2648 — wadis: the floors of desert valleys are dry sand and gravel beds
-- L2650 — desert pavement (reg/serir): wind-swept gravel plains between the sand seas
-- L2653 — patterned ground: frost-sorted polygons on flat tundra
-- L2655 — fire: burned stands in forests with dry summers (Mediterranean, interior west, boreal)
-- L2679 — windthrow: storm-felled patches in wet temperate and boreal forest, on exposed ground
-- L2695 — avalanche tracks: treeless strips down the couloirs of snowy forested mountain slopes
-- L2723 `mesaFactor(arid, fMesa, mtn)`
-- L2731 `mesaShape(qx, qz, base, e, f)` — Mesa landscape: a flattened pediment plain, cap-rock tables and buttes (cliff + concave talus apron), and o...
-- L2754 `dunes(qx, qz)` — Dune field height (blocks) at detail coords: transverse ridges across a slowly turning wind, asymmetric (ge...
-- L2780 `crescents(u, v, L, H, dens, seed)` — Field of crescent dunes on a jittered grid (L = dune length along the wind, H = height): gentle windward ba...
-- L2807 `coastBase(mx, mz)` — Macro elevation with rough coastlines: near the shoreline the macro surface is sampled through a domain war...
-- L2832 `l1Grad(mx, mz)` — Analytic gradient of the bicubic L1 surface (no extra nodes needed beyond l1Bicubic's).
-- L2851 `l0Grad(mx, mz)` — Gradient of the macro (L0) surface, central differences over +-128 blocks (smooth, any distance).
-- L2860 `cubicDD(p0, p1, p2, p3, t)`
-- L2867 `cubicD(p0, p1, p2, p3, t)`
-- L2872 `shapeDetail(mx, mz, base, micro)` — Large-scale terrain shape (hills, valleys, mountains) above the L1 base; uses the geology in gf.
-- L2888 — 1. eroded hills
-- L2905 — 2. valley network (dry valleys / gullies / karst canyons), three scales
-- L2918 — 3. player-scale undulation: smooth, a few blocks
-- L2922 — 4. broad rolling + basins
-- L2931 — 5. mountains: a valley system first, then the massifs between the valleys
-- L3004 `gully(mx, mz, ux, uz, L, seed, hard)` — Phasor stripe noise aligned with the downhill direction (u): stripes run downhill, so the result reads as g...
-- L3031 `crease(v, w, uShape, karst)` — Valley cross-section from |noise|: 1 at the valley axis, 0 outside.
+- L358 `heights()` — Surface heights of the grid of the last prepare() with a border of RIM columns, (size + 2 RIM)^2: the slope...
+- L394 `at(side, t, d, n, w)` — Index of the column t along a side, d outside the grid (d = -1 is the first ring).
+- L399 `intOut()`
+- L400 `byteOut()`
+- L401 `floatOut()`
+- L405 `save()`
+- L416 `restore(s)` — Put a saved grid back into the output arrays (volcano lists and other working state are not restored).
+- L424 `sampleColumn(gx, gz)` — Convenience single-column sample; returns surface y (results in index 0).
+- L430 `datumY(gx, gz)` — Datum (game y) for a position, quantised to 4 blocks.
+- L437 — geology lattice
+- L438 `buildLattice(mx0, mz0, span)` — ------------------------------------------------------------------ geology lattice
+- L459 `shapeAt(x, z)`
+- L464 `geology(mx, mz, out, o)`
+- L466 `geoAt(mx, mz)`
+- L488 — L1 nodes
+- L489 `cacheNodes(mx0, mz0, mx1, mz1)` — ------------------------------------------------------------------ L1 nodes
+- L504 `l1Node(i, j)` — L1 node elevation including the drainage incision computed by the hydrology.
+- L518 `node(i, j)`
+- L525 `l1BicubicLake(mx, mz, id, floor)` — L1 surface with nodes outside lake id raised to at least floor.
+- L539 `lakeNode(i, j, id, floor)`
+- L544 `l1Bicubic(mx, mz)`
+- L556 — rivers
+- L565 `gatherRivers(mx0, mz0, mx1, mz1)`
+- L607 `nodeX(i, j)` — River node position: cell centre jittered (deterministic), so channels don't follow the 512-block grid.
+- L608 `nodeZ(i, j)`
+- L611 `upstream(i, j)` — Main upstream cell (widest river cell draining into (i,j)), or null.
+- L626 `segment(i, j, ri, rj, la, lb, wa, wb, endLake...)` — Geometry and valley shape of the river reach that starts in cell (i, j): {bbox culling box, points, paramet...
+- L721 `branch(r, i, j)` — A side channel that leaves the river and joins it again further down (an anabranch around a big island), or...
+- L751 `turn(base0, q)` — Turning of the course at vertex q of a reach (sine of the angle between the pieces meeting there).
+- L758 `levelAt(s, t)` — Water level of reach s at t (before incision): straight between the nodes, or in steps where it has waterfa...
+- L776 `addSegment(i, j, ri, rj, la, lb, wa, wb, endLake...)`
+- L789 `pushSeg(r)`
+- L810 — dendritic drainage (sub-L1 valleys)
+- L830 `drainBase(bx, bz)` — Routing height at a block position: macro surface minus the L1 drainage incision (bilinear).
+- L841 `buildDrainage(mx0, mz0, mx1, mz1)`
+- L920 `carveLevel(L, bx, bz)` — 0..1 valley profile of level L at a block position (1 on the channel line).
+- L948 `hypot(x, z)` — Plain sqrt(x^2 + z^2): no overflow care needed at map scale, many times faster than Math.hypot.
+- L950 `segDist2(px, pz, ax, az, bx, bz)`
+- L963 `drainageCarve(bx, bz, base)` — Depth (blocks) of the dendritic valleys at a block position.
+- L976 — small lakes
+- L990 `gatherPonds(mx0, mz0, mx1, mz1)`
+- L1015 `pondSite(i, j, cell, dens)`
+- L1092 — volcanoes
+- L1101 `volcanoCount()` — Volcanoes found by the last prepare(): count, and per volcano game-x/z of the vent, radius (blocks), type, ...
+- L1102 `volcanoGameX(v)`
+- L1103 `volcanoGameZ(v)`
+- L1104 `volcanoRadius(v)`
+- L1105 `volcanoType(v)`
+- L1106 `volcanoSeed(v)`
+- L1109 `gatherVolcanoes(mx0, mz0, mx1, mz1)` — Volcanoes near the block being sampled: volcanic arcs (stratovolcanoes), hotspots (shields), rifts (cinder ...
+- L1154 `nearLake(i, j)`
+- L1160 `sideSlope(c, width)` — Side slope of a valley wall (vertical per horizontal block) for canyon-ness c.
+- L1174 `upland(i, j, level)` — River incision at a node: {depth below the hydrological water level, canyon-ness 0..1, floodplain half-width}.
+- L1184 `valley(mx, mz, level, width, lake, cut, above)`
+- L1253 `karst(mx, mz)`
+- L1257 `ardeche(mx, mz, above)` — Ardeche country 0..1: limestone plateaus whose rivers cut deep, entrenched meanders (and sometimes an arch).
+- L1272 `foreland(mx, mz)` — Foreland basin 0..1: low ground within ~100 km of a high range (sediment shed by the mountains fills it: th...
+- L1287 `subdivide(base, a, b, sin, hsh, depth)`
+- L1299 `growSegs()`
+- L1321 — column
+- L1322 `column(idx, mx, mz)` — ------------------------------------------------------------------ column
+- L2000 `detail(mx, mz, base)`
+- L2008 — 5b. slope-aligned erosion: gullies and spurs running straight downhill
+- L2025 — 5c. horns: lone peaks on green shoulders
+- L2030 — 5d. limestone massifs: forested slopes crowned by a band of cliffs, a tilted table on top (Vercors,
+- L2038 — 6. mesa country (only in distinct arid provinces, like the Colorado Plateau or the Moroccan hamada):
+- L2044 — 6a. karst: dolines (sinkhole funnels pitting the limestone plateau) and poljes (large flat-floored
+- L2079 — 6b. sand seas: dunes from ripples to big ridges in hot, dry, flat country
+- L2088 — 7. sea cliffs: the land rises abruptly within a few blocks of the shoreline
+- L2115 — 7b. low sandy coasts: barrier islands with tidal inlets, shallow lagoons behind them (Landes, Venice,
+- L2139 — limestone massifs (v15)
+- L2143 `massif(qx, qz, base, e, f)`
+- L2161 — horns (v15)
+- L2174 `gatherHorns(mx0, mz0, mx1, mz1)`
+- L2192 `hornSite(i, j, cell)` — {map x, map z, radius in blocks, seed, summits, then per summit: dx, dz, height, shoulder height, radius, f...
+- L2267 `nearRiver(mx, mz, blocks)`
+- L2275 `horns(mx, mz, qx, qz)` — Height of the peaks above the country around them (blocks); adds their slope to the column's gradient.
+- L2329 `crags(qx, qz, base, e, f)` — Crags of horn country: low cliff bands that start and die out along the slopes (streams fall over them in t...
+- L2378 `islands(mx, mz)` — Stretches where a lowland river splits around islands, 0..1.
+- L2383 `island(qx, qz, ux, uz, cellB, sd)` — Signed distance-like value of the river islands at a column (> 0 inside one): lenses drawn out along the cu...
+- L2397 — landforms (v10)
+- L2407 `shapeForms(mx, mz, qx, qz, base, e, sandy, mesa)` — Small landforms shaped into the terrain, each where its climate and rock allow it: granite tors on old upla...
+- L2415 — inselbergs: steep-sided rock domes standing alone above old, dry shield plains (Uluru, Spitzkoppe)
+- L2442 — granite tors: stacks of rounded blocks crowning old crystalline uplands (Dartmoor, Bohemia)
+- L2467 — yardangs: streamlined ridges carved by the wind in soft rock, blunt upwind, tapering downwind
+- L2494 — pingos: ice-cored mounds on flat permafrost plains, some with a collapsed crater
+- L2514 — landslide scars: a bare scarp torn out of a steep wet slope and the debris lobe below it
+- L2540 — the sea floor
+- L2618 `seamountFloor(id, mx, mz)` — Depth of the smooth sea floor under a seamount's centre (cached per seamount).
+- L2635 `iceSheet(idx, mx, mz, base, e)` — Ice sheets (Antarctica, Greenland): where even the warmest month stays below freezing, snow never melts awa...
+- L2653 `surfaceForms(idx, mx, mz, base, e)`
+- L2666 — coastal wetlands: salt marsh (temperate) and mangroves (tropics) on sheltered low shores
+- L2685 — peat bogs: cool, wet, flat lowland hollows - moss, sedge, pools, a few stunted trees
+- L2700 — wadis: the floors of desert valleys are dry sand and gravel beds
+- L2702 — desert pavement (reg/serir): wind-swept gravel plains between the sand seas
+- L2705 — patterned ground: frost-sorted polygons on flat tundra
+- L2707 — fire: burned stands in forests with dry summers (Mediterranean, interior west, boreal)
+- L2731 — windthrow: storm-felled patches in wet temperate and boreal forest, on exposed ground
+- L2747 — avalanche tracks: treeless strips down the couloirs of snowy forested mountain slopes
+- L2775 `mesaFactor(arid, fMesa, mtn)`
+- L2783 `mesaShape(qx, qz, base, e, f)` — Mesa landscape: a flattened pediment plain, cap-rock tables and buttes (cliff + concave talus apron), and o...
+- L2806 `dunes(qx, qz)` — Dune field height (blocks) at detail coords: transverse ridges across a slowly turning wind, asymmetric (ge...
+- L2832 `crescents(u, v, L, H, dens, seed)` — Field of crescent dunes on a jittered grid (L = dune length along the wind, H = height): gentle windward ba...
+- L2859 `coastBase(mx, mz)` — Macro elevation with rough coastlines: near the shoreline the macro surface is sampled through a domain war...
+- L2884 `l1Grad(mx, mz)` — Analytic gradient of the bicubic L1 surface (no extra nodes needed beyond l1Bicubic's).
+- L2903 `l0Grad(mx, mz)` — Gradient of the macro (L0) surface, central differences over +-128 blocks (smooth, any distance).
+- L2912 `cubicDD(p0, p1, p2, p3, t)`
+- L2919 `cubicD(p0, p1, p2, p3, t)`
+- L2924 `shapeDetail(mx, mz, base, micro)` — Large-scale terrain shape (hills, valleys, mountains) above the L1 base; uses the geology in gf.
+- L2940 — 1. eroded hills
+- L2957 — 2. valley network (dry valleys / gullies / karst canyons), three scales
+- L2970 — 3. player-scale undulation: smooth, a few blocks
+- L2974 — 4. broad rolling + basins
+- L2983 — 5. mountains: a valley system first, then the massifs between the valleys
+- L3056 `gully(mx, mz, ux, uz, L, seed, hard)` — Phasor stripe noise aligned with the downhill direction (u): stripes run downhill, so the result reads as g...
+- L3083 `crease(v, w, uShape, karst)` — Valley cross-section from |noise|: 1 at the valley axis, 0 outside.
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/ErosionField.java`
@@ -635,10 +638,12 @@ Golden-hash regression: the macro model and sampled terrain must be bit-identica
 <!-- auto -->
 - L13 class `DeterminismTest` — Golden-hash regression: the macro model and sampled terrain must be bit-identical across runs and machines.
 - L17 `small()`
-- L21 `columnHash(m)`
-- L38 `repeatableAndGolden()`
-- L51 `hornCountry()` — Horn country and its peaks (v15): present, the same on every run, and the same whatever grid samples them.
-- L77 `settingsHashStable()`
+- L23 `model()` — The small world, built once for all tests that only read it.
+- L25 `columnHash(m)`
+- L42 `repeatableAndGolden()`
+- L55 `bordersMatchNeighbours()` — The border heights a chunk uses for its slope, snow and scree rules are the ones its neighbour generates.
+- L92 `hornCountry()` — Horn country and its peaks (v15): present, the same on every run, and the same whatever grid samples them.
+- L118 `settingsHashStable()`
 <!-- /auto -->
 
 ## `mod/`
@@ -834,8 +839,8 @@ Mod entrypoint: registers chunk generator + biome source `geoforge:planet`, relo
 - L30 class `Geoforge`
 - L34 `id(path)`
 - L37 `onInitialize()`
-- L78 `overworldGenerator(server)`
-- L87 `onServerStarting(server)`
+- L79 `overworldGenerator(server)`
+- L88 `onServerStarting(server)`
 <!-- /auto -->
 
 ## `mod/src/main/java/com/geoforge/mod/biome/` — Biome selection from the model and the data-driven biome table.
@@ -1043,23 +1048,23 @@ Tree cover for LODs. Trees sit on a jittered grid (one candidate per cell, kept 
 ### `mod/src/main/java/com/geoforge/mod/compat/dh/TreeFeatures.java`
 Tree cover of a biome read straight from its tree features (vanilla and modded), no world generation needed: expected trees per chunk from the placement modifiers (count, rarity, noise-threshold count) and random selectors; per tree configuration the trunk height, crown radius/depth, leaf and log blocks and crown shape.
 <!-- auto -->
-- L35 class `TreeFeatures` — Tree cover of a biome read straight from its tree features (vanilla and modded), no world generation needed...
-- L36 `TreeFeatures()`
-- L42 interface `CountNoise` — A tree count that depends on where the chunk is: vanilla's biome-info noise placements (noise_threshold_cou...
-- L44 record `Found`
-- L50 `mean(n)` — Mean of a count noise over a large area (normalises the local factor).
-- L57 `cover(biome)`
-- L129 `sources(biome, ra)` — Dev: the top-level vegetation features that lead to trees, with their expected trees per chunk.
-- L147 `describe(b)` — One-line description of a biome's LOD tree cover (dev/self-test).
-- L160 `walkPlaced(pf, w, noise, out, depth)`
-- L167 `walk(ConfiguredFeature<?, cf, w, noise, ou...)`
-- L188 `expectedCount(mods, noise)` — Constant expected count of a placement chain; a position-dependent noise count goes to noise[0] (multiplied...
-- L221 `isStateAtPosition(p, pr)`
-- L224 `isFluidAtPosition(p, pr)`
-- L227 `getBlockEntity(p)`
-- L229 `getHeightmapPos(t, p)`
-- L237 `measure(tc, r)` — Grows the tree a few times in an empty world with its own trunk and foliage placers (as TreeFeature does) a...
-- L274 `species(tc, r)`
+- L34 class `TreeFeatures` — Tree cover of a biome read straight from its tree features (vanilla and modded), no world generation needed...
+- L35 `TreeFeatures()`
+- L41 interface `CountNoise` — A tree count that depends on where the chunk is: vanilla's biome-info noise placements (noise_threshold_cou...
+- L43 record `Found`
+- L49 `mean(n)` — Mean of a count noise over a large area (normalises the local factor).
+- L56 `cover(biome)`
+- L128 `sources(biome, ra)` — Dev: the top-level vegetation features that lead to trees, with their expected trees per chunk.
+- L145 `describe(b)` — One-line description of a biome's LOD tree cover (dev/self-test).
+- L158 `walkPlaced(pf, w, noise, out, depth)`
+- L165 `walk(ConfiguredFeature<?, cf, w, noise, ou...)`
+- L186 `expectedCount(mods, noise)` — Constant expected count of a placement chain; a position-dependent noise count goes to noise[0] (multiplied...
+- L219 `isStateAtPosition(p, pr)`
+- L222 `isFluidAtPosition(p, pr)`
+- L225 `getBlockEntity(p)`
+- L227 `getHeightmapPos(t, p)`
+- L235 `measure(tc, r)` — Grows the tree a few times in an empty world with its own trunk and foliage placers (as TreeFeature does) a...
+- L272 `species(tc, r)`
 <!-- /auto -->
 
 ## `mod/src/main/java/com/geoforge/mod/mixin/` — Worldgen mixins: vertical anchors relative to the datum, placements/budgets, structures (spacing, groups, variants, heights), snow/treeline, perf.
@@ -1083,6 +1088,14 @@ Modpack fix: Architectury's event listeners are invoked by plain reflection inst
 <!-- auto -->
 - L19 class `ArchitecturyInvokeMixin` — Architectury (modpack) dispatches every loop event listener through MethodHandles.unreflect().bindTo() .inv...
 - L21 `geoforge$invoke(listener, method, args, cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/BelowSeaLevelMixin.java`
+Mineshafts and strongholds pick their level in the virtual vanilla column.
+<!-- auto -->
+- L11 class `BelowSeaLevelMixin` — Mineshafts and strongholds pick a level between the world's bottom and the sea: the virtual vanilla column,...
+- L13 `geoforge$sea(sea)`
+- L16 `geoforge$bottom(minY)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/mixin/BelowTopAnchorMixin.java`
@@ -1311,6 +1324,21 @@ Biome-specific structures also accept modded biomes of the same kind (StructureB
 - L16 `geoforge$widen(cir)`
 <!-- /auto -->
 
+### `mod/src/main/java/com/geoforge/mod/mixin/StructureHeightMixin.java`
+Wraps `Structure.generate`: right start heights, room for the fitted ground.
+<!-- auto -->
+- L31 class `StructureHeightMixin` — Start heights (StructureHeights), and room around surface structures for the ground that is fitted to them ...
+- L33 `geoforge$heights(ra, gen, bs, rs, tm, seed)`
+- L41 `geoforge$room(bb, cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/StructureInvoker.java`
+Access to protected `Structure` methods for the height probe.
+<!-- auto -->
+- L10 interface `StructureInvoker`
+- L11 `geoforge$findGenerationPoint(ctx)`
+<!-- /auto -->
+
 ### `mod/src/main/java/com/geoforge/mod/mixin/StructurePlacementAccessor.java`
 Invoker: `StructurePlacement.salt`.
 <!-- auto -->
@@ -1434,17 +1462,19 @@ Real structures for LODs, before their chunks exist.
 - L43 `LodStructures()`
 - L46 class `Foot` — Columns of one structure over its bounding rectangle; top = Integer.MIN_VALUE where it has no block.
 - L50 `Foot(x0, z0, w, d)`
-- L57 `put(x, y, z, s)`
-- L71 `start(overworld)`
-- L72 `stop()`
-- L73 `active()`
-- L76 `gather(x0, z0, x1, z1, step)` — Footprints of the surface structures touching a block rectangle (empty past the given LOD step).
-- L110 `build(lvl, cp)`
-- L137 `piece(p, tm, f)`
-- L162 `flatten(e)`
-- L171 `skip(s)`
-- L177 `template(t, ps, origin, f)`
-- L190 `column(feet, x0, z0, size, mats)` — Column query: [top y, base y] or null, and the top block / the block under it in mats[0] / mats[1].
+- L58 `baseAt(x, z)` — Lowest block of the column, Integer.MAX_VALUE if it has none.
+- L59 `put(x, y, z, s)`
+- L69 `foot(p, tm)` — The columns of one piece.
+- L81 `start(overworld)`
+- L82 `stop()`
+- L83 `active()`
+- L86 `gather(x0, z0, x1, z1, step)` — Footprints of the surface structures touching a block rectangle (empty past the given LOD step).
+- L120 `build(lvl, cp)`
+- L147 `piece(p, tm, f)`
+- L172 `flatten(e)`
+- L181 `skip(s)`
+- L187 `template(t, ps, origin, f)`
+- L200 `column(feet, x0, z0, size, mats)` — Column query: [top y, base y] or null, and the top block / the block under it in mats[0] / mats[1].
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/structure/StructureBiomes.java`
@@ -1457,6 +1487,29 @@ Biome-specific structures also spawn in modded biomes of the same kind: a desert
 - L44 `kind(h)`
 - L50 `build(ra, picker)` — Call before the levels are created (their structure state reads Structure.biomes()).
 - L88 `similar(a, b)` — Same terrain class and close climate (for biomes without a kind tag).
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/structure/StructureGround.java`
+Fits the ground to structures: raised under them, cut back around them, rock kept around buried ones.
+<!-- auto -->
+- L35 class `StructureGround` — Fits the ground to the structures (vanilla's terrain_adaptation, which works on noise density; Geoforge ter...
+- L36 `StructureGround()`
+- L46 class `Pad` — Per column of the start's surroundings: the ground must reach at least fill and at most cut.
+- L59 `clear()`
+- L61 — surface
+- L64 `gather(gen, sm, chunk)` — The pads that reach into this chunk.
+- L75 `pad(gen, st, sm)`
+- L85 `build(gen, st)`
+- L142 `drop(d10)` — Height the ground gives up over a distance (x10): level at the wall, then steepening to a 45 degree slope a...
+- L148 `spread(src, dist, w, d, up)` — Two passes over the grid carry every source height outwards; the winning source of a column is the one that...
+- L173 `shape(pads, cs, rim, bx, bz)` — Applies pads (from #gather) to the chunk's sampled heights.
+- L218 `standing(gen, st, level)` — Dev check on finished chunks: {columns the start stands on, those with nothing solid within two blocks unde...
+- L233 `hanging(gen, st)` — Dev check: share (%) of the columns a start stands on that hang more than a block over the ground, before a...
+- L246 — underground
+- L248 `keepsRock(st)`
+- L255 `rockAround(sm, chunk)` — Rock (true) that caves may not take: a bitset over the chunk column, or null when no such structure is near.
+- L280 `restoreRock(rock, chunk, deepslateTop)` — Puts the rock back that was carved out of #rockAround.
+- L293 `hollow(sm, chunk)` — The hollow around buried beard_box structures (ancient cities): vanilla's own density term against solid rock.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/structure/StructureGroups.java`
@@ -1483,6 +1536,18 @@ Structure groups ("pools"): several structure sets (e.g. villages from different
 - L211 `valid(m, biome)`
 - L216 `pick(g, h, biome)`
 - L230 `groups()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/structure/StructureHeights.java`
+Start heights of all structures, modded types included.
+<!-- auto -->
+- L23 class `StructureHeights` — Start heights of all structures in Geoforge worlds (StructureHeightMixin wraps Structure.generate).
+- L24 `StructureHeights()`
+- L29 `generate(s, ctx, original)`
+- L66 `settle(s, st, g, cx, cz)` — The start height was taken at the chunk corner: sit on the ground of the first piece / stay under it on ste...
+- L87 `span(st)`
+- L93 `move(st, dy)`
+- L97 `open(c)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/structure/StructureRarity.java`
@@ -1517,6 +1582,20 @@ Structure rarity for Geoforge worlds. A planet-sized world with 32 m blocks shou
 - L216 interface `DepthBiome`
 - L217 interface `Datum`
 - L223 `sites(state, possible)` — Sites in a rectangle, for any biome lookup (the world-creation preview has no level).
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/structure/StructureSurvey.java`
+Dev check (`-PstructureSurvey=n`): how starts sit on the ground, vanilla against Geoforge.
+<!-- auto -->
+- L34 class `StructureSurvey` — Dev check (-PstructureSurvey=n): builds every structure n times on vanilla terrain and on Geoforge terrain,...
+- L35 `StructureSurvey()`
+- L37 record `Site`
+- L38 record `World`
+- L40 `run(server, n)`
+- L95 `chunks(server, n, cx, cz)` — Dev check (-PstructureChunks=n): n surface structures on uneven ground in finished chunks: how much of thei...
+- L131 `hang(g, st)`
+- L136 `height(w, x, z, floor)`
+- L141 `one(w, server, s, q, seed)` — First piece against the surface and the solid ground at its centre, ground relief under it, share of pieces...
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/structure/StructureVariants.java`
@@ -1597,25 +1676,25 @@ Direct versions of the few decoration features that cost the most. They reach th
 - L42 `FastFeatures()`
 - L47 enum `Kind`
 - L49 record `Plan`
-- L54 class `Work` — Per chunk being decorated: what is done already, and the cave air of the chunk and one column around it.
-- L65 `begin(chunk, datum)`
-- L73 `finish(level)` — After the deep decoration: deep parts whose slab was skipped there.
-- L79 `end()`
-- L85 `handle(pf, level, origin, random, deep)` — Runs the direct version if there is one; true = the original must not run.
-- L102 `plan(pf, level)`
-- L135 — rock layers
-- L137 `layer(w, level, pf, p)` — ------------------------------------------------------------------ rock layers Replaces the target rocks fr...
-- L177 `oreLayer(w, level, p, random)` — Big "ore" blobs strewn on the surface to change the bedrock: an uneven skin of the new rock.
-- L195 — caves
-- L198 `col(x, z)`
-- L201 `mask(w, level)` — One bit per block of underground air, for the chunk and the columns next to it (read only).
-- L238 `airColumns(sec, w)` — Air of a whole section as 16 bits per column, read in storage order; false if it has a global palette.
-- L251 `bits(w, col, y0)` — 16 bits of a column starting at bit y0 (may be negative or past the end: no air there).
-- L260 `lostBlocks()`
-- L272 `lostCaves(w, level, deep)` — YUNG's lost caves: sand on the floors with sandstone below, layered sandstone in walls and ceilings.
-- L309 `biome(level, id)`
-- L316 `sculk(w, level, deep)` — Deep dark: patches of sculk on floors, walls and ceilings, veins around them, sensors, shriekers and cataly...
-- L358 `veins(w, secs, x, yy, z)` — Veins on the open faces of a block (they sit in the air next to it); only inside the chunk.
+- L56 class `Work` — Per chunk being decorated: what is done already, and the cave air of the chunk and one column around it.
+- L67 `begin(chunk, datum)`
+- L75 `finish(level)` — After the deep decoration: deep parts whose slab was skipped there.
+- L81 `end()`
+- L87 `handle(pf, level, origin, random, deep)` — Runs the direct version if there is one; true = the original must not run.
+- L109 `plan(pf, level)`
+- L148 — rock layers
+- L150 `layer(w, level, pf, p)` — ------------------------------------------------------------------ rock layers Replaces the target rocks fr...
+- L190 `oreLayer(w, level, p, random)` — Big "ore" blobs strewn on the surface to change the bedrock: an uneven skin of the new rock.
+- L208 — caves
+- L211 `col(x, z)`
+- L214 `mask(w, level)` — One bit per block of underground air, for the chunk and the columns next to it (read only).
+- L251 `airColumns(sec, w)` — Air of a whole section as 16 bits per column, read in storage order; false if it has a global palette.
+- L264 `bits(w, col, y0)` — 16 bits of a column starting at bit y0 (may be negative or past the end: no air there).
+- L273 `lostBlocks()`
+- L285 `lostCaves(w, level, deep)` — YUNG's lost caves: sand on the floors with sandstone below, layered sandstone in walls and ceilings.
+- L322 `biome(level, id)`
+- L329 `sculk(w, level, deep)` — Deep dark: patches of sculk on floors, walls and ceilings, veins around them, sensors, shriekers and cataly...
+- L371 `veins(w, secs, x, yy, z)` — Veins on the open faces of a block (they sit in the air next to it); only inside the chunk.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/world/FeatureBudget.java`
@@ -1660,24 +1739,26 @@ Geoforge planet generator. Extends NoiseBasedChunkGenerator (made extendable via
 - L202 `createBiomes(randomState, blender, sm, chunk)` — ------------------------------------------------------------------ biomes
 - L258 — terrain fill
 - L264 `fillFromNoise(blender, randomState, sm, chunk)`
-- L340 — surface
-- L342 `buildSurface(region, sm, randomState, chunk)` — ------------------------------------------------------------------ surface
-- L454 `alpineFlowersAndFalls(chunk, cs, m, seed, snow, province, c...)` — Alpine meadows get flowers just below and above the treeline; and where a rock wall drops into a humid vall...
-- L509 — carvers (datum per start chunk)
-- L511 `applyCarvers(region, seed, randomState, biomeManager)` — ------------------------------------------------------------------ carvers (datum per start chunk)
-- L604 `skipCarver(h)`
-- L614 `disableCarver(h, ex)`
-- L620 class `LavaLevel`
-- L628 class `GeoCarvingContext` — Carving context that answers top materials from our surface table instead of vanilla surface rules.
-- L629 `GeoCarvingContext(gen, ra, h, rs)`
-- L634 `topMaterial(Function<BlockPos, biome, chunk, pos,...)`
-- L641 — features & structures with datum
-- L643 `applyBiomeDecoration(level, chunk, sm)` — ------------------------------------------------------------------ features & structures with datum
-- L674 `createStructures(ra, state, sm, chunk, tm)`
-- L684 — heights
-- L686 `getBaseHeight(x, z, type, level, rs)` — ------------------------------------------------------------------ heights
-- L696 `getBaseColumn(x, z, level, rs)`
-- L710 `addDebugScreenInfo(list, rs, pos)`
+- L346 — surface
+- L348 `buildSurface(region, sm, randomState, chunk)` — ------------------------------------------------------------------ surface
+- L458 `alpineFlowersAndFalls(chunk, cs, m, seed, snow, province, c...)` — Alpine meadows get flowers just below and above the treeline; and where a rock wall drops into a humid vall...
+- L513 — carvers (datum per start chunk)
+- L515 `applyCarvers(region, seed, randomState, biomeManager)` — ------------------------------------------------------------------ carvers (datum per start chunk)
+- L610 `skipCarver(h)`
+- L620 `disableCarver(h, ex)`
+- L626 class `LavaLevel`
+- L634 class `GeoCarvingContext` — Carving context that answers top materials from our surface table instead of vanilla surface rules.
+- L635 `GeoCarvingContext(gen, ra, h, rs)`
+- L640 `topMaterial(Function<BlockPos, biome, chunk, pos,...)`
+- L647 — features & structures with datum
+- L649 `applyBiomeDecoration(level, chunk, sm)` — ------------------------------------------------------------------ features & structures with datum
+- L680 `createStructures(ra, state, sm, chunk, tm)`
+- L690 — heights
+- L692 `getBaseHeight(x, z, type, level, rs)` — ------------------------------------------------------------------ heights
+- L702 `groundAt(x, z)` — First free y over the solid ground / over ground or water (allocation free, no heightmap type).
+- L703 `topAt(x, z)`
+- L706 `getBaseColumn(x, z, level, rs)`
+- L720 `addDebugScreenInfo(list, rs, pos)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/world/GeoCodecs.java`
@@ -1695,8 +1776,8 @@ Process-wide state for the active Geoforge world (one integrated/dedicated serve
 <!-- auto -->
 - L6 class `GeoState` — Process-wide state for the active Geoforge world (one integrated/dedicated server at a time).
 - L7 `GeoState()`
-- L15 `datumOffset(gx, gz)` — datum - 63 at a game position (0 when not in a Geoforge world).
-- L22 `reset()`
+- L18 `datumOffset(gx, gz)` — datum - 63 at a game position (0 when not in a Geoforge world).
+- L25 `reset()`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/world/Geothermal.java`
@@ -1796,16 +1877,43 @@ Country roads between settlements. Village sites come from the settlement group'
 <!-- auto -->
 - L25 class `Roads` — Country roads between settlements.
 - L26 `Roads()`
-- L33 `clear()`
-- L35 `sampler(m)`
-- L41 `settlements()`
-- L47 `site(gen, g, seed, mul, k, l)` — Village site (block x,z) of grid cell (k,l), or null.
-- L64 `paint(gen, chunk, cs, seed)` — Paint the roads crossing this chunk.
-- L131 `sitesIn(gen, seed, x0, z0, x1, z1, margin)` — Village sites {x, z, k, l} whose centre lies in the block rectangle grown by margin (LODs).
-- L146 `pathsIn(gen, seed, x0, z0, x1, z1)` — Routed road polylines crossing the block rectangle (same routes the chunks paint; LODs).
-- L172 `debugSummary(gen, seed, x, z, r)` — Dev summary: village sites and road links within r grid cells of a block position.
-- L201 `nearest(gen, g, seed, mul, a, maxD)`
-- L213 `route(m, a, b)` — A* route on a 32-block grid between two sites; returns a smoothed polyline {x0,z0,x1,z1,...} or empty.
+- L34 record `Link` — One road link and the rectangle its route stays in.
+- L39 `clear()`
+- L41 `cell(k, l)`
+- L43 `links(gen, g, seed, mul, k, l, linkMax)`
+- L57 `path(gen, k)`
+- L59 `sampler(m)`
+- L65 `settlements()`
+- L71 `site(gen, g, seed, mul, k, l)` — Village site (block x,z) of grid cell (k,l), or null.
+- L88 `paint(gen, chunk, cs, rim, seed)` — Paint the roads crossing this chunk.
+- L153 `sitesIn(gen, seed, x0, z0, x1, z1, margin)` — Village sites {x, z, k, l} whose centre lies in the block rectangle grown by margin (LODs).
+- L168 `pathsIn(gen, seed, x0, z0, x1, z1)` — Routed road polylines crossing the block rectangle (same routes the chunks paint; LODs).
+- L186 `debugSummary(gen, seed, x, z, r)` — Dev summary: village sites and road links within r grid cells of a block position.
+- L215 `nearest(gen, g, seed, mul, a, maxD)`
+- L227 `route(m, a, b)` — A* route on a 32-block grid between two sites; returns a smoothed polyline {x0,z0,x1,z1,...} or empty.
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/ScatterReplay.java`
+Fast exact replay of the "tens of thousands of darts" rock features.
+<!-- auto -->
+- L43 class `ScatterReplay` — "Throw tens of thousands of darts, place a block where a test over the blocks around holds" (Nature's Spiri...
+- L45 class `Node` — Compiled test: matching_blocks = bit test at an offset; negative kinds are combinations.
+- L61 class `No`
+- L64 `of(pf)` — The replay of a feature, or null if it is not of this kind.
+- L68 `ScatterReplay(pf)`
+- L108 `constant(c)`
+- L114 `uniform(p)`
+- L119 `compile(p)`
+- L139 `mask(s)`
+- L152 class `Win` — Reused per thread: the window of block classes around the chunk, and the open positions.
+- L162 `cls(w, x, y, z)`
+- L171 `own(n)` — Classes the block itself must have for the test to be able to hold (0 = anything): all alternatives name it.
+- L178 `open(w, x, y, z)`
+- L183 `holds(n, w, x, y, z)`
+- L193 `run(level, origin, random, gen)` — Runs the feature for the chunk at origin; false = not possible here, run the original.
+- L292 — dev check
+- L297 `check(level, origin, random, gen)`
+- L316 `update(w, x, y, z)` — Tests the positions again that look at (x,y,z); returns the change in open positions.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/world/SelfTest.java`
@@ -1815,23 +1923,24 @@ Dev self-test (-Dgeoforge.selftest=radiusChunks[,centerX,centerZ]): generates a 
 - L25 `SelfTest()`
 - L28 `oreReport(level, cx0, cz0, r)` — Counts ore blocks in the fully decorated inner chunks and logs them next to the province multipliers.
 - L65 `caveReport(level, cx0, cz0, r)` — Air fraction per 100-block depth band below the datum, and surface breaches, over the inner chunks.
-- L148 `groundReport(level, gen, cx0, cz0, r)` — Snow depth and ice, white ground in chunks vs LOD, rock over geodes, hot rock by depth.
-- L223 `oreDepthReport(level, cx, cz, r)` — Ores by height: blocks per 10 000 rock blocks, and how much of it is exposed in caves; plus what lines spec...
-- L303 `slice(level, cx, cz, r)` — Picture: a vertical cut through the world from the surface to bedrock, caves black, ores in bright colours.
-- L324 `mouthReport(level, gen, cx, cz, r)` — Cave mouths: ground that is missing where the terrain model has it, and whether water stands at the edge.
-- L350 `sideBySide(level, gen, cx, cz, r)` — Picture: real chunks (left) and the LOD generated for the same ground (right), from above.
-- L384 `lodEditTest(level, cx, cz)` — Distant Horizons chunk filter: which changes mark a chunk for conversion.
-- L404 `biomeCensus(level, cx0, cz0)` — Surface biome histogram over the whole map (land only) plus a local 250 km square.
-- L424 `structureReport(level, cx0, cz0, r)` — Counts structure starts (STRUCTURE_STARTS status only, cheap) in a (2r+1)^2 chunk square.
-- L456 `travel(server, speeds, radius)` — Travel benchmark (-Dgeoforge.selftest.travel=speeds): a simulated player flies in a straight line at each s...
-- L538 `treeReport(level, gen, cx0, cz0, r)` — Tree cover of the real (decorated) chunks against the LOD of the same ground, per biome: share of columns u...
-- L543 `treeSurvey(level, gen, n)` — Tree survey (-Dgeoforge.selftest.treeSites=n): the tree report over n random land sites, per biome.
-- L579 `lodStructureReport(level, cx0, cz0, r)` — LOD structures vs the real chunks: footprints found, build time, and how well the LOD column tops match.
-- L628 `treeReport(level, gen, cx0, cz0, r, Map<String, ...)`
-- L723 `dhBench(server)` — DH LOD benchmark (-Dgeoforge.selftest.dhbench=true): time the LOD computation per detail level.
-- L751 `loadAll(server, level, cx, cz, r)` — Request a square of chunks at once and wait for all of them.
-- L761 `cpuTime()`
-- L765 `run(server)`
+- L148 `lodGenerator(gen)` — The LOD generator, or null (said in the log) when Distant Horizons is not in this run.
+- L160 `groundReport(level, gen, cx0, cz0, r)` — Snow depth and ice, white ground in chunks vs LOD, rock over geodes, hot rock by depth.
+- L235 `oreDepthReport(level, cx, cz, r)` — Ores by height: blocks per 10 000 rock blocks, and how much of it is exposed in caves; plus what lines spec...
+- L315 `slice(level, cx, cz, r)` — Picture: a vertical cut through the world from the surface to bedrock, caves black, ores in bright colours.
+- L336 `mouthReport(level, gen, cx, cz, r)` — Cave mouths: ground that is missing where the terrain model has it, and whether water stands at the edge.
+- L362 `sideBySide(level, gen, cx, cz, r)` — Picture: real chunks (left) and the LOD generated for the same ground (right), from above.
+- L396 `lodEditTest(level, cx, cz)` — Distant Horizons chunk filter: which changes mark a chunk for conversion.
+- L416 `biomeCensus(level, cx0, cz0)` — Surface biome histogram over the whole map (land only) plus a local 250 km square.
+- L436 `structureReport(level, cx0, cz0, r)` — Counts structure starts (STRUCTURE_STARTS status only, cheap) in a (2r+1)^2 chunk square.
+- L468 `travel(server, speeds, radius)` — Travel benchmark (-Dgeoforge.selftest.travel=speeds): a simulated player flies in a straight line at each s...
+- L550 `treeReport(level, gen, cx0, cz0, r)` — Tree cover of the real (decorated) chunks against the LOD of the same ground, per biome: share of columns u...
+- L555 `treeSurvey(level, gen, n)` — Tree survey (-Dgeoforge.selftest.treeSites=n): the tree report over n random land sites, per biome.
+- L591 `lodStructureReport(level, cx0, cz0, r)` — LOD structures vs the real chunks: footprints found, build time, and how well the LOD column tops match.
+- L640 `treeReport(level, gen, cx0, cz0, r, Map<String, ...)`
+- L735 `dhBench(server)` — DH LOD benchmark (-Dgeoforge.selftest.dhbench=true): time the LOD computation per detail level.
+- L763 `loadAll(server, level, cx, cz, r)` — Request a square of chunks at once and wait for all of them.
+- L773 `cpuTime()`
+- L777 `run(server)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/world/SnowModel.java`

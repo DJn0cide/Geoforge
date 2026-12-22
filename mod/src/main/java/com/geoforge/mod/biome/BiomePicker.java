@@ -217,7 +217,7 @@ public final class BiomePicker {
             if ((c.entry.role() == BiomeTable.Role.TRANSITION) != transition) continue;
             double d = dist2(c.entry, r.temp, r.hum);
             if (d > limit) continue;
-            total += c.entry.weight() * (transition ? 1 : roleMult(c.entry.role())) * Math.exp(-Math.max(0, d - best));
+            total += c.entry.weight() * (transition ? 1 : roleMult(c.entry.role())) * StrictMath.exp(-Math.max(0, d - best));
         }
         if (total <= 0) return null;
         double x = rnd * total;
@@ -226,7 +226,7 @@ public final class BiomePicker {
             if ((c.entry.role() == BiomeTable.Role.TRANSITION) != transition) continue;
             double d = dist2(c.entry, r.temp, r.hum);
             if (d > limit) continue;
-            double wgt = c.entry.weight() * (transition ? 1 : roleMult(c.entry.role())) * Math.exp(-Math.max(0, d - best));
+            double wgt = c.entry.weight() * (transition ? 1 : roleMult(c.entry.role())) * StrictMath.exp(-Math.max(0, d - best));
             last = c.holder;
             if ((x -= wgt) < 0) return c.holder;
         }
@@ -298,10 +298,10 @@ public final class BiomePicker {
     /** Climate-weighted draw (soft): local climate matters, but every cave biome stays possible. */
     private Holder<Biome> draw(long best, double temp, double hum) {
         double total = 0;
-        for (Candidate c : caves) total += c.entry.weight() * Math.exp(-0.1 * dist2(c.entry, temp, hum));
+        for (Candidate c : caves) total += c.entry.weight() * StrictMath.exp(-0.1 * dist2(c.entry, temp, hum));
         double x = Hash.unit(Hash.mix(best ^ 0x53L)) * total;
         for (Candidate c : caves) {
-            x -= c.entry.weight() * Math.exp(-0.1 * dist2(c.entry, temp, hum));
+            x -= c.entry.weight() * StrictMath.exp(-0.1 * dist2(c.entry, temp, hum));
             if (x < 0) return c.holder;
         }
         return caves.get(caves.size() - 1).holder;

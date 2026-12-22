@@ -9,6 +9,18 @@
   Data: `.../structure_variants/`. Mixin: `StructureVariantsMixin`.
 - **StructureBiomes** (+ `StructureBiomesMixin`), `StructureSuppressMixin`, `MoogsSpacingMixin`,
   `MoogsStartHeightMixin`, `JigsawHeights` + `JigsawStartHeightMixin` (start heights vs datum).
+- **StructureHeights** (`StructureHeightMixin` wraps `Structure.generate`) — structure types with their own code: the start point is asked
+  for once in vanilla heights; near the ground = an offset, kept; anything else = a vanilla level, re-anchored like a jigsaw's. Then
+  `settle`: fixed-height surface starts sit on the ground of their first piece, buried ones stay 6 blocks under steep ground (not
+  under the sea, not taller than 64 blocks: those have entrances). `BelowSeaLevelMixin`: mineshafts pick a level in the virtual vanilla column.
+- **StructureGround** — vanilla's `terrain_adaptation` for a height field. `gather` + `shape` in `fillFromNoise` raise the sampled ground
+  under the blocks a structure stands on (up to 24, slope over 12 blocks) and, for beard_*, cut the hill back (up to 16); `hollow` makes
+  the cavity of buried beard_box (ancient cities); `rockAround`/`restoreRock` keep caves out of encapsulate/bury.
+  `adjustBoundingBox` is inflated for `none` surface structures too, or neighbour chunks would not know the start.
+  Off for comparisons: `-Dgeoforge.structureGround=false` (`-PnoStructureGround`). LODs extend walls down instead of raising ground.
+- **StructureSurvey** — `-PstructureSurvey=n`: every structure n times on vanilla and Geoforge ground, compare with
+  `python tools/structure_survey.py`; `-PstructureChunks=n`: plants n on slopes and counts base columns with no ground under them.
+  2026-12-22: 13 of 16 hung before, 1 of 16 after. Gotcha: starts of pyramids, shipwrecks, treasure show y 64..90 until placed: not a fault.
 - **LodStructures** — real structures for LODs before their chunks exist (used by the LOD fill).
 - UI: `client/screen/StructuresScreen.java`. Roads between settlements: `world/Roads.java` (uses the village group grid).
 Pool membership/biomes change -> check the modpack in `MODS.txt`.
