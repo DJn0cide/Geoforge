@@ -770,6 +770,26 @@ public final class SelfTest {
             while (src.getChunkNow(cx + dx, cz + dz) == null) if (!src.pollTask()) java.util.concurrent.locks.LockSupport.parkNanos(100_000);
     }
 
+    /**
+     * One line per 16x16x16 section that is not all air: position, hash of its blocks, hash of its biomes. Two runs of the same code differ in a few
+     * sections (chunks are decorated in the order the threads get to them); a change that moves blocks shows as many more.
+     */
+    private static void fingerprint(ServerLevel level, int cx0, int cz0, int r, Path file) {
+        StringBuilder sb = new StringBuilder();
+        for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++) {
+            var secs = level.getChunk(cx0 + dx, cz0 + dz, ChunkStatus.FULL, true).getSections();
+            for (int si = 0; si < secs.length; si++) {
+                var sec = secs[si];
+                if (sec.hasOnlyAir()) continue;
+                long h = 1, b = 1;
+                for (int i = 0; i < 4096; i++) h = h * 0x9E3779B97F4A7C15L + net.minecraft.world.level.block.Block.getId(sec.getBlockState(i & 15, i >> 8, i >> 4 & 15)) + 1;
+                for (int i = 0; i < 64; i++) b = b * 0x9E3779B97F4A7C15L + String.valueOf(sec.getNoiseBiome(i & 3, i >> 4, i >> 2 & 3).unwrapKey()).hashCode();
+                sb.append(cx0 + dx).append(' ').append(si).append(' ').append(cz0 + dz).append(' ').append(Long.toHexString(h)).append(' ').append(Long.toHexString(b)).append('\n');
+            }
+        }
+        try { java.nio.file.Files.writeString(file, sb); } catch (java.io.IOException e) { Geoforge.LOG.warn("SELFTEST blocks: {}", e.toString()); }
+    }
+
     private static long cpuTime() {
         return ((com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getProcessCpuTime();
     }
@@ -810,6 +830,8 @@ public final class SelfTest {
         if (warm > 0) Geoforge.LOG.info("SELFTEST window {} {}", System.currentTimeMillis() - (long) (loadSecs * 1000), System.currentTimeMillis());
         if (warm > 0) Geoforge.LOG.info(String.format("SELFTEST throughput: %d chunks in %.2f s = %.1f chunks/s; %.1f ms of CPU time per chunk (%d cores seen)",
                 n * n, loadSecs, n * n / loadSecs, loadCpu / (n * n), Runtime.getRuntime().availableProcessors()));
+        String blocks = System.getProperty("geoforge.selftest.blocks");
+        if (blocks != null) fingerprint(level, cx0, cz0, r, Path.of(blocks));
         BufferedImage img = new BufferedImage(n * 16, n * 16, BufferedImage.TYPE_INT_RGB);
         Map<String, Integer> biomes = new TreeMap<>();
         int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;

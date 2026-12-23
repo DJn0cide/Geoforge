@@ -57,6 +57,8 @@ public final class BiomeClassifier {
     private final double patch, invWs;
     private final long sPatch, sWarpX, sWarpZ, sSwamp, sLush, sForest, sClear;
 
+    private final Noise.Cells nz = new Noise.Cells(36);     // see ColumnSampler: not thread-safe
+
     public BiomeClassifier(WorldModel m) {
         this.m = m;
         this.l0 = m.l0;
@@ -71,6 +73,22 @@ public final class BiomeClassifier {
         this.sLush = Hash.hash(seed, 0xB10E5L);
         this.sForest = Hash.hash(seed, 0xB10E6L);
         this.sClear = Hash.hash(seed, 0xB10E7L);
+    }
+
+    // the patch centres of the 3x3 cells around the last one asked for: hashing them is most of the search
+    private int siteI = Integer.MIN_VALUE, siteJ;
+    private final double[] siteX = new double[9], siteZ = new double[9];
+    private final long[] siteId = new long[9];
+
+    private void sites(int ci, int cj) {
+        if (ci == siteI && cj == siteJ) return;
+        siteI = ci; siteJ = cj;
+        for (int q = 0; q < 9; q++) {
+            int ii = ci + q % 3 - 1, jj = cj + q / 3 - 1;
+            long h = siteId[q] = Hash.hash(sPatch, ii, jj);
+            siteX[q] = (ii + 0.15 + 0.7 * Hash.unit(h)) * patch;
+            siteZ[q] = (jj + 0.15 + 0.7 * Hash.unit(Hash.mix(h))) * patch;
+        }
     }
 
     public static int classOf(String name) {
@@ -88,15 +106,15 @@ public final class BiomeClassifier {
      * soil boundaries instead of reading as Voronoi polygons from the air.
      */
     private double warpX(double mx, double mz) {
-        return mx + 0.35 * patch * Noise.fbm(sWarpX, mx / (patch * 1.3), mz / (patch * 1.3), 4)
-                + 0.14 * patch * Noise.fbm(sWarpX ^ 0x5L, mx / (patch * 0.32), mz / (patch * 0.32), 3)
-                + 0.05 * patch * Noise.fbm(sWarpX ^ 0x6L, mx / (patch * 0.09), mz / (patch * 0.09), 2);
+        return mx + 0.35 * patch * nz.fbm(0, sWarpX, mx / (patch * 1.3), mz / (patch * 1.3), 4)
+                + 0.14 * patch * nz.fbm(4, sWarpX ^ 0x5L, mx / (patch * 0.32), mz / (patch * 0.32), 3)
+                + 0.05 * patch * nz.fbm(7, sWarpX ^ 0x6L, mx / (patch * 0.09), mz / (patch * 0.09), 2);
     }
 
     private double warpZ(double mx, double mz) {
-        return mz + 0.35 * patch * Noise.fbm(sWarpZ, mx / (patch * 1.3), mz / (patch * 1.3), 4)
-                + 0.14 * patch * Noise.fbm(sWarpZ ^ 0x5L, mx / (patch * 0.32), mz / (patch * 0.32), 3)
-                + 0.05 * patch * Noise.fbm(sWarpZ ^ 0x6L, mx / (patch * 0.09), mz / (patch * 0.09), 2);
+        return mz + 0.35 * patch * nz.fbm(9, sWarpZ, mx / (patch * 1.3), mz / (patch * 1.3), 4)
+                + 0.14 * patch * nz.fbm(13, sWarpZ ^ 0x5L, mx / (patch * 0.32), mz / (patch * 0.32), 3)
+                + 0.05 * patch * nz.fbm(16, sWarpZ ^ 0x6L, mx / (patch * 0.09), mz / (patch * 0.09), 2);
     }
 
     public void classify(int gx, int gz, int surfaceY, byte kind, Result r) {
@@ -108,24 +126,20 @@ public final class BiomeClassifier {
         double d1 = 1e30, d2 = 1e30;
         long id1 = 0, id2 = 0;
         double s1x = 0, s1z = 0, s2x = 0, s2z = 0;
-        for (int dj = -1; dj <= 1; dj++) {
-            for (int di = -1; di <= 1; di++) {
-                int ii = ci + di, jj = cj + dj;
-                long hsh = Hash.hash(sPatch, ii, jj);
-                double sx = (ii + 0.15 + 0.7 * Hash.unit(hsh)) * patch;
-                double sz = (jj + 0.15 + 0.7 * Hash.unit(Hash.mix(hsh))) * patch;
-                double dx = wx - sx, dz = wz - sz;
-                double d = Math.sqrt(dx * dx + dz * dz);
-                if (d < d1) { d2 = d1; id2 = id1; s2x = s1x; s2z = s1z; d1 = d; id1 = hsh; s1x = sx; s1z = sz; }
-                else if (d < d2) { d2 = d; id2 = hsh; s2x = sx; s2z = sz; }
-            }
+        sites(ci, cj);
+        for (int q = 0; q < 9; q++) {
+            long hsh = siteId[q];
+            double sx = siteX[q], sz = siteZ[q], dx = wx - sx, dz = wz - sz;
+            double d = Math.sqrt(dx * dx + dz * dz);
+            if (d < d1) { d2 = d1; id2 = id1; s2x = s1x; s2z = s1z; d1 = d; id1 = hsh; s1x = sx; s1z = sz; }
+            else if (d < d2) { d2 = d; id2 = hsh; s2x = sx; s2z = sz; }
         }
         // ecotones: near a patch border the two neighbours interfinger in groves and outliers (per 4x4 biome cell,
         // clumped), so forests of different species mix over ~100 blocks instead of meeting along a line
         double eco = Math.min(600, 0.08 * patch), halfGap = (d2 - d1) * 0.5;
         if (halfGap < eco) {
             int qxB = gx >> 2, qzB = gz >> 2;
-            double clump = 0.5 + 0.5 * Noise.fbm(sPatch ^ 0xEC1L, qxB / 9.0, qzB / 9.0, 2);
+            double clump = 0.5 + 0.5 * nz.fbm(18, sPatch ^ 0xEC1L, qxB / 9.0, qzB / 9.0, 2);
             double u = Hash.unit(Hash.hash(sPatch ^ 0xEC0L, qxB, qzB));
             if (0.75 * clump + 0.25 * u < 0.5 * (1 - halfGap / eco)) {
                 long t = id1; id1 = id2; id2 = t;
@@ -197,10 +211,10 @@ public final class BiomeClassifier {
         double mx = m.toMapX(gx), mz = m.toMapZ(gz);
         double f = Noise.clamp(1 - riverDist / corridor, 0, 1);
         if (f > 0 && r.terrain == LOWLAND && riverRise < 2.5 + 4 * f && r.temp > 3 && surfaceY - ColumnSampler.SEA_Y < 90) {
-            double n = Noise.fbm(sSwamp, mx * invWs / 1400.0, mz * invWs / 1400.0, 2);
+            double n = nz.fbm(20, sSwamp, mx * invWs / 1400.0, mz * invWs / 1400.0, 2);
             if (n > 0.2 - 0.3 * (r.hum - 0.5)) { r.terrain = WETLAND; return; }
         }
-        double lush = Noise.fbm(sLush, mx * invWs / 2600.0, mz * invWs / 2600.0, 2);
+        double lush = nz.fbm(22, sLush, mx * invWs / 2600.0, mz * invWs / 2600.0, 2);
         if (lush > 0.0) {
             double g = Noise.clamp(1 - riverDist / (corridor * 2.5), 0, 1);
             r.hum = Math.min(1.0, r.hum + 0.16 * g * Noise.smoothstep(0.0, 0.25, lush));
@@ -221,13 +235,13 @@ public final class BiomeClassifier {
         if (r.terrain != LOWLAND && r.terrain != UPLAND && r.terrain != PLATEAU && r.terrain != MOUNTAIN) return;
         // jitter the zone boundaries so they wander instead of following contour lines
         double qx = mx * invWs, qz = mz * invWs;
-        double j = 0.12 * Noise.fbm(sClear ^ 0x5L, qx / 180.0, qz / 180.0, 2);
+        double j = 0.12 * nz.fbm(24, sClear ^ 0x5L, qx / 180.0, qz / 180.0, 2);
         if (topo + j > 0.42 && slope < 0.45) r.zone = ZONE_SUMMIT;
         else if (topo + j < -0.35) r.zone = ZONE_VALLEY;
         else if (slope > 0.12) r.zone = ZONE_SLOPE;
         r.age = standAge(m.settings.seed(), gx, gz);
-        r.forestN = Noise.fbm(sForest, qx / 1100.0, qz / 1100.0, 3) + 0.25 * Noise.fbm(sForest ^ 0x3L, qx / 240.0, qz / 240.0, 2);
-        r.clearN = Noise.fbm(sClear, qx / 700.0, qz / 700.0, 3) + 0.25 * Noise.fbm(sClear ^ 0x3L, qx / 160.0, qz / 160.0, 2);
+        r.forestN = nz.fbm(26, sForest, qx / 1100.0, qz / 1100.0, 3) + 0.25 * nz.fbm(29, sForest ^ 0x3L, qx / 240.0, qz / 240.0, 2);
+        r.clearN = nz.fbm(31, sClear, qx / 700.0, qz / 700.0, 3) + 0.25 * nz.fbm(34, sClear ^ 0x3L, qx / 160.0, qz / 160.0, 2);
     }
 
     /**
@@ -240,11 +254,10 @@ public final class BiomeClassifier {
         int ci = Noise.fastFloor(wx / patch), cj = Noise.fastFloor(wz / patch);
         double d1 = 1e30, d2 = 1e30, s1x = 0, s1z = 0;
         long id1 = 0;
-        for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) {
-            int ii = ci + di, jj = cj + dj;
-            long hsh = Hash.hash(sPatch, ii, jj);
-            double sx = (ii + 0.15 + 0.7 * Hash.unit(hsh)) * patch, sz = (jj + 0.15 + 0.7 * Hash.unit(Hash.mix(hsh))) * patch;
-            double d = Noise.hypot(wx - sx, wz - sz);
+        sites(ci, cj);
+        for (int q = 0; q < 9; q++) {
+            long hsh = siteId[q];
+            double sx = siteX[q], sz = siteZ[q], d = Noise.hypot(wx - sx, wz - sz);
             if (d < d1) { d2 = d1; d1 = d; id1 = hsh; s1x = sx; s1z = sz; } else if (d < d2) d2 = d;
         }
         r.patchId = id1;

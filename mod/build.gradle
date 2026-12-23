@@ -40,6 +40,7 @@ loom {
             if (project.hasProperty('slowFeatures')) vmArg '-Dgeoforge.fastFeatures=false'
             if (project.hasProperty('lodAll')) vmArg "-Dgeoforge.lod.rebuildAll=${project.property('lodAll')}"
             if (project.hasProperty('groundOnly')) vmArg "-Dgeoforge.selftest.groundOnly=true"
+            if (project.hasProperty('blockHash')) vmArg "-Dgeoforge.selftest.blocks=${project.property('blockHash')}"
             if (project.hasProperty('jfr')) vmArgs "-XX:StartFlightRecording=filename=${project.property('jfr')},settings=profile,dumponexit=true", '-XX:FlightRecorderOptions=stackdepth=128'
             if (project.hasProperty('cpus')) vmArg "-XX:ActiveProcessorCount=${project.property('cpus')}"
             if (project.hasProperty('dhbench')) vmArg "-Dgeoforge.selftest.dhbench=true"

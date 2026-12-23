@@ -192,28 +192,166 @@ public final class Noise {
      */
     public static final class Cell3 {
         private final long seed;
-        private int cx, cy, cz;
-        private boolean set;
-        private final int[] h = new int[8];
+        private int cx = Integer.MIN_VALUE, cy, cz;
+        private final double[] g = new double[24];         // the corner gradients (x, y, z): a table, as a switch on random values is mispredicted half the time
 
         public Cell3(long seed) { this.seed = seed; }
 
+        private void cell(int x0, int y0, int z0) {
+            cx = x0; cy = y0; cz = z0;
+            for (int q = 0; q < 8; q++) {
+                int h = 3 * (int) (Hash.hash(seed, x0 + (q & 1), y0 + (q >> 1 & 1), z0 + (q >> 2)) >>> 60);
+                g[3 * q] = G3[h]; g[3 * q + 1] = G3[h + 1]; g[3 * q + 2] = G3[h + 2];
+            }
+        }
+
         public double at(double x, double y, double z) {
             int x0 = fastFloor(x), y0 = fastFloor(y), z0 = fastFloor(z);
-            if (!set || x0 != cx || y0 != cy || z0 != cz) {
-                cx = x0; cy = y0; cz = z0; set = true;
-                for (int q = 0; q < 8; q++) h[q] = (int) (Hash.hash(seed, x0 + (q & 1), y0 + (q >> 1 & 1), z0 + (q >> 2)) >>> 60);
-            }
-            double fx = x - x0, fy = y - y0, fz = z - z0;
+            if (x0 != cx || y0 != cy || z0 != cz) cell(x0, y0, z0);
+            double[] g = this.g;
+            double fx = x - x0, fy = y - y0, fz = z - z0, ex = fx - 1, ey = fy - 1, ez = fz - 1;
             double u = fade(fx), v = fade(fy), w = fade(fz);
-            double c000 = dot3(h[0], fx, fy, fz), c100 = dot3(h[1], fx - 1, fy, fz);
-            double c010 = dot3(h[2], fx, fy - 1, fz), c110 = dot3(h[3], fx - 1, fy - 1, fz);
-            double c001 = dot3(h[4], fx, fy, fz - 1), c101 = dot3(h[5], fx - 1, fy, fz - 1);
-            double c011 = dot3(h[6], fx, fy - 1, fz - 1), c111 = dot3(h[7], fx - 1, fy - 1, fz - 1);
+            double c000 = g[0] * fx + g[1] * fy + g[2] * fz, c100 = g[3] * ex + g[4] * fy + g[5] * fz;
+            double c010 = g[6] * fx + g[7] * ey + g[8] * fz, c110 = g[9] * ex + g[10] * ey + g[11] * fz;
+            double c001 = g[12] * fx + g[13] * fy + g[14] * ez, c101 = g[15] * ex + g[16] * fy + g[17] * ez;
+            double c011 = g[18] * fx + g[19] * ey + g[20] * ez, c111 = g[21] * ex + g[22] * ey + g[23] * ez;
             double x00 = c000 + u * (c100 - c000), x10 = c010 + u * (c110 - c010);
             double x01 = c001 + u * (c101 - c001), x11 = c011 + u * (c111 - c011);
             double y0v = x00 + v * (x10 - x00), y1v = x01 + v * (x11 - x01);
             return y0v + w * (y1v - y0v);
+        }
+    }
+
+    /** The gradients of {@link #dot3} as numbers. */
+    private static final double[] G3 = {1, 1, 0, -1, 1, 0, 1, -1, 0, -1, -1, 0, 1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, -1,
+            0, 1, 1, 0, -1, 1, 0, 1, -1, 0, -1, -1, 1, 1, 0, -1, 1, 0, 0, -1, 1, 0, -1, -1};
+
+    /**
+     * The 2D noises for runs of nearby points: every place in the code that asks for one has a slot (one per octave) that
+     * remembers the corner gradients of its last noise cell, as hashing them is most of the work. Same results as the static
+     * functions, bit for bit, whatever is asked in which order. Not thread-safe.
+     */
+    public static final class Cells {
+        private final long[] sd;
+        private final int[] cx, cz;
+        private final double[] g;                          // 8 per slot: gradient x, z of the corners 00, 10, 01, 11
+        private double dx, dz;                             // derivatives of the last gradD
+
+        public Cells(int slots) {
+            sd = new long[slots]; cx = new int[slots]; cz = new int[slots]; g = new double[8 * slots];
+            java.util.Arrays.fill(cx, Integer.MIN_VALUE);
+        }
+
+        private void cell(int s, long seed, int x0, int z0) {
+            sd[s] = seed; cx[s] = x0; cz[s] = z0;
+            for (int q = 0; q < 4; q++) {
+                int h = (int) (Hash.hash(seed, x0 + (q & 1), z0 + (q >> 1)) >>> 58);
+                g[8 * s + 2 * q] = GX[h]; g[8 * s + 2 * q + 1] = GZ[h];
+            }
+        }
+
+        private double grad(int s, long seed, double x, double z) {
+            int x0 = fastFloor(x), z0 = fastFloor(z);
+            if (cx[s] != x0 || cz[s] != z0 || sd[s] != seed) cell(s, seed, x0, z0);
+            double[] g = this.g;
+            int p = 8 * s;
+            double fx = x - x0, fz = z - z0;
+            double n00 = g[p] * fx + g[p + 1] * fz;
+            double n10 = g[p + 2] * (fx - 1) + g[p + 3] * fz;
+            double n01 = g[p + 4] * fx + g[p + 5] * (fz - 1);
+            double n11 = g[p + 6] * (fx - 1) + g[p + 7] * (fz - 1);
+            double u = fade(fx), v = fade(fz);
+            double a = n00 + u * (n10 - n00);
+            double b = n01 + u * (n11 - n01);
+            return (a + v * (b - a)) * 1.414;
+        }
+
+        private double gradD(int s, long seed, double x, double z) {
+            int x0 = fastFloor(x), z0 = fastFloor(z);
+            if (cx[s] != x0 || cz[s] != z0 || sd[s] != seed) cell(s, seed, x0, z0);
+            double[] g = this.g;
+            int p = 8 * s;
+            double g00x = g[p], g00z = g[p + 1], g10x = g[p + 2], g10z = g[p + 3], g01x = g[p + 4], g01z = g[p + 5], g11x = g[p + 6], g11z = g[p + 7];
+            double fx = x - x0, fz = z - z0;
+            double n00 = g00x * fx + g00z * fz;
+            double n10 = g10x * (fx - 1) + g10z * fz;
+            double n01 = g01x * fx + g01z * (fz - 1);
+            double n11 = g11x * (fx - 1) + g11z * (fz - 1);
+            double u = fade(fx), v = fade(fz);
+            double du = 30 * fx * fx * (fx - 1) * (fx - 1), dv = 30 * fz * fz * (fz - 1) * (fz - 1);
+            double a = n00 + u * (n10 - n00), b = n01 + u * (n11 - n01);
+            double dax = g00x + u * (g10x - g00x) + du * (n10 - n00);
+            double dbx = g01x + u * (g11x - g01x) + du * (n11 - n01);
+            double daz = g00z + u * (g10z - g00z);
+            double dbz = g01z + u * (g11z - g01z);
+            dx = (dax + v * (dbx - dax)) * 1.414;
+            dz = (daz + v * (dbz - daz) + dv * (b - a)) * 1.414;
+            return (a + v * (b - a)) * 1.414;
+        }
+
+        /** {@link Noise#fbm(long, double, double, int)}. */
+        public double fbm(int slot, long seed, double x, double z, int octaves) {
+            double sum = 0, amp = 1, norm = 0;
+            for (int o = 0; o < octaves; o++) {
+                sum += amp * grad(slot + o, seed + o * 0x632BE59BD9B4E019L, x, z);
+                norm += amp;
+                amp *= 0.5;
+                x = x * 2.0 + 17.31;
+                z = z * 2.0 - 9.73;
+            }
+            return sum / norm;
+        }
+
+        /** {@link Noise#erodedFbm}. */
+        public double erodedFbm(int slot, long seed, double x, double z, int octaves, double k) {
+            double sum = 0, amp = 1, norm = 0, sx = 0, sz = 0, f = 1;
+            for (int o = 0; o < octaves; o++) {
+                double n = gradD(slot + o, seed + o * 0x632BE59BD9B4E019L, x, z);
+                sx += dx * amp * f; sz += dz * amp * f;
+                double damp = 1.0 / (1.0 + k * (sx * sx + sz * sz));
+                sum += amp * n * (o == 0 ? 1 : damp);
+                norm += amp;
+                amp *= 0.5;
+                f *= 2;
+                double nx = 1.6 * x - 1.2 * z + 17.31, nz = 1.2 * x + 1.6 * z - 9.73;
+                x = nx; z = nz;
+            }
+            return sum / norm * 1.25;
+        }
+
+        /** {@link Noise#ridgedSoft}. */
+        public double ridgedSoft(int slot, long seed, double x, double z, int octaves, double soft) {
+            double sum = 0, amp = 1, norm = 0, weight = 1, e2 = soft * soft;
+            for (int o = 0; o < octaves; o++) {
+                double g = grad(slot + o, seed + o * 0x632BE59BD9B4E019L, x, z);
+                double n = 1.0 - (Math.sqrt(g * g + e2) - soft);
+                n *= n;
+                n *= weight;
+                weight = clamp(n * 1.6, 0, 1);
+                sum += n * amp;
+                norm += amp;
+                amp *= 0.5;
+                x = x * 2.0 + 17.31;
+                z = z * 2.0 - 9.73;
+            }
+            return sum / norm;
+        }
+
+        /** {@link Noise#ridged}. */
+        public double ridged(int slot, long seed, double x, double z, int octaves) {
+            double sum = 0, amp = 1, norm = 0, weight = 1;
+            for (int o = 0; o < octaves; o++) {
+                double n = 1.0 - Math.abs(grad(slot + o, seed + o * 0x632BE59BD9B4E019L, x, z));
+                n *= n;
+                n *= weight;
+                weight = clamp(n * 1.6, 0, 1);
+                sum += n * amp;
+                norm += amp;
+                amp *= 0.5;
+                x = x * 2.0 + 17.31;
+                z = z * 2.0 - 9.73;
+            }
+            return sum / norm;
         }
     }
 

@@ -136,6 +136,13 @@ final class ScatterReplay {
     }
 
     @SuppressWarnings("deprecation")
+    private int mask(BlockState s, Win w) {
+        if (s == w.last && w.of == this) return w.lastMask;             // mostly the same rock or air as the block before
+        w.last = s; w.of = this;
+        return w.lastMask = mask(s);
+    }
+
+    @SuppressWarnings("deprecation")
     private int mask(BlockState s) {
         Integer m = masks.get(s.getBlock());
         if (m != null) return m;
@@ -155,6 +162,8 @@ final class ScatterReplay {
         final int[] top = new int[256], lo = new int[34 * 34], hi = new int[34 * 34];
         final byte[] biome = new byte[256];
         ChunkAccess[] near = new ChunkAccess[9];
+        final int[] rowLo = new int[34 * 16], rowHi = new int[34 * 16];
+        BlockState last; ScatterReplay of; int lastMask;
         int side, x0, z0, y0, h, cx, cz, minY, placed;
     }
     private static final ThreadLocal<Win> WIN = ThreadLocal.withInitial(Win::new);
@@ -164,7 +173,7 @@ final class ScatterReplay {
         if (c != UNKNOWN) return c;
         ChunkAccess ch = w.near[((z >> 4) - w.cz + 1) * 3 + (x >> 4) - w.cx + 1];
         LevelChunkSection sec = ch.getSections()[y - w.minY >> 4];
-        return w.cls[i] = mask(sec.getBlockState(x & 15, y & 15, z & 15));
+        return w.cls[i] = mask(sec.getBlockState(x & 15, y & 15, z & 15), w);
     }
 
     /** Classes the block itself must have for the test to be able to hold (0 = anything): all alternatives name it. */
@@ -220,13 +229,22 @@ final class ScatterReplay {
         }
         if (!any) return true;
         // where darts can land: per column the heights reached from the columns around it
-        int left = 0;
-        for (int z = bz - rXZ; z < bz + 16 + rXZ; z++) for (int x = bx - rXZ; x < bx + 16 + rXZ; x++) {
+        // (lowest and highest along x first, then along z: the same as over the whole square)
+        int left = 0, wide = 16 + 2 * rXZ;
+        for (int zz = 0; zz < 16; zz++) for (int x = 0; x < wide; x++) {
             int a = Integer.MAX_VALUE, b = Integer.MIN_VALUE;
-            for (int zz = Math.max(bz, z - rXZ); zz <= Math.min(bz + 15, z + rXZ); zz++) for (int xx = Math.max(bx, x - rXZ); xx <= Math.min(bx + 15, x + rXZ); xx++) {
-                int k = (zz - bz) * 16 + xx - bx;
+            for (int xx = Math.max(0, x - 2 * rXZ); xx <= Math.min(15, x); xx++) {
+                int k = zz * 16 + xx;
                 if (w.biome[k] == 0) continue;
                 a = Math.min(a, w.top[k] + yLo); b = Math.max(b, w.top[k] + yHi);
+            }
+            w.rowLo[zz * wide + x] = a; w.rowHi[zz * wide + x] = b;
+        }
+        for (int z = bz - rXZ; z < bz + 16 + rXZ; z++) for (int x = bx - rXZ; x < bx + 16 + rXZ; x++) {
+            int a = Integer.MAX_VALUE, b = Integer.MIN_VALUE;
+            for (int zz = Math.max(bz, z - rXZ); zz <= Math.min(bz + 15, z + rXZ); zz++) {
+                int k = (zz - bz) * wide + x - bx + rXZ;
+                a = Math.min(a, w.rowLo[k]); b = Math.max(b, w.rowHi[k]);
             }
             int q = (z - w.z0) * w.side + (x - w.x0);
             w.lo[q] = a; w.hi[q] = b;
@@ -240,6 +258,7 @@ final class ScatterReplay {
         Xoroshiro128PlusPlus g = xo.randomNumberGenerator;
         long s0 = g.seedLo, s1 = g.seedHi;
         final int xzN = this.xzN, yN = this.yN, draws = patch ? 6 : 3, yDraws = patch ? 0b001100 : 0b010;
+        final long xzM = Long.divideUnsigned(-1L, xzN) + 1, yM = Long.divideUnsigned(-1L, yN) + 1;       // 2^64 / n rounded up: bits / n is the high half of bits * this, exactly
         int d0 = 0, d1 = 0, d2 = 0, d3 = 0, d4 = 0, d5 = 0;
         int outer = this.outer;
         long r;
@@ -262,12 +281,13 @@ final class ScatterReplay {
             }
             for (int t = 0; t < inner; t++) {
                 for (int q = 0; q < draws; q++) {
-                    int n = (yDraws >> q & 1) != 0 ? yN : xzN, v;
+                    boolean up = (yDraws >> q & 1) != 0;
+                    int n = up ? yN : xzN, v;
                     while (true) {                                           // BitRandomSource.nextInt
                         r = Long.rotateLeft(s0 + s1, 17) + s0; s1 ^= s0; s0 = Long.rotateLeft(s0, 49) ^ s1 ^ (s1 << 21); s1 = Long.rotateLeft(s1, 28);
                         int bits = (int) (r >>> 33);
                         if ((n & n - 1) == 0) { v = (int) ((long) n * bits >> 31); break; }
-                        v = bits % n;
+                        v = bits - n * (int) Math.unsignedMultiplyHigh(bits, up ? yM : xzM);           // bits % n
                         if (bits - v + (n - 1) >= 0) break;
                     }
                     switch (q) { case 0 -> d0 = v; case 1 -> d1 = v; case 2 -> d2 = v; case 3 -> d3 = v; case 4 -> d4 = v; default -> d5 = v; }

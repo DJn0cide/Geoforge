@@ -42,13 +42,39 @@ public final class Geothermal {
     static final BlockState MAGMA = Blocks.MAGMA_BLOCK.defaultBlockState(), LAVA = Blocks.LAVA.defaultBlockState(),
             BASALT = Blocks.SMOOTH_BASALT.defaultBlockState();
 
-    private static boolean exposed(LevelChunkSection sec, int x, int y, int z) {
-        return (x > 0 && open(sec.getBlockState(x - 1, y, z))) || (x < 15 && open(sec.getBlockState(x + 1, y, z)))
-                || (z > 0 && open(sec.getBlockState(x, y, z - 1))) || (z < 15 && open(sec.getBlockState(x, y, z + 1)))
-                || (y > 0 && open(sec.getBlockState(x, y - 1, z))) || (y < 15 && open(sec.getBlockState(x, y + 1, z)));
-    }
+    private static final int OPEN = 1, ROCK = 2, LAVA_ = 4, AIR_ = 8, KNOWN = 16;
 
-    private static boolean open(BlockState s) { return s.isAir() || s.is(Blocks.LAVA); }
+    /** One section's blocks as classes, looked up once per palette entry (tags and block sets are slow to ask for every block). */
+    private static final class View {
+        private LevelChunkSection sec;
+        private net.minecraft.world.level.chunk.PalettedContainer.Data<BlockState> data;
+        private final byte[] cls = new byte[256];
+
+        void open(LevelChunkSection s) { sec = s; data = s.getStates().data; java.util.Arrays.fill(cls, (byte) 0); }
+
+        int at(int x, int y, int z) {
+            var st = data.storage();
+            if (st.getBits() > 8) return classOf(sec.getBlockState(x, y, z));
+            int id = st.get(y << 8 | z << 4 | x), c = cls[id];
+            return c != 0 ? c : (cls[id] = (byte) classOf(data.palette().valueFor(id)));
+        }
+
+        void set(int x, int y, int z, BlockState s) {
+            sec.setBlockState(x, y, z, s, false);
+            if (sec.getStates().data != data) open(sec);          // the palette grew: other ids
+        }
+
+        private static int classOf(BlockState s) {
+            boolean air = s.isAir(), lava = s.is(Blocks.LAVA);
+            return KNOWN | (air || lava ? OPEN : 0) | (air ? AIR_ : 0) | (lava ? LAVA_ : 0) | (s.is(net.minecraft.tags.BlockTags.BASE_STONE_OVERWORLD) ? ROCK : 0);
+        }
+
+        boolean exposed(int x, int y, int z) {
+            return (x > 0 && (at(x - 1, y, z) & OPEN) != 0) || (x < 15 && (at(x + 1, y, z) & OPEN) != 0)
+                    || (z > 0 && (at(x, y, z - 1) & OPEN) != 0) || (z < 15 && (at(x, y, z + 1) & OPEN) != 0)
+                    || (y > 0 && (at(x, y - 1, z) & OPEN) != 0) || (y < 15 && (at(x, y + 1, z) & OPEN) != 0);
+        }
+    }
 
     public static void apply(GeoChunkGenerator gen, ChunkAccess chunk, int datum) {
         long t0 = System.nanoTime();
@@ -68,6 +94,7 @@ public final class Geothermal {
         int[] surf = new int[256];
         for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
             surf[z * 16 + x] = chunk.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR_WG, x, z);
+        View view = new View();
         // 1. lava pools on cave floors in the lava zone (deep caverns get lava lakes, not lava to the ceiling)
         if (yLava > minY) {
             int[] run = new int[256];          // air blocks above the current floor (-1 = no floor yet)
@@ -77,6 +104,7 @@ public final class Geothermal {
                 if (y0 > yLava) break;
                 LevelChunkSection sec = secs[si];
                 if (!sec.maybeHas(BlockState::isAir)) { java.util.Arrays.fill(run, 0); continue; }
+                view.open(sec);
                 for (int ly = 0; ly < 16; ly++) {
                     int y = y0 + ly;
                     if (y < minY || y > yLava) continue;
@@ -84,12 +112,12 @@ public final class Geothermal {
                     int pool = 2 + (int) (6 * Math.min(1.0, (yLava - y) / 40.0));
                     for (int i = 0; i < 256; i++) {
                         int x = i & 15, z = i >> 4;
-                        BlockState st = sec.getBlockState(x, ly, z);
                         if (y > surf[i] - 40) { run[i] = -1; continue; }
-                        if (st.isAir()) {
-                            if (run[i] >= 0 && run[i] < pool) { sec.setBlockState(x, ly, z, LAVA, false); run[i]++; }
+                        int c = view.at(x, ly, z);
+                        if ((c & AIR_) != 0) {
+                            if (run[i] >= 0 && run[i] < pool) { view.set(x, ly, z, LAVA); run[i]++; }
                             else if (run[i] >= 0) run[i] = Integer.MAX_VALUE / 2;
-                        } else if (!st.is(Blocks.LAVA)) run[i] = 0;
+                        } else if ((c & LAVA_) == 0) run[i] = 0;
                     }
                 }
             }
@@ -100,6 +128,7 @@ public final class Geothermal {
             if (y0 > yStart) break;
             LevelChunkSection sec = secs[si];
             if (sec.hasOnlyAir()) continue;
+            view.open(sec);
             for (int ly = 0; ly < 16; ly++) {
                 int y = y0 + ly;
                 if (y < minY || y > yStart) continue;
@@ -114,12 +143,10 @@ public final class Geothermal {
                     int r = rng.nextInt(256);
                     int x = r & 15, z = r >> 4;
                     if (y > surf[r] - 30) continue;
-                    BlockState st = sec.getBlockState(x, ly, z);
-                    if (!st.is(net.minecraft.tags.BlockTags.BASE_STONE_OVERWORLD)) continue;
+                    if ((view.at(x, ly, z) & ROCK) == 0) continue;
                     // magma glows (light 3): every block is a light source the light engine must enqueue. Buried hot rock
                     // is therefore partly basalt; always magma where it borders cave air/lava (where light matters).
-                    boolean exposed = exposed(sec, x, ly, z);
-                    sec.setBlockState(x, ly, z, exposed || ((r * 0x9E37 + y) & 3) == 0 ? MAGMA : BASALT, false);
+                    view.set(x, ly, z, ((r * 0x9E37 + y) & 3) == 0 || view.exposed(x, ly, z) ? MAGMA : BASALT);
                 }
             }
         }
