@@ -1,4 +1,4 @@
-# Far terrain: plan with milestones (2026-12-23, approved; T0 to T2 done, T3 next)
+# Far terrain: plan with milestones (2026-12-23, approved; T0 to T3 done, T4 next)
 What it is and why: `far-terrain-design.md` (tiers, format, distances). This file: what was measured, how it is drawn, the order of work. Farfield stays a mod
 of its own (own repo, made in T0); Halcyon draws; Geoforge answers "what is at this column".
 
@@ -41,6 +41,8 @@ their baseline in `debug/far-terrain/profile.md`. Coast and mountain scenes are 
 
 **T2 done (2026-12-23):** structures, rivers, ice, glowing blocks. Whole view after a jump 11 to 15 s, the first one after starting the game 15 to 16 s (land complete after 10 s). A level change
 alters 0.0 to 0.2 % of the picture. Coasts, rivers and lakes lie exactly on the real ones; trees match in kind and number but not one by one (real chunks: T4).
+**T3 done (2026-12-24):** mountains shade the loaded land, water and glass show and mirror far land, lamps light what stands around them, slopes no longer shimmer. Numbers and
+traps: Halcyon's `docs/plans/M7/far-light.md`.
 Data and drawing take turns, so every milestone from T1 on is something to look at. (Until now the roadmap had all of the data first, M6, and drawing after, M7. The format depends
 on how it is drawn, and mistakes in far land are seen in the game, not in exported images.)
 
