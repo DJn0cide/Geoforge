@@ -1003,7 +1003,7 @@ Block columns for Halcyon's tier-2 LOD: the GeoDhGenerator fill choices (surface
 <!-- auto -->
 - L23 class `LodColumns` — Block columns for renderer LODs outside Distant Horizons (Halcyon's tier 2): the same choices as GeoDhGener...
 - L25 interface `Sink` — Receives the segments of one column, bottom to top (air left out).
-- L42 `fill(gen, x0, z0, step, n, out)` — n x n columns of step blocks from (x0, z0), row-major.
+- L44 `fill(gen, x0, z0, step, n, out)` — n x n columns of step blocks from (x0, z0), row-major.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/compat/dh/LodRebuild.java`
