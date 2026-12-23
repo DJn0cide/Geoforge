@@ -5,7 +5,7 @@ fed by Geoforge.
 - **GeoTerrainLodProvider** (entrypoint `halcyon:terrain`): tier-1 heightfield: ground height, water, ground/canopy
   colours. Singleplayer: real biomes/surface/trees via `LodSurface`; multiplayer: climate colours from
   `BiomeClassifier` + `SnowModel`.
-- **LodColumns** (tier 2): block columns (surface layers, arches, water/ice/lava, villages, roads, structure
+- **LodColumns** (tier 2; field `structures = false` leaves real structures out, they are the slow part: Farfield, T1): block columns (surface layers, arches, water/ice/lava, villages, roads, structure
   footprints, trees, snow) written as segments to a `Sink`, plus biome tints. Needs the server-side generator.
 - **GeoDhGenerator**: the same fill logic for Distant Horizons; no chunk pipeline, no features; forests get a leaf
   canopy; Y relative to the level's min height. Helpers: `LodSurface`, `LodTrees`, `TreeFeatures`, `LodSettlements`,

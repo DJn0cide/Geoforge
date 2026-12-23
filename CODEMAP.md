@@ -1003,7 +1003,7 @@ Block columns for Halcyon's tier-2 LOD: the GeoDhGenerator fill choices (surface
 <!-- auto -->
 - L23 class `LodColumns` — Block columns for renderer LODs outside Distant Horizons (Halcyon's tier 2): the same choices as GeoDhGener...
 - L25 interface `Sink` — Receives the segments of one column, bottom to top (air left out).
-- L42 `fill(gen, x0, z0, step, n, out)` — n x n columns of step blocks from (x0, z0), row-major.
+- L44 `fill(gen, x0, z0, step, n, out)` — n x n columns of step blocks from (x0, z0), row-major.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/compat/dh/LodRebuild.java`
@@ -1498,16 +1498,16 @@ Real structures for LODs, before their chunks exist.
 - L58 `baseAt(x, z)` — Lowest block of the column, Integer.MAX_VALUE if it has none.
 - L59 `put(x, y, z, s)`
 - L69 `foot(p, tm)` — The columns of one piece.
-- L81 `start(overworld)`
-- L82 `stop()`
-- L83 `active()`
-- L86 `gather(x0, z0, x1, z1, step)` — Footprints of the surface structures touching a block rectangle (empty past the given LOD step).
-- L120 `build(lvl, cp)`
-- L147 `piece(p, tm, f)`
-- L172 `flatten(e)`
-- L181 `skip(s)`
-- L187 `template(t, ps, origin, f)`
-- L200 `column(feet, x0, z0, size, mats)` — Column query: [top y, base y] or null, and the top block / the block under it in mats[0] / mats[1].
+- L82 `start(overworld)`
+- L83 `stop()`
+- L84 `active()`
+- L87 `gather(x0, z0, x1, z1, step)` — Footprints of the surface structures touching a block rectangle (empty past the given LOD step).
+- L121 `build(lvl, cp)`
+- L148 `piece(p, tm, f)`
+- L177 `flatten(e)`
+- L186 `skip(s)`
+- L192 `template(t, ps, origin, f)`
+- L205 `column(feet, x0, z0, size, mats)` — Column query: [top y, base y] or null, and the top block / the block under it in mats[0] / mats[1].
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/structure/StructureBiomes.java`

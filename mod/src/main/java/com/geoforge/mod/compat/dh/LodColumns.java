@@ -30,6 +30,8 @@ public final class LodColumns {
     private static final BlockState STONE = Blocks.STONE.defaultBlockState(), WATER = Blocks.WATER.defaultBlockState(),
             LAVA = Blocks.LAVA.defaultBlockState(), ICE = Blocks.ICE.defaultBlockState(), SNOW = Blocks.SNOW_BLOCK.defaultBlockState();
 
+    /** Real structures' footprints (steps up to 16). The first look at one builds it, up to seconds a tile: false for land wanted at once. */
+    public boolean structures = true;
     private final LodTrees trees = new LodTrees();
     private final int[] surf = new int[ColumnSampler.MAX * ColumnSampler.MAX];
     private final BlockState[] mat = new BlockState[2], bmat = new BlockState[2], smat = new BlockState[2];
@@ -53,7 +55,7 @@ public final class LodColumns {
         int minY = GeoChunkGenerator.MIN_Y;
         LodSettlements.Area area = LodSettlements.gather(gen, seed, x0, z0, x0 + n * step, z0 + n * step, step);
         boolean towns = !area.isEmpty();
-        List<LodStructures.Foot> feet = LodStructures.gather(x0, z0, x0 + n * step, z0 + n * step, step);
+        List<LodStructures.Foot> feet = structures ? LodStructures.gather(x0, z0, x0 + n * step, z0 + n * step, step) : List.of();
         double colHalf = step * 0.5;
         for (int oz = 0; oz < n; oz++) for (int ox = 0; ox < n; ox++) {
             int o = oz * n + ox;
