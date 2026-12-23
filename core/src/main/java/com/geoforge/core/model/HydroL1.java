@@ -35,7 +35,8 @@ public final class HydroL1 {
 
     public int river(int i, int j) {
         if (i < 0 || j < 0 || i >= w || j >= h) return 0;
-        return rivers.get(j * w + i, 0);
+        int p = rivers.get(j * w + i, 0);
+        return p != 0 && level(p) < 0 ? pack(0, dir(p), width(p)) : p;   // hollows below sea level are flooded by the sea: no river lies lower
     }
 
     /** Incision at L1 node (i,j), 0 outside the grid. */
@@ -46,7 +47,8 @@ public final class HydroL1 {
 
     public int lake(int i, int j) {
         if (i < 0 || j < 0 || i >= w || j >= h) return -1;
-        return lakeCells.get(j * w + i, -1);
+        int l = lakeCells.get(j * w + i, -1);
+        return l >= 0 && lakeLevel[l] < 0 ? -1 : l;          // a lake below sea level would stand as a hole in the sea
     }
 
     public long contentHash() {

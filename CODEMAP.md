@@ -457,9 +457,9 @@ Sparse L1 hydrology: river cells (with receiver direction, width and water level
 - L33 `dir(packed)`
 - L34 `width(packed)`
 - L36 `river(i, j)`
-- L42 `incision(i, j)` — Incision at L1 node (i,j), 0 outside the grid.
-- L47 `lake(i, j)`
-- L52 `contentHash()`
+- L43 `incision(i, j)` — Incision at L1 node (i,j), 0 outside the grid.
+- L48 `lake(i, j)`
+- L54 `contentHash()`
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/IntIntMap.java`
@@ -573,6 +573,7 @@ L1 hydrology: priority-flood depression filling, lakes at spill level, flow accu
 - L421 `add(v)`
 - L422 `get(i)`
 - L423 `toArray()`
+- L427 `sea(key, w, h, cs)` — The sea on the L1 grid.
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/sim/L0Sim.java`
@@ -602,27 +603,28 @@ L0 macro simulation: plates -> crust/uplift -> stream-power erosion -> sea level
 - L418 `stamp(bx, bz, radius, amp, geo)`
 - L435 — erosion
 - L436 `erode()` — ------------------------------------------------------------------ erosion
-- L529 `oceanMask(w, h, e)` — Cells at or below sea level connected (4-way) to the map border.
-- L533 `oceanMask(w, h, wet)`
-- L557 `seaLevel()` — Sea level: the land share is counted outside the polar ice caps (latitudes above ~70 degrees), so a world w...
-- L565 `percentileLevel(e, landFraction)` — Elevation t such that the fraction of cells with elev > t equals landFraction (1/8-block histogram).
-- L579 — climate
-- L580 `climate()` — ------------------------------------------------------------------ climate
-- L605 `par(h, {)`
-- L620 `par(h, {)`
-- L626 `par(w, {)` — meridional transport (fronts, monsoon surges): without it each row only sees its own coast and the climate ...
-- L634 `par(h, {)`
-- L638 `par(h, {)`
-- L660 `par(h, {)`
-- L672 `latPrecip(absLat)`
-- L685 `sweepLine(start, stride, len, out)` — One-directional moisture transport along a line of cells (start index, index stride, length); result = prec...
-- L713 `boxBlur(a, r)`
-- L715 `par(h, {)`
-- L725 `par(w, {)`
-- L737 — datum + pack
-- L738 `pack()` — ------------------------------------------------------------------ datum + pack
-- L751 `par(h, {)`
-- L773 `precipitation()` — Debug access to the raw precipitation layer.
+- L515 `enclosedSeas(ocean, w, h, wet, deepCell, big)` — Cells at or below sea level connected (4-way) to the map border.
+- L535 `oceanMask(w, h, e)`
+- L539 `oceanMask(w, h, wet)`
+- L563 `seaLevel()` — Sea level: the land share is counted outside the polar ice caps (latitudes above ~70 degrees), so a world w...
+- L571 `percentileLevel(e, landFraction)` — Elevation t such that the fraction of cells with elev > t equals landFraction (1/8-block histogram).
+- L585 — climate
+- L586 `climate()` — ------------------------------------------------------------------ climate
+- L611 `par(h, {)`
+- L626 `par(h, {)`
+- L632 `par(w, {)` — meridional transport (fronts, monsoon surges): without it each row only sees its own coast and the climate ...
+- L640 `par(h, {)`
+- L644 `par(h, {)`
+- L666 `par(h, {)`
+- L678 `latPrecip(absLat)`
+- L691 `sweepLine(start, stride, len, out)` — One-directional moisture transport along a line of cells (start index, index stride, length); result = prec...
+- L719 `boxBlur(a, r)`
+- L721 `par(h, {)`
+- L731 `par(w, {)`
+- L743 — datum + pack
+- L744 `pack()` — ------------------------------------------------------------------ datum + pack
+- L757 `par(h, {)`
+- L779 `precipitation()` — Debug access to the raw precipitation layer.
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/sim/PriorityFlood.java`
@@ -657,8 +659,9 @@ Golden-hash regression: the macro model and sampled terrain must be bit-identica
 - L25 `columnHash(m)`
 - L42 `repeatableAndGolden()`
 - L55 `bordersMatchNeighbours()` — The border heights a chunk uses for its slope, snow and scree rules are the ones its neighbour generates.
-- L92 `hornCountry()` — Horn country and its peaks (v15): present, the same on every run, and the same whatever grid samples them.
-- L118 `settingsHashStable()`
+- L92 `theSeaHasNoDryShafts()` — Big rivers run on under the sea; a cut-off loop there may not push the sea aside (dry shafts down to the se...
+- L109 `hornCountry()` — Horn country and its peaks (v15): present, the same on every run, and the same whatever grid samples them.
+- L135 `settingsHashStable()`
 <!-- /auto -->
 
 ### `core/src/test/java/com/geoforge/core/HugeMethodTest.java`

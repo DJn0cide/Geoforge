@@ -41,7 +41,7 @@ public final class Hydrology {
         progress.update("L1 drainage incision", 0.08);
         final short[] incision = new short[n];
         {
-            final boolean[] ocean0 = L0Sim.oceanMask(w, h, k -> key[k] <= 0);
+            final boolean[] ocean0 = sea(key, w, h, cs);
             PriorityFlood pf0 = PriorityFlood.run(w, h, key.clone(), (idx, kv) -> ocean0[idx], true);
             float[] area = new float[n];
             for (int k = 0; k < n; k++) area[k] = ocean0[k] ? 0f : 1f;
@@ -66,9 +66,9 @@ public final class Hydrology {
                 }
             });
         }
-        // ocean = connected to border below sea level
+        // ocean = below sea level and connected to the border, or a large enclosed sea
         progress.update("L1 ocean mask", 0.15);
-        final boolean[] ocean = L0Sim.oceanMask(w, h, k -> key[k] <= 0);
+        final boolean[] ocean = sea(key, w, h, cs);
         final int[] key0 = key.clone();                       // unfilled keys (the flood overwrites key)
         progress.update("L1 priority flood", 0.2);
         PriorityFlood pf = PriorityFlood.run(w, h, key, (idx, kv) -> ocean[idx], true);
@@ -421,5 +421,12 @@ public final class Hydrology {
         void add(int v) { if (n == a.length) a = java.util.Arrays.copyOf(a, n * 2); a[n++] = v; }
         int get(int i) { return a[i]; }
         int[] toArray() { return java.util.Arrays.copyOf(a, n); }
+    }
+
+    /** The sea on the L1 grid. Enclosed seas count as in L0Sim (half its size limit, as their outline differs a little here): without them rivers ran on along their beds. */
+    private static boolean[] sea(int[] key, int w, int h, int cs) {
+        boolean[] sea = L0Sim.oceanMask(w, h, k -> key[k] <= 0);
+        L0Sim.enclosedSeas(sea, w, h, k -> key[k] <= 0, k -> key[k] < -80 * 16, Math.max(100, (int) (750.0 * (1024.0 * 1024.0) / ((double) cs * cs))));
+        return sea;
     }
 }

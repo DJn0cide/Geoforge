@@ -37,7 +37,7 @@ their baseline in `debug/far-terrain/profile.md`. Coast and mountain scenes are 
 - **Shadows (user):** traced up to a quarter of the reach, beyond it only the sides' own shade; all other light from a precomputed sky table. (Measured: it saves next to nothing, the curve hides that land.)
 - **Missed:** the whole rough view takes 3.4 to 7.3 s, not always 5; right after joining the longest. The first 512 blocks are there in 0.2 to 1.1 s.
 - **Dry shafts in the deep ocean are in the real chunks too:** a river that runs on under the sea ends in a lake whose level lies below the world (-575), and `ColumnSampler.column` lets it replace the
-  ocean (line 1415 catches this for rivers, not for lakes). 1,582 of 4,096 columns at -26752, 52608. Fixing it changes output: new `WORLDGEN_VERSION`, the user decides.
+  ocean (line 1415 catches this for rivers, not for lakes). 1,582 of 4,096 columns at -26752, 52608. Fixed in worldgen 18 (2026-12-23): `docs/files/L0Sim-and-Hydrology.md`.
 
 Data and drawing take turns, so every milestone from T1 on is something to look at. (Until now the roadmap had all of the data first, M6, and drawing after, M7. The format depends
 on how it is drawn, and mistakes in far land are seen in the game, not in exported images.)
