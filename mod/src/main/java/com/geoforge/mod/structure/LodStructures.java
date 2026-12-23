@@ -1,15 +1,20 @@
 package com.geoforge.mod.structure;
 
+import com.geoforge.core.model.ColumnSampler;
+import com.geoforge.core.model.WorldModel;
 import com.geoforge.mod.Geoforge;
 import com.geoforge.mod.mixin.ListPoolElementAccessor;
 import com.geoforge.mod.mixin.SinglePoolElementInvoker;
 import com.geoforge.mod.mixin.StructureTemplateAccessor;
 import com.geoforge.mod.mixin.TemplatePieceAccessor;
+import com.geoforge.mod.world.GeoChunkGenerator;
 import com.geoforge.mod.world.GeoState;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -17,6 +22,7 @@ import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.chunk.UpgradeData;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
+import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.TemplateStructurePiece;
@@ -31,6 +37,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.FutureTask;
 
 /**
  * Real structures for LODs, before their chunks exist. For every structure site near an LOD tile the chunk's own
@@ -74,17 +81,39 @@ public final class LodStructures {
     }
 
     private static volatile ServerLevel LEVEL;
-    private static final Map<Long, List<Foot>> CACHE = new ConcurrentHashMap<>();
-    private static final int CACHE_MAX = 4096, MARGIN = 160, MAX_BOX = 128;
+    private static final Map<Long, FutureTask<List<Foot>>> CACHE = new ConcurrentHashMap<>(), COARSE = new ConcurrentHashMap<>();
+    private static final int CACHE_MAX = 1 << 14, MARGIN = 160, MAX_BOX = 128;
     private static final Set<String> TOO_TALL = ConcurrentHashMap.newKeySet();
     public static final java.util.concurrent.atomic.AtomicLong BUILD_NS = new java.util.concurrent.atomic.AtomicLong(), BUILDS = new java.util.concurrent.atomic.AtomicLong();
 
-    public static void start(ServerLevel overworld) { LEVEL = overworld; CACHE.clear(); }
-    public static void stop() { LEVEL = null; CACHE.clear(); }
+    public static void start(ServerLevel overworld) { LEVEL = overworld; CACHE.clear(); COARSE.clear(); BIOMES.clear(); }
+    public static void stop() { LEVEL = null; CACHE.clear(); COARSE.clear(); BIOMES.clear(); }
     public static boolean active() { return LEVEL != null; }
 
-    /** Footprints of the surface structures touching a block rectangle (empty past the given LOD step). */
-    public static List<Foot> gather(int x0, int z0, int x1, int z1, int step) {
+    /** For checks: every structure kept, as text. */
+    public static Set<String> list() {
+        Set<String> all = new TreeSet<>();
+        for (var cache : List.of(CACHE, COARSE)) for (FutureTask<List<Foot>> l : cache.values()) if (l.state() == java.util.concurrent.Future.State.SUCCESS) for (Foot f : l.resultNow()) all.add(f.x0 + " " + f.z0 + " " + f.w + " x " + f.d);
+        return all;
+    }
+
+    /** For timing tools: sites built, time, what is kept. */
+    public static String report() {
+        long feet = 0, columns = 0, used = 0;
+        for (var cache : List.of(CACHE, COARSE)) for (FutureTask<List<Foot>> l : cache.values()) if (l.state() == java.util.concurrent.Future.State.SUCCESS) for (Foot f : l.resultNow()) { feet++; columns += f.top.length; for (int t : f.top) if (t != Integer.MIN_VALUE) used++; }
+        return String.format("%d sites built in %.1f s, %d kept with %d structures, %.2f M columns, %.2f M of them with blocks", BUILDS.get(), BUILD_NS.get() / 1e9, CACHE.size() + COARSE.size(), feet, columns / 1e6, used / 1e6);
+    }
+
+    /** Footprints of the surface structures touching a block rectangle (empty past the given LOD step). Builds what nobody has asked for yet: seconds for a wide tile. */
+    public static List<Foot> gather(int x0, int z0, int x1, int z1, int step) { return find(x0, z0, x1, z1, step, true, () -> false); }
+
+    /** The same, given up (null) between two structures as soon as {@code stop} says so. */
+    public static List<Foot> gather(int x0, int z0, int x1, int z1, int step, java.util.function.BooleanSupplier stop) { return find(x0, z0, x1, z1, step, true, stop); }
+
+    /** The same without building anything: null when a structure here has not been built yet. */
+    public static List<Foot> ready(int x0, int z0, int x1, int z1, int step) { return find(x0, z0, x1, z1, step, false, () -> false); }
+
+    private static List<Foot> find(int x0, int z0, int x1, int z1, int step, boolean make, java.util.function.BooleanSupplier stop) {
         ServerLevel lvl = LEVEL;
         if (lvl == null || step > 16) return List.of();
         var state = lvl.getChunkSource().getGeneratorState();
@@ -101,21 +130,67 @@ public final class LodStructures {
                     ChunkPos c = rs.getPotentialStructureChunk(seed, k * stride, l * stride);
                     if (c.x < cx0 || c.z < cz0 || c.x > cx1 || c.z > cz1) continue;
                     long key = c.toLong();
-                    if (chunks.contains(key)) continue;
+                    if (chunks.contains(key) || !fits(lvl, s, c, key)) continue;
                     if (rs.isStructureChunk(state, c.x, c.z)) chunks.add(key);
                 }
         }
         List<Foot> out = new ArrayList<>();
+        boolean coarse = step > 4;                 // stands on the ground such tiles have; built again, exactly, for nearer ones
+        var cache = coarse ? COARSE : CACHE;
+        if (!make) for (long key : chunks) { var f = cache.get(key); if (f == null || !f.isDone()) return null; }
+        // first what nobody is at, then what other threads have in hand
+        List<FutureTask<List<Foot>>> all = new ArrayList<>();
         for (long key : chunks) {
-            List<Foot> f = CACHE.get(key);
+            FutureTask<List<Foot>> f = cache.get(key);
             if (f == null) {
-                f = build(lvl, new ChunkPos(key));
-                if (CACHE.size() > CACHE_MAX) CACHE.clear();
-                CACHE.put(key, f);
+                if (stop.getAsBoolean()) return null;
+                if (cache.size() > CACHE_MAX) cache.clear();
+                FutureTask<List<Foot>> mine = new FutureTask<>(() -> coarse && lvl.getChunkSource().getGenerator() instanceof GeoChunkGenerator g
+                        ? g.onCoarseGround(() -> build(lvl, new ChunkPos(key))) : build(lvl, new ChunkPos(key)));
+                f = cache.putIfAbsent(key, mine);
+                if (f == null) { f = mine; mine.run(); }
             }
-            for (Foot ft : f) if (ft.x0 <= x1 && ft.z0 <= z1 && ft.x0 + ft.w > x0 && ft.z0 + ft.d > z0) out.add(ft);
+            all.add(f);
+        }
+        for (var f : all) {
+            List<Foot> feet;
+            try { feet = f.get(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return out; } catch (java.util.concurrent.ExecutionException e) { continue; }
+            for (Foot ft : feet) if (ft.x0 <= x1 && ft.z0 <= z1 && ft.x0 + ft.w > x0 && ft.z0 + ft.d > z0) out.add(ft);
         }
         return out;
+    }
+
+    // ---- which sites can hold anything at all
+    /** The surface biomes around a site, coarsely: 4 x 4 looks 16 blocks apart. */
+    private static final Map<Long, Set<Holder<Biome>>> BIOMES = new ConcurrentHashMap<>();
+    private static final int BIOMES_MAX = 1 << 16;
+    private static final class Look { WorldModel model; ColumnSampler cs; }
+    private static final ThreadLocal<Look> LOOK = ThreadLocal.withInitial(Look::new);
+
+    /**
+     * Vanilla asks for the biome last, after the first piece and the exact ground: 97 of 100 sites are given up only then, at 16 ms each. Here none of the set's
+     * structures being at home in any biome nearby ends it at once. For LODs only: a structure at the very edge of its biome may be missed.
+     */
+    private static boolean fits(ServerLevel lvl, StructureRarity.SetInfo s, ChunkPos c, long key) {
+        if (!(lvl.getChunkSource().getGenerator() instanceof GeoChunkGenerator gen)) return true;
+        Set<Holder<Biome>> here = BIOMES.get(key);
+        if (here == null) {
+            WorldModel m = gen.model();
+            Look l = LOOK.get();
+            if (l.model != m) { l.model = m; l.cs = new ColumnSampler(m, GeoChunkGenerator.MIN_Y, GeoChunkGenerator.MIN_Y + GeoChunkGenerator.HEIGHT); }
+            int x0 = c.getMinBlockX() - 16, z0 = c.getMinBlockZ() - 16;
+            l.cs.prepare(x0, z0, 4, 16);
+            here = new HashSet<>();
+            for (int k = 0; k < 16; k++) here.add(gen.geoBiomes().surface(m, l.cs, k, x0 + (k & 3) * 16, z0 + (k >> 2) * 16));
+            if (BIOMES.size() > BIOMES_MAX) BIOMES.clear();
+            BIOMES.put(key, here);
+        }
+        for (Holder<Structure> h : s.structures()) {
+            if (StructureVariants.poolOf(h.value()) != null) return true;          // the others of its pool have biomes of their own
+            var home = h.value().biomes();
+            for (Holder<Biome> b : here) if (home.contains(b)) return true;
+        }
+        return false;
     }
 
     private static List<Foot> build(ServerLevel lvl, ChunkPos cp) {

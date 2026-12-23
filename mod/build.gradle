@@ -22,6 +22,7 @@ loom {
     accessWidenerPath = file('src/main/resources/geoforge.accesswidener')
     runs {
         server {
+            programArgs '--port', '25602'      // test servers of the other projects run beside it
             // like the real server (ServeurMinecraft/start.bat): 12 GB, generational ZGC
             if (project.hasProperty('g1')) vmArgs '-XX:+UnlockExperimentalVMOptions', '-Xmx12G', '-Xms12G', '-XX:+UseG1GC', '-XX:MaxGCPauseMillis=100', '-XX:+ParallelRefProcEnabled', '-XX:G1NewSizePercent=30', '-XX:G1MaxNewSizePercent=50', '-XX:G1HeapRegionSize=16M'
             else if (project.hasProperty('j25')) vmArgs '-Xmx12G', '-XX:+UseZGC', '-XX:+UseCompactObjectHeaders', '--enable-native-access=ALL-UNNAMED'

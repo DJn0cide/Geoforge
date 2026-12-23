@@ -32,6 +32,10 @@ public final class LodColumns {
 
     /** Real structures' footprints (steps up to 16). The first look at one builds it, up to seconds a tile: false for land wanted at once. */
     public boolean structures = true;
+    /** Only structures built before, when all of this land's are; {@link #complete} says whether they were. */
+    public boolean onlyReady;
+    /** After {@link #fill}: nothing is left out. */
+    public boolean complete;
     private final LodTrees trees = new LodTrees();
     private final int[] surf = new int[ColumnSampler.MAX * ColumnSampler.MAX];
     private final BlockState[] mat = new BlockState[2], bmat = new BlockState[2], smat = new BlockState[2];
@@ -39,6 +43,22 @@ public final class LodColumns {
     private final LodTrees.Column tc = new LodTrees.Column();
     private ColumnSampler cs;
     private WorldModel model;
+
+    /**
+     * A river narrower than a column falls between the looks and breaks into dots: a column whose middle lies within half a column of the river's line is river.
+     * Below a quarter of a column's width it is left out: drawn a whole column wide it would be a lie.
+     */
+    static void keepRivers(ColumnSampler cs, int count, int step) {
+        for (int k = 0; k < count; k++) {
+            float w = cs.riverWidth[k];
+            if (cs.kind[k] != ColumnSampler.LAND || w < step * 0.25f || cs.riverDist[k] + w * 0.5f >= step * 0.5f) continue;
+            int water = cs.surfaceY[k] - Math.round(cs.riverRise[k]);
+            if (water <= GeoChunkGenerator.MIN_Y + 8) continue;
+            cs.kind[k] = ColumnSampler.RIVER;
+            cs.waterY[k] = water;
+            cs.surfaceY[k] = Math.min(cs.surfaceY[k], water - 2);
+        }
+    }
 
     /** n x n columns of {@code step} blocks from (x0, z0), row-major. n <= ColumnSampler.MAX. */
     public void fill(GeoChunkGenerator gen, int x0, int z0, int step, int n, Sink out) {
@@ -49,13 +69,17 @@ public final class LodColumns {
         boolean up = step == 1;
         int sw = up ? (n + 1) / 2 : n, sstep = up ? 2 : step;
         cs.prepare(x0 + (up ? 1 : half), z0 + (up ? 1 : half), sw, sstep);
+        if (step >= 8) keepRivers(cs, sw * sw, step);
         System.arraycopy(cs.surfaceY, 0, surf, 0, sw * sw);
         BiomePicker picker = gen.geoBiomes().picker();
         long seed = m.settings.seed();
         int minY = GeoChunkGenerator.MIN_Y;
         LodSettlements.Area area = LodSettlements.gather(gen, seed, x0, z0, x0 + n * step, z0 + n * step, step);
         boolean towns = !area.isEmpty();
-        List<LodStructures.Foot> feet = structures ? LodStructures.gather(x0, z0, x0 + n * step, z0 + n * step, step) : List.of();
+        List<LodStructures.Foot> feet = !structures ? null : onlyReady ? LodStructures.ready(x0, z0, x0 + n * step, z0 + n * step, step)
+                : LodStructures.gather(x0, z0, x0 + n * step, z0 + n * step, step);
+        complete = feet != null;
+        if (feet == null) feet = List.of();
         double colHalf = step * 0.5;
         for (int oz = 0; oz < n; oz++) for (int ox = 0; ox < n; ox++) {
             int o = oz * n + ox;

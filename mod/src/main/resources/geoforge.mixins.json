@@ -30,7 +30,7 @@
     "ListPoolElementAccessor",
     "StructureTemplateAccessor",
     "TemplatePieceAccessor",
-    "StructureVariantsMixin",
+    "StructureVariantsMixin", "TemplateLoadMixin",
     "StructureSuppressMixin",
     "StructureBiomesMixin",
     "TreelineMixin",
