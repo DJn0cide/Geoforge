@@ -14,6 +14,9 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -52,14 +55,39 @@ public final class LodStructures {
     /** Columns of one structure over its bounding rectangle; top = Integer.MIN_VALUE where it has no block. */
     public static final class Foot {
         public final int x0, z0, w, d;
-        public final int[] top, base;
-        public final BlockState[] topBlock, wall;
+        private int[] top, base;
+        private BlockState[] topBlock, wall;
+        /** After {@link #pack}: which columns have blocks, and how many do before each 64 of them. Five of six have none, and thousands of these are kept. */
+        private long[] bits;
+        private int[] rank;
         Foot(int x0, int z0, int w, int d) {
             this.x0 = x0; this.z0 = z0; this.w = w; this.d = d;
             top = new int[w * d]; base = new int[w * d];
             Arrays.fill(top, Integer.MIN_VALUE);
             Arrays.fill(base, Integer.MAX_VALUE);
             topBlock = new BlockState[w * d]; wall = new BlockState[w * d];
+        }
+        /** Where the column's values are, -1 for a column without blocks. */
+        private int at(int i) {
+            if (bits == null) return top[i] == Integer.MIN_VALUE ? -1 : i;
+            long b = bits[i >> 6];
+            return (b >>> i & 1) == 0 ? -1 : rank[i >> 6] + Long.bitCount(b & (1L << i) - 1);
+        }
+        /** Keeps only the columns that have blocks; nothing can be put in after that. */
+        Foot pack() {
+            long[] has = new long[w * d + 63 >> 6];
+            int[] before = new int[has.length];
+            int n = 0;
+            for (int i = 0; i < w * d; i++) {
+                if ((i & 63) == 0) before[i >> 6] = n;
+                if (top[i] != Integer.MIN_VALUE) { has[i >> 6] |= 1L << i; n++; }
+            }
+            int[] t = new int[n], b = new int[n];
+            BlockState[] tb = new BlockState[n], wb = new BlockState[n];
+            n = 0;
+            for (int i = 0; i < w * d; i++) if (top[i] != Integer.MIN_VALUE) { t[n] = top[i]; b[n] = base[i]; tb[n] = topBlock[i]; wb[n++] = wall[i]; }
+            top = t; base = b; topBlock = tb; wall = wb; rank = before; bits = has;
+            return this;
         }
         /** Lowest block of the column, Integer.MAX_VALUE if it has none. */
         int baseAt(int x, int z) { return base[(z - z0) * w + (x - x0)]; }
@@ -86,8 +114,8 @@ public final class LodStructures {
     private static final Set<String> TOO_TALL = ConcurrentHashMap.newKeySet();
     public static final java.util.concurrent.atomic.AtomicLong BUILD_NS = new java.util.concurrent.atomic.AtomicLong(), BUILDS = new java.util.concurrent.atomic.AtomicLong();
 
-    public static void start(ServerLevel overworld) { LEVEL = overworld; CACHE.clear(); COARSE.clear(); BIOMES.clear(); }
-    public static void stop() { LEVEL = null; CACHE.clear(); COARSE.clear(); BIOMES.clear(); }
+    public static void start(ServerLevel overworld) { LEVEL = overworld; TEMPLATES.invalidateAll(); CACHE.clear(); COARSE.clear(); BIOMES.clear(); }
+    public static void stop() { LEVEL = null; TEMPLATES.invalidateAll(); CACHE.clear(); COARSE.clear(); BIOMES.clear(); }
     public static boolean active() { return LEVEL != null; }
 
     /** For checks: every structure kept, as text. */
@@ -100,7 +128,7 @@ public final class LodStructures {
     /** For timing tools: sites built, time, what is kept. */
     public static String report() {
         long feet = 0, columns = 0, used = 0;
-        for (var cache : List.of(CACHE, COARSE)) for (FutureTask<List<Foot>> l : cache.values()) if (l.state() == java.util.concurrent.Future.State.SUCCESS) for (Foot f : l.resultNow()) { feet++; columns += f.top.length; for (int t : f.top) if (t != Integer.MIN_VALUE) used++; }
+        for (var cache : List.of(CACHE, COARSE)) for (FutureTask<List<Foot>> l : cache.values()) if (l.state() == java.util.concurrent.Future.State.SUCCESS) for (Foot f : l.resultNow()) { feet++; columns += (long) f.w * f.d; used += f.top.length; }
         return String.format("%d sites built in %.1f s, %d kept with %d structures, %.2f M columns, %.2f M of them with blocks", BUILDS.get(), BUILD_NS.get() / 1e9, CACHE.size() + COARSE.size(), feet, columns / 1e6, used / 1e6);
     }
 
@@ -193,9 +221,59 @@ public final class LodStructures {
         return false;
     }
 
+    /** This thread builds for LODs: its templates go to {@link #TEMPLATES}, not to the game's own store, which lets go of nothing until memory runs out (a 450 ms pause). */
+    public static final ThreadLocal<Boolean> BUILDING = new ThreadLocal<>();
+    private static final Set<String> NOTHING = Set.of("minecraft:air", "minecraft:cave_air", "minecraft:void_air", "minecraft:structure_void", "minecraft:barrier", "minecraft:light",
+            "minecraft:water", "minecraft:lava");
+
+    /**
+     * Leaves of a template just read from its file what an LOD asks for: of every column the two highest blocks and the lowest, and whatever carries data (jigsaws,
+     * spawn boxes). Before the game brings it up to date: that takes every block apart, and a few threads at large templates filled 4 GB (a pause of 450 ms).
+     */
+    public static void thin(CompoundTag t) {
+        ListTag blocks = t.getList("blocks", Tag.TAG_COMPOUND), kept = new ListTag();
+        List<ListTag> palettes = new ArrayList<>();
+        if (t.contains("palettes", Tag.TAG_LIST)) for (Tag p : t.getList("palettes", Tag.TAG_LIST)) palettes.add((ListTag) p);
+        else palettes.add(t.getList("palette", Tag.TAG_COMPOUND));
+        boolean[] solid = new boolean[palettes.stream().mapToInt(ListTag::size).max().orElse(0)];
+        for (ListTag p : palettes) for (int i = 0; i < p.size(); i++) solid[i] |= !NOTHING.contains(p.getCompound(i).getString("Name"));
+        Map<Long, int[]> columns = new java.util.HashMap<>();              // lowest, highest
+        for (Tag e : blocks) {
+            CompoundTag b = (CompoundTag) e;
+            int state = b.getInt("state");
+            if (state < 0 || state >= solid.length || !solid[state]) continue;
+            ListTag pos = b.getList("pos", Tag.TAG_INT);
+            int y = pos.getInt(1);
+            int[] c = columns.computeIfAbsent(ChunkPos.asLong(pos.getInt(0), pos.getInt(2)), k -> new int[]{y, y});
+            c[0] = Math.min(c[0], y); c[1] = Math.max(c[1], y);
+        }
+        for (Tag e : blocks) {
+            CompoundTag b = (CompoundTag) e;
+            int state = b.getInt("state");
+            boolean keep = b.contains("nbt");
+            if (!keep && state >= 0 && state < solid.length && solid[state]) {
+                ListTag pos = b.getList("pos", Tag.TAG_INT);
+                int[] c = columns.get(ChunkPos.asLong(pos.getInt(0), pos.getInt(2)));
+                keep = pos.getInt(1) == c[0] || pos.getInt(1) >= c[1] - 1;
+            }
+            if (keep) kept.add(b);
+        }
+        t.put("blocks", kept);
+        t.put("entities", new ListTag());
+    }
+
+    /** About 48 bytes a block: 100 MB at most. */
+    public static final com.google.common.cache.Cache<net.minecraft.resources.ResourceLocation, java.util.Optional<StructureTemplate>> TEMPLATES = com.google.common.cache.CacheBuilder.newBuilder()
+            .maximumWeight(2_000_000).concurrencyLevel(1).weigher((net.minecraft.resources.ResourceLocation id, java.util.Optional<StructureTemplate> t) -> 200 + t.map(x -> {
+                int n = 0;
+                for (var p : ((StructureTemplateAccessor) x).geoforge$palettes()) n += p.blocks().size();
+                return n;
+            }).orElse(0)).build();
+
     private static List<Foot> build(ServerLevel lvl, ChunkPos cp) {
         long t0 = System.nanoTime();
         List<Foot> out = new ArrayList<>();
+        BUILDING.set(true);
         try {
             ProtoChunk pc = new ProtoChunk(cp, UpgradeData.EMPTY, lvl, lvl.registryAccess().registryOrThrow(Registries.BIOME), null);
             StructureTemplateManager tm = lvl.getServer().getStructureManager();
@@ -210,11 +288,11 @@ public final class LodStructures {
                 if (bb.maxY() < ground - 3) continue;                                   // underground
                 Foot f = new Foot(bb.minX(), bb.minZ(), bb.getXSpan(), bb.getZSpan());
                 for (StructurePiece p : st.getPieces()) piece(p, tm, f);
-                out.add(f);
+                out.add(f.pack());
             }
         } catch (Throwable t) {
             Geoforge.LOG.debug("Geoforge LOD structures at {}: {}", cp, t.toString());
-        }
+        } finally { BUILDING.remove(); }
         BUILD_NS.addAndGet(System.nanoTime() - t0);
         BUILDS.incrementAndGet();
         return out;
@@ -284,8 +362,8 @@ public final class LodStructures {
             if (x0 + size <= f.x0 || z0 + size <= f.z0 || x0 >= f.x0 + f.w || z0 >= f.z0 + f.d) continue;
             for (int z = z0 + st / 2; z < z0 + size; z += st) for (int x = x0 + st / 2; x < x0 + size; x += st) {
                 if (x < f.x0 || z < f.z0 || x >= f.x0 + f.w || z >= f.z0 + f.d) continue;
-                int i = (z - f.z0) * f.w + (x - f.x0);
-                if (f.top[i] == Integer.MIN_VALUE) continue;
+                int i = f.at((z - f.z0) * f.w + (x - f.x0));
+                if (i < 0) continue;
                 if (f.top[i] > bestTop) { bestTop = f.top[i]; mats[0] = f.topBlock[i]; mats[1] = f.wall[i] != null ? f.wall[i] : f.topBlock[i]; }
                 base = Math.min(base, f.base[i]);
             }

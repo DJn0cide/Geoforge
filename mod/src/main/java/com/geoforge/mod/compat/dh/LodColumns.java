@@ -81,6 +81,9 @@ public final class LodColumns {
         complete = feet != null;
         if (feet == null) feet = List.of();
         double colHalf = step * 0.5;
+        Holder<Biome> last = null;               // neighbours mostly share their biome: what belongs to it is looked up when it changes
+        SurfaceBuilder.Spec spec = null;
+        LodTrees.Cover cover = null;
         for (int oz = 0; oz < n; oz++) for (int ox = 0; ox < n; ox++) {
             int o = oz * n + ox;
             int sx = up ? ox >> 1 : ox, sz = up ? oz >> 1 : oz;
@@ -94,7 +97,7 @@ public final class LodColumns {
             if (sz < sw - 1) slope = Math.max(slope, Math.abs(y - surf[k + sw]));
             slope = slope / sstep;
             Holder<Biome> biome = gen.geoBiomes().surface(m, cs, k, gx, gz);
-            SurfaceBuilder.Spec spec = SurfaceBuilder.spec(biome, picker);
+            if (biome != last) { last = biome; spec = SurfaceBuilder.spec(biome, picker); cover = null; }
             int oxl = sx > 0 ? k - 1 : k, oxr = sx < sw - 1 ? k + 1 : k, ozl = sz > 0 ? k - sw : k, ozr = sz < sw - 1 ? k + sw : k;
             double dhdx = (surf[oxr] - surf[oxl]) / (double) (Math.max(1, oxr - oxl) * sstep);
             double dhdz = (surf[ozr] - surf[ozl]) / (double) (Math.max(1, (ozr - ozl) / sw) * sstep);
@@ -149,7 +152,8 @@ public final class LodColumns {
                     || ground.is(Blocks.DIRT) || ground.is(Blocks.COARSE_DIRT) || ground.is(Blocks.MUD))) {
                 double g = Math.max(Math.abs(dhdx), Math.abs(dhdz));
                 double wall = Noise.smoothstep(1.75, 1.0, g);
-                LodTrees.query(trees.cover(biome), seed, gx, gz, step, cs.treeF[k] * wall, g, tc);
+                if (cover == null) cover = trees.cover(biome);
+                LodTrees.query(cover, seed, gx, gz, step, cs.treeF[k] * wall, g, tc);
                 if (tc.leafTop > 0 || tc.trunkTop > 0) {
                     int c0 = cursor;
                     int trunkH = Math.max(0, tc.trunkTop);

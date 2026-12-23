@@ -24,7 +24,27 @@ public final class BiomePicker {
     private final Holder<Biome> fallback, deepDark;
     public final List<BiomeTable.Entry> allEntries;
 
-    record Candidate(BiomeTable.Entry entry, Holder<Biome> holder) {}
+    static final class Candidate {
+        final BiomeTable.Entry entry;
+        final Holder<Biome> holder;
+        /** FOREST, OPEN, OLD; 0 until first asked for (tags are not there yet when the table is made). */
+        byte traits;
+        Candidate(BiomeTable.Entry entry, Holder<Biome> holder) { this.entry = entry; this.holder = holder; }
+    }
+    private static final byte KNOWN = 1, FOREST = 2, OPEN = 4, OLD = 8;
+
+    /** Asked per candidate and column, so without a map and without looking at names. */
+    private boolean has(Candidate c, byte trait) {
+        int t = c.traits;
+        if (t == 0) {
+            String id = c.holder.unwrapKey().map(k -> k.location().getPath()).orElse("");
+            boolean forest = isForest(c.holder);
+            t = KNOWN | (forest ? FOREST : 0) | (isOpenGrass(c.holder) ? OPEN : 0)
+                    | (forest && (id.contains("old_growth") || id.contains("ancient") || id.contains("primeval")) ? OLD : 0);
+            c.traits = (byte) t;
+        }
+        return (t & trait) != 0;
+    }
 
     @SuppressWarnings("unchecked")
     public BiomePicker(BiomeTable table, HolderSet<Biome> candidates) {
@@ -168,18 +188,12 @@ public final class BiomePicker {
         return h;
     }
 
-    private final Map<Holder<Biome>, Boolean> oldCache = new java.util.concurrent.ConcurrentHashMap<>();
-
     private Holder<Biome> closestOld(List<Candidate> list, double t, double hum) {
         double best = Double.MAX_VALUE;
         Holder<Biome> pick = null;
         for (Candidate c : list) {
             if (c.entry.role() == BiomeTable.Role.CAVE || c.entry.role() == BiomeTable.Role.TRANSITION) continue;
-            Boolean old0 = oldCache.get(c.holder);
-            if (!(old0 != null ? old0 : oldCache.computeIfAbsent(c.holder, b -> {
-                String id = b.unwrapKey().map(k -> k.location().getPath()).orElse("");
-                return isForest(b) && (id.contains("old_growth") || id.contains("ancient") || id.contains("primeval"));
-            }))) continue;
+            if (!has(c, OLD)) continue;
             double d = dist2(c.entry, t, hum);
             if (d < best) { best = d; pick = c.holder; }
         }
@@ -193,8 +207,7 @@ public final class BiomePicker {
         for (Candidate c : list) {
             BiomeTable.Role role = c.entry.role();
             if (role == BiomeTable.Role.TRANSITION || role == BiomeTable.Role.CAVE || role == BiomeTable.Role.RARE) continue;
-            if (isForest(c.holder) != wooded) continue;
-            if (!wooded && !isOpenGrass(c.holder)) continue;
+            if (!has(c, wooded ? FOREST : OPEN)) continue;
             double d = dist2(c.entry, t, hum);
             if (d < best) { best = d; pick = c.holder; }
         }

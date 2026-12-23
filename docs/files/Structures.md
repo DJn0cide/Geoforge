@@ -21,7 +21,14 @@
 - **StructureSurvey** — `-PstructureSurvey=n`: every structure n times on vanilla and Geoforge ground, compare with
   `python tools/structure_survey.py`; `-PstructureChunks=n`: plants n on slopes and counts base columns with no ground under them.
   2026-12-22: 13 of 16 hung before, 1 of 16 after. Gotcha: starts of pyramids, shipwrecks, treasure show y 64..90 until placed: not a fault.
-- **LodStructures** — real structures for LODs before their chunks exist (used by the LOD fill). Pieces without a template show as their box; boxes over 128 blocks tall are left out
+- **LodStructures** — real structures for LODs before their chunks exist (used by the LOD fill). `fits` asks the biome first, coarsely: vanilla asks last, and 97 of 100 sites were
+  built for nothing (10,669 to 1,306 sites a view, 53.5 to 15.2 s on 4 threads with the points below). For columns over 4 blocks they stand on coarse ground
+  (`GeoChunkGenerator.onCoarseGround`) and are kept apart (`COARSE`); 94 % are the same as the exact ones. `ready` never builds, `gather` can be stopped.
+- **TemplateLoadMixin** — templates are read outside the shared map's lock (threads stood in line for half their time) and skip Brewin' and Chewin's upgrade, which takes each one apart to
+  rename one item; those that contain it are still upgraded. Real chunks: blocks identical with and without (`-PblockHash`, 18,710 sections). Look again when that mod is updated.
+  Threads building for LODs (`BUILDING`) get thinned templates from a store of their own (`thin`, `TEMPLATES`), never a real chunk. Gotcha: large templates in full through the game's
+  format upgrade on several threads filled 4 GB at once: a 450 to 600 ms pause in flight.
+- LodStructures, what is kept: only columns with blocks (`Foot.pack`; five of six have none). Pieces without a template show as their box; boxes over 128 blocks tall are left out
   (Better Mineshafts' vertical entrance has one of 1,599 blocks: it stood as a pillar to the sky).
 - UI: `client/screen/StructuresScreen.java`. Roads between settlements: `world/Roads.java` (uses the village group grid).
 Pool membership/biomes change -> check the modpack in `MODS.txt`.

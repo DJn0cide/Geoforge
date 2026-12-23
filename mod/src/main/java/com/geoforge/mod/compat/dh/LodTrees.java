@@ -175,15 +175,15 @@ final class LodTrees {
     }
 
     /**
-     * Fine detail: trunk/crown slice for the block column at (gx,gz) (ground = surface y). Coarse detail
-     * (columnSize >= 3): canopy mass at the right coverage.
+     * Up to columns of 4 blocks: trunk/crown slice for the block column at (gx,gz) (ground = surface y), so a tree keeps its place from level to level.
+     * Wider, or asked for with 3 (a surface without trunks): canopy mass at the right coverage.
      */
     static void query(Cover cov, long seed, int gx, int gz, int columnSize, double factor, double grad, Column out) {
         out.trunkTop = -1; out.leafBottom = -1; out.leafTop = -1; out.species = null;
         if (cov.density <= 0 || factor <= 0.01) return;
         double dens = cov.density * Math.min(1, factor);    // treeline, stand age, burns, windthrow, avalanche tracks, walls
-        if (columnSize >= 3) { coarse(cov, dens, seed, gx, gz, columnSize, grad, out); return; }
-        double cell = cov.cell;
+        if (columnSize > 4 || columnSize == 3) { coarse(cov, dens, seed, gx, gz, columnSize, grad, out); return; }
+        double cell = cov.cell, trunk = Math.max(0.75, columnSize * 0.3);
         int ci = (int) Math.floor(gx / cell), cj = (int) Math.floor(gz / cell);
         for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) for (int c2 = 0; c2 < 2; c2++) {
             int i = ci + di, j = cj + dj;
@@ -198,7 +198,7 @@ final class LodTrees {
             double dx = gx + 0.5 - tx, dz = gz + 0.5 - tz;
             double d = Math.sqrt(dx * dx + dz * dz);
             double R = sp.radius * (0.85 + 0.3 * Hash.unit(Hash.mix(h ^ 4)));
-            if (d < 0.75 && height > out.trunkTop) { out.trunkTop = height - (sp.shape == Shape.CONE ? 1 : 2); out.species = sp; }
+            if (d < trunk && height > out.trunkTop) { out.trunkTop = height - (sp.shape == Shape.CONE ? 1 : 2); out.species = sp; }
             if (d >= R) continue;
             int lb, lt;
             double q = d / R;

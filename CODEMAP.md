@@ -894,27 +894,29 @@ Auto-drafted table entries for biomes the table does not list (from the biome's 
 Maps classifier results to biome holders using the compat table (listed + auto-drafted entries). Immutable once built; rebuilt lazily when the table instance changes. Thread-safe.
 <!-- auto -->
 - L19 class `BiomePicker` — Maps classifier results to biome holders using the compat table (listed + auto-drafted entries).
-- L27 record `Candidate`
-- L30 `BiomePicker(table, candidates)`
-- L53 `table()`
-- L55 `holders()`
-- L57 `holder(key)`
-- L61 `entryFor(h)`
-- L68 `roleMult(r)`
-- L72 `dist2(e, t, h)`
-- L77 `pick(r)`
-- L101 — landscape zonation
-- L105 `isForest(h)` — Wooded biome (forest, taiga, jungle, groves...)?
-- L117 `isOpenGrass(h)`
-- L128 `zonate(h, list, r)` — Terrain-driven variety inside a patch: smooth hill/ridge tops of wooded patches become open summit biomes (...
-- L173 `closestOld(list, t, hum)`
-- L190 `closest(list, t, hum, wooded)` — Closest-climate core/variant candidate that is (or is not) wooded.
-- L204 `weighted(list, r, transition, rnd)`
-- L243 `cave(seed, gx, y, gz, depthBelowDatum, tem...)` — Cave biome at a block position (game coords), or null to keep the surface biome.
-- L248 class `CaveSearch` — #cave for many positions of one chunk: keeps the noise cells, the region centres and the last draw.
-- L259 `CaveSearch(seed, temp, hum)`
-- L265 `at(gx, y, gz, depthBelowDatum)`
-- L299 `draw(best, temp, hum)` — Climate-weighted draw (soft): local climate matters, but every cave biome stays possible.
+- L27 class `Candidate`
+- L32 `Candidate(entry, holder)`
+- L37 `has(c, trait)` — Asked per candidate and column, so without a map and without looking at names.
+- L50 `BiomePicker(table, candidates)`
+- L73 `table()`
+- L75 `holders()`
+- L77 `holder(key)`
+- L81 `entryFor(h)`
+- L88 `roleMult(r)`
+- L92 `dist2(e, t, h)`
+- L97 `pick(r)`
+- L121 — landscape zonation
+- L125 `isForest(h)` — Wooded biome (forest, taiga, jungle, groves...)?
+- L137 `isOpenGrass(h)`
+- L148 `zonate(h, list, r)` — Terrain-driven variety inside a patch: smooth hill/ridge tops of wooded patches become open summit biomes (...
+- L191 `closestOld(list, t, hum)`
+- L204 `closest(list, t, hum, wooded)` — Closest-climate core/variant candidate that is (or is not) wooded.
+- L217 `weighted(list, r, transition, rnd)`
+- L256 `cave(seed, gx, y, gz, depthBelowDatum, tem...)` — Cave biome at a block position (game coords), or null to keep the surface biome.
+- L261 class `CaveSearch` — #cave for many positions of one chunk: keeps the noise cells, the region centres and the last draw.
+- L272 `CaveSearch(seed, temp, hum)`
+- L278 `at(gx, y, gz, depthBelowDatum)`
+- L312 `draw(best, temp, hum)` — Climate-weighted draw (soft): local climate matters, but every cave biome stays possible.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/biome/BiomeTable.java`
@@ -1006,7 +1008,8 @@ Block columns for Halcyon's tier-2 LOD: the GeoDhGenerator fill choices (surface
 <!-- auto -->
 - L23 class `LodColumns` — Block columns for renderer LODs outside Distant Horizons (Halcyon's tier 2): the same choices as GeoDhGener...
 - L25 interface `Sink` — Receives the segments of one column, bottom to top (air left out).
-- L44 `fill(gen, x0, z0, step, n, out)` — n x n columns of step blocks from (x0, z0), row-major.
+- L51 `keepRivers(cs, count, step)` — A river narrower than a column falls between the looks and breaks into dots: a column whose middle lies wit...
+- L64 `fill(gen, x0, z0, step, n, out)` — n x n columns of step blocks from (x0, z0), row-major.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/compat/dh/LodRebuild.java`
@@ -1075,7 +1078,7 @@ Tree cover for LODs. Trees sit on a jittered grid (one candidate per cell, kept 
 - L115 `state(id, def)`
 - L123 `classify(h)`
 - L171 class `Column` — Result of a column query (reused per thread).
-- L181 `query(cov, seed, gx, gz, columnSize, factor...)` — Fine detail: trunk/crown slice for the block column at (gx,gz) (ground = surface y).
+- L181 `query(cov, seed, gx, gz, columnSize, factor...)` — Up to columns of 4 blocks: trunk/crown slice for the block column at (gx,gz) (ground = surface y), so a tre...
 - L220 `coarse(cov, dens, seed, gx, gz, columnSize, ...)`
 - L245 `cellLocal(cov, i, j, cell, tx, tz)`
 - L258 `pickSpecies(cov, h)`
@@ -1403,6 +1406,16 @@ Structure variant pools (StructureVariants): the host's site generates one rando
 - L25 `geoforge$variant(self, entry, sm, ra)`
 <!-- /auto -->
 
+### `mod/src/main/java/com/geoforge/mod/mixin/TemplateLoadMixin.java`
+Structure templates load side by side; for LODs thinned out and kept apart; skips a mod's needless upgrade.
+<!-- auto -->
+- L33 class `TemplateLoadMixin` — Structure templates are read and updated to today's format outside the map's lock.
+- L35 `tryLoad(id)`
+- L39 `geoforge$load(id, op)`
+- L65 `geoforge$prepare(tag, cir)` — Brewin' and Chewin' takes every template apart and puts it together again to rename one food item, two thir...
+- L70 `geoforge$names(t)`
+<!-- /auto -->
+
 ### `mod/src/main/java/com/geoforge/mod/mixin/TemplatePieceAccessor.java`
 Accessor: `TemplateStructurePiece` template, place settings, position.
 <!-- auto -->
@@ -1494,23 +1507,34 @@ Reads the fixed start height of jigsaw structures that are not projected onto a 
 ### `mod/src/main/java/com/geoforge/mod/structure/LodStructures.java`
 Real structures for LODs, before their chunks exist.
 <!-- auto -->
-- L42 class `LodStructures` — Real structures for LODs, before their chunks exist.
-- L43 `LodStructures()`
-- L46 class `Foot` — Columns of one structure over its bounding rectangle; top = Integer.MIN_VALUE where it has no block.
-- L50 `Foot(x0, z0, w, d)`
-- L58 `baseAt(x, z)` — Lowest block of the column, Integer.MAX_VALUE if it has none.
-- L59 `put(x, y, z, s)`
-- L69 `foot(p, tm)` — The columns of one piece.
-- L82 `start(overworld)`
-- L83 `stop()`
-- L84 `active()`
-- L87 `gather(x0, z0, x1, z1, step)` — Footprints of the surface structures touching a block rectangle (empty past the given LOD step).
-- L121 `build(lvl, cp)`
-- L148 `piece(p, tm, f)`
-- L177 `flatten(e)`
-- L186 `skip(s)`
-- L192 `template(t, ps, origin, f)`
-- L205 `column(feet, x0, z0, size, mats)` — Column query: [top y, base y] or null, and the top block / the block under it in mats[0] / mats[1].
+- L52 class `LodStructures` — Real structures for LODs, before their chunks exist.
+- L53 `LodStructures()`
+- L56 class `Foot` — Columns of one structure over its bounding rectangle; top = Integer.MIN_VALUE where it has no block.
+- L63 `Foot(x0, z0, w, d)`
+- L71 `at(i)` — Where the column's values are, -1 for a column without blocks.
+- L77 `pack()` — Keeps only the columns that have blocks; nothing can be put in after that.
+- L93 `baseAt(x, z)` — Lowest block of the column, Integer.MAX_VALUE if it has none.
+- L94 `put(x, y, z, s)`
+- L104 `foot(p, tm)` — The columns of one piece.
+- L117 `start(overworld)`
+- L118 `stop()`
+- L119 `active()`
+- L122 `list()` — For checks: every structure kept, as text.
+- L129 `report()` — For timing tools: sites built, time, what is kept.
+- L136 `gather(x0, z0, x1, z1, step)` — Footprints of the surface structures touching a block rectangle (empty past the given LOD step).
+- L139 `gather(x0, z0, x1, z1, step, stop)` — The same, given up (null) between two structures as soon as stop says so.
+- L142 `ready(x0, z0, x1, z1, step)` — The same without building anything: null when a structure here has not been built yet.
+- L144 `find(x0, z0, x1, z1, step, make, stop)`
+- L191 — which sites can hold anything at all
+- L195 class `Look`
+- L202 `fits(lvl, s, c, key)` — Vanilla asks for the biome last, after the first piece and the exact ground: 97 of 100 sites are given up o...
+- L233 `thin(t)` — Leaves of a template just read from its file what an LOD asks for: of every column the two highest blocks a...
+- L273 `build(lvl, cp)`
+- L301 `piece(p, tm, f)`
+- L330 `flatten(e)`
+- L339 `skip(s)`
+- L345 `template(t, ps, origin, f)`
+- L358 `column(feet, x0, z0, size, mats)` — Column query: [top y, base y] or null, and the top block / the block under it in mats[0] / mats[1].
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/structure/StructureBiomes.java`
@@ -1762,39 +1786,40 @@ Geoforge planet generator. Extends NoiseBasedChunkGenerator (made extendable via
 - L140 `createState(lookup, randomState, seed)`
 - L146 — per-thread scratch
 - L149 class `Scratch`
-- L164 `sampler()`
-- L171 `datumAt(gx, gz)`
-- L178 `siteTerrain(gx, gz)` — Surface biome at a game position, or null if no Geoforge world is active.
-- L187 `surfaceBiomeAt(gx, gz)`
-- L196 — dimensions
-- L197 `getMinY()` — ------------------------------------------------------------------ dimensions
-- L198 `getGenDepth()` — ------------------------------------------------------------------ dimensions
-- L199 `getSeaLevel()` — ------------------------------------------------------------------ dimensions
-- L202 `getSpawnHeight(level)`
-- L206 — biomes
-- L208 `createBiomes(randomState, blender, sm, chunk)` — ------------------------------------------------------------------ biomes
-- L264 — terrain fill
-- L270 `fillFromNoise(blender, randomState, sm, chunk)`
-- L352 — surface
-- L354 `buildSurface(region, sm, randomState, chunk)` — ------------------------------------------------------------------ surface
-- L464 `alpineFlowersAndFalls(chunk, cs, m, seed, snow, province, c...)` — Alpine meadows get flowers just below and above the treeline; and where a rock wall drops into a humid vall...
-- L519 — carvers (datum per start chunk)
-- L521 `applyCarvers(region, seed, randomState, biomeManager)` — ------------------------------------------------------------------ carvers (datum per start chunk)
-- L616 `skipCarver(h)`
-- L626 `disableCarver(h, ex)`
-- L632 class `LavaLevel`
-- L640 class `GeoCarvingContext` — Carving context that answers top materials from our surface table instead of vanilla surface rules.
-- L641 `GeoCarvingContext(gen, ra, h, rs)`
-- L646 `topMaterial(Function<BlockPos, biome, chunk, pos,...)`
-- L653 — features & structures with datum
-- L655 `applyBiomeDecoration(level, chunk, sm)` — ------------------------------------------------------------------ features & structures with datum
-- L686 `createStructures(ra, state, sm, chunk, tm)`
-- L696 — heights
-- L698 `getBaseHeight(x, z, type, level, rs)` — ------------------------------------------------------------------ heights
-- L713 `groundAt(x, z)` — First free y over the solid ground / over ground or water (allocation free, no heightmap type).
-- L714 `topAt(x, z)`
-- L717 `getBaseColumn(x, z, level, rs)`
-- L731 `addDebugScreenInfo(list, rs, pos)`
+- L162 `onCoarseGround(what)` — For LODs: whatever asks this generator for heights on this thread meanwhile gets the ground of far tiles (c...
+- L174 `sampler()`
+- L181 `datumAt(gx, gz)`
+- L188 `siteTerrain(gx, gz)` — Surface biome at a game position, or null if no Geoforge world is active.
+- L197 `surfaceBiomeAt(gx, gz)`
+- L206 — dimensions
+- L207 `getMinY()` — ------------------------------------------------------------------ dimensions
+- L208 `getGenDepth()` — ------------------------------------------------------------------ dimensions
+- L209 `getSeaLevel()` — ------------------------------------------------------------------ dimensions
+- L212 `getSpawnHeight(level)`
+- L216 — biomes
+- L218 `createBiomes(randomState, blender, sm, chunk)` — ------------------------------------------------------------------ biomes
+- L274 — terrain fill
+- L280 `fillFromNoise(blender, randomState, sm, chunk)`
+- L362 — surface
+- L364 `buildSurface(region, sm, randomState, chunk)` — ------------------------------------------------------------------ surface
+- L474 `alpineFlowersAndFalls(chunk, cs, m, seed, snow, province, c...)` — Alpine meadows get flowers just below and above the treeline; and where a rock wall drops into a humid vall...
+- L529 — carvers (datum per start chunk)
+- L531 `applyCarvers(region, seed, randomState, biomeManager)` — ------------------------------------------------------------------ carvers (datum per start chunk)
+- L626 `skipCarver(h)`
+- L636 `disableCarver(h, ex)`
+- L642 class `LavaLevel`
+- L650 class `GeoCarvingContext` — Carving context that answers top materials from our surface table instead of vanilla surface rules.
+- L651 `GeoCarvingContext(gen, ra, h, rs)`
+- L656 `topMaterial(Function<BlockPos, biome, chunk, pos,...)`
+- L663 — features & structures with datum
+- L665 `applyBiomeDecoration(level, chunk, sm)` — ------------------------------------------------------------------ features & structures with datum
+- L696 `createStructures(ra, state, sm, chunk, tm)`
+- L706 — heights
+- L708 `getBaseHeight(x, z, type, level, rs)` — ------------------------------------------------------------------ heights
+- L723 `groundAt(x, z)` — First free y over the solid ground / over ground or water (allocation free, no heightmap type).
+- L724 `topAt(x, z)`
+- L727 `getBaseColumn(x, z, level, rs)`
+- L741 `addDebugScreenInfo(list, rs, pos)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/world/GeoCodecs.java`
@@ -1981,8 +2006,8 @@ Dev self-test (-Dgeoforge.selftest=radiusChunks[,centerX,centerZ]): generates a 
 - L735 `dhBench(server)` — DH LOD benchmark (-Dgeoforge.selftest.dhbench=true): time the LOD computation per detail level.
 - L763 `loadAll(server, level, cx, cz, r)` — Request a square of chunks at once and wait for all of them.
 - L777 `fingerprint(level, cx0, cz0, r, file)` — One line per 16x16x16 section that is not all air: position, hash of its blocks, hash of its biomes.
-- L793 `cpuTime()`
-- L797 `run(server)`
+- L794 `cpuTime()`
+- L798 `run(server)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/world/SnowModel.java`
@@ -2016,23 +2041,23 @@ Surface materials per biome (table override -> built-in defaults by biome id/tag
 - L23 `SurfaceBuilder()`
 - L26 record `Spec` — cover: 0 open, 1 conifer forest, 2 broadleaf forest, 3 dry country (ground-cover patches).
 - L41 `spec(h, picker)`
-- L47 `block(id, def)`
-- L52 `build(h, picker)`
-- L94 `column(m, spec, cs, idx, gx, gz, slope, out,...)` — Materials for one column.
-- L102 `column(m, spec, cs, idx, gx, gz, slope, out,...)` — As above, with terrain inputs for the snow model (see SnowModel); the snow score is written to snowOut[0] w...
-- L251 `iceLayer(d, thick, jitter)` — Block of an ice sheet d blocks below its surface: wind-packed snow, then glacier ice, old blue ice at depth.
-- L256 — rock exposures
-- L274 `peakRock(sp)`
-- L277 `hornProvince(gx, gz, seed)` — Palette of the peaks and towers around a place: one rock per group of peaks, with ragged contacts.
-- L287 `rockProvince(lith, hard, arc)` — Rock province of a chunk: 0 limestone, 1 crystalline, 2 schist, 3 volcanic (columnar basalt), 4 chalk.
-- L294 `outcrop(sp, gx, gz, m, hsh)` — Rock of granite tors and inselbergs (red arkose in deserts, grey granite elsewhere, lichen in wet country).
-- L303 `wallRock(province, sp, gx, y, gz, seed, m)` — Rock on an exposed wall: the landform's own rock where it has one, else the province's strata.
-- L314 `polygon(gx, gz, seed)` — Frost-sorted polygons (~5 blocks): 0 = stony trough on the cell border, 1/2 = moss or grass centre.
-- L333 `rock(province, gx, y, gz, seed)` — Bedrock exposed on a cliff or steep wall at (gx, y, gz): folded and tilted beds 2-9 blocks thick, each bed ...
-- L351 `scree(province, h)` — Talus/scree at the foot of rock walls.
-- L358 `band(y, seed)`
-- L364 `temperatureAt(m, gx, y, gz)` — Height-adjusted temperature helper for logging/debug.
-- L368 `lapse()`
+- L48 `block(id, def)`
+- L53 `build(h, picker)`
+- L95 `column(m, spec, cs, idx, gx, gz, slope, out,...)` — Materials for one column.
+- L103 `column(m, spec, cs, idx, gx, gz, slope, out,...)` — As above, with terrain inputs for the snow model (see SnowModel); the snow score is written to snowOut[0] w...
+- L252 `iceLayer(d, thick, jitter)` — Block of an ice sheet d blocks below its surface: wind-packed snow, then glacier ice, old blue ice at depth.
+- L257 — rock exposures
+- L275 `peakRock(sp)`
+- L278 `hornProvince(gx, gz, seed)` — Palette of the peaks and towers around a place: one rock per group of peaks, with ragged contacts.
+- L288 `rockProvince(lith, hard, arc)` — Rock province of a chunk: 0 limestone, 1 crystalline, 2 schist, 3 volcanic (columnar basalt), 4 chalk.
+- L295 `outcrop(sp, gx, gz, m, hsh)` — Rock of granite tors and inselbergs (red arkose in deserts, grey granite elsewhere, lichen in wet country).
+- L304 `wallRock(province, sp, gx, y, gz, seed, m)` — Rock on an exposed wall: the landform's own rock where it has one, else the province's strata.
+- L315 `polygon(gx, gz, seed)` — Frost-sorted polygons (~5 blocks): 0 = stony trough on the cell border, 1/2 = moss or grass centre.
+- L334 `rock(province, gx, y, gz, seed)` — Bedrock exposed on a cliff or steep wall at (gx, y, gz): folded and tilted beds 2-9 blocks thick, each bed ...
+- L352 `scree(province, h)` — Talus/scree at the foot of rock walls.
+- L359 `band(y, seed)`
+- L365 `temperatureAt(m, gx, y, gz)` — Height-adjusted temperature helper for logging/debug.
+- L369 `lapse()`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/world/SurfaceDetails.java`
