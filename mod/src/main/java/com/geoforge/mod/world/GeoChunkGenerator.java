@@ -144,11 +144,17 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
     }
 
     // ------------------------------------------------------------------ per-thread scratch
+    private static final int HEIGHTS = 64;
+
     private static final class Scratch {
         WorldModel model;
         ColumnSampler sampler;
         final BlockState[] mat = new BlockState[2];
         final double[] geo = new double[com.geoforge.core.model.Geology.NF];
+        // the last single columns asked for: a structure start asks for the same few up to five times, each a whole terrain sample
+        final long[] at = new long[HEIGHTS];
+        final int[] ground = new int[HEIGHTS], water = new int[HEIGHTS];
+        final boolean[] known = new boolean[HEIGHTS];
     }
 
     private final ThreadLocal<Scratch> scratch = ThreadLocal.withInitial(Scratch::new);
@@ -158,7 +164,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
     ColumnSampler sampler() {
         WorldModel m = model();
         Scratch s = scratch.get();
-        if (s.model != m) { s.model = m; s.sampler = new ColumnSampler(m, MIN_Y, MIN_Y + HEIGHT); }
+        if (s.model != m) { s.model = m; s.sampler = new ColumnSampler(m, MIN_Y, MIN_Y + HEIGHT); java.util.Arrays.fill(s.known, false); }
         return s.sampler;
     }
 
@@ -691,9 +697,14 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
     @Override
     public int getBaseHeight(int x, int z, Heightmap.Types type, LevelHeightAccessor level, RandomState rs) {
         ColumnSampler cs = sampler();
-        cs.prepare(x, z, 1, 1);
-        int s = cs.surfaceY[0];
-        int w = cs.waterY[0];
+        Scratch c = scratch.get();
+        long at = (long) x << 32 | z & 0xFFFFFFFFL;
+        int i = (x * 31 + z) * 0x9E3779B1 >>> 26;
+        if (!c.known[i] || c.at[i] != at) {
+            cs.prepare(x, z, 1, 1);
+            c.at[i] = at; c.ground[i] = cs.surfaceY[0]; c.water[i] = cs.waterY[0]; c.known[i] = true;
+        }
+        int s = c.ground[i], w = c.water[i];
         if (type == Heightmap.Types.OCEAN_FLOOR_WG || type == Heightmap.Types.OCEAN_FLOOR) return s + 1;
         return (w != ColumnSampler.NO_WATER && w > s ? w : s) + 1;
     }

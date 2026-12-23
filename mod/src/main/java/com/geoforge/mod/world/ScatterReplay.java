@@ -39,6 +39,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * chunk, Meadow's limestone boulders: 128 x 256). The replay throws the same darts (same random sequence, same order) at a map of the
  * positions where the test holds now and where the block would change; the map is kept up to date around every placed block, and when it is
  * empty the rest of the darts cannot change anything. The blocks are the ones the original places.
+ * The window is kept as bits, one row of them per column of blocks and class of block: the test then answers for 64 heights at a time.
  */
 final class ScatterReplay {
     /** Compiled test: matching_blocks = bit test at an offset; negative kinds are combinations. */
@@ -51,10 +52,11 @@ final class ScatterReplay {
     private final int xzMin, xzN, yMin, yN;         // offset = min + nextInt(n)  (patch: nextInt(n) - nextInt(n))
     private final int rXZ, yLo, yHi;                // reach of a dart around its origin
     private final Node test;
-    private final int own;
     private final BlockState place;
     private final List<HolderSet<Block>> sets = new ArrayList<>();
     private int nXZ, nLo, nHi;                      // reach of the test around a position
+    private final Set<Long> looks = new LinkedHashSet<>(List.of(0L));   // the columns it looks at, as offsets (dx << 32 | dz)
+    private final int[] lookX, lookZ;
     private final Map<Block, Integer> masks = new ConcurrentHashMap<>();
     private final PlacedFeature feature;
 
@@ -101,8 +103,9 @@ final class ScatterReplay {
         place = sp.getState(null, BlockPos.ZERO);
         if (place.getBlock() instanceof DoublePlantBlock || !place.isSolid() || outer * (long) inner < 2000) throw new No();
         test = compile(pred);
-        own = own(test);
-        if (sets.size() > 30 || nXZ > 3) throw new No();
+        if (sets.size() > 30 || nXZ > 3 || nHi - nLo > 62) throw new No();
+        lookX = looks.stream().mapToInt(l -> (int) (l >> 32)).toArray();
+        lookZ = looks.stream().mapToInt(Long::intValue).toArray();
     }
 
     private static int constant(CountPlacement c) {
@@ -121,6 +124,7 @@ final class ScatterReplay {
         if (p instanceof MatchingBlocksPredicate m) {
             Vec3i o = m.offset;
             n.kind = MATCH; n.dx = o.getX(); n.dy = o.getY(); n.dz = o.getZ();
+            looks.add((long) n.dx << 32 | n.dz & 0xFFFFFFFFL);
             nXZ = Math.max(nXZ, Math.max(Math.abs(n.dx), Math.abs(n.dz)));
             nLo = Math.min(nLo, n.dy); nHi = Math.max(nHi, n.dy);
             n.bit = -1;
@@ -146,47 +150,83 @@ final class ScatterReplay {
         return v;
     }
 
-    private static final int PLACED = 1 << 31, UNKNOWN = 1 << 30;
+    private static final int PLACED = 1 << 31;
 
     /** Reused per thread: the window of block classes around the chunk, and the open positions. */
     private static final class Win {
-        int[] cls = new int[0];
-        long[] open = new long[0];
-        final int[] top = new int[256], lo = new int[34 * 34], hi = new int[34 * 34];
+        long[] bit = new long[0], open = new long[0];       // [class][column][height / 64], the last class = the block to place itself; [column][height / 64]
+        final int[] top = new int[256], lo = new int[38 * 38], hi = new int[38 * 38], rowLo = new int[32 * 16], rowHi = new int[32 * 16], palette = new int[256];
         final byte[] biome = new byte[256];
         ChunkAccess[] near = new ChunkAccess[9];
-        int side, x0, z0, y0, h, cx, cz, minY, placed;
+        boolean read;
+        int side, x0, z0, y0, h, words, cx, cz, minY, placed;
     }
     private static final ThreadLocal<Win> WIN = ThreadLocal.withInitial(Win::new);
 
-    private int cls(Win w, int x, int y, int z) {
-        int i = ((z - w.z0) * w.side + (x - w.x0)) * w.h + (y - w.y0), c = w.cls[i];
-        if (c != UNKNOWN) return c;
-        ChunkAccess ch = w.near[((z >> 4) - w.cz + 1) * 3 + (x >> 4) - w.cx + 1];
-        LevelChunkSection sec = ch.getSections()[y - w.minY >> 4];
-        return w.cls[i] = mask(sec.getBlockState(x & 15, y & 15, z & 15));
-    }
-
-    /** Classes the block itself must have for the test to be able to hold (0 = anything): all alternatives name it. */
-    private static int own(Node n) {
-        if (n.kind == MATCH) return n.dx == 0 && n.dy == 0 && n.dz == 0 ? 1 << n.bit : 0;
-        if (n.kind == ALL) { for (Node s : n.sub) { int m = own(s); if (m != 0) return m; } return 0; }
-        if (n.kind == ANY) { int m = 0; for (Node s : n.sub) { int o = own(s); if (o == 0) return 0; m |= o; } return m; }
-        return 0;
-    }
-
-    private boolean open(Win w, int x, int y, int z) {
-        int c = cls(w, x, y, z);
-        return c >= 0 && (own == 0 || (c & own) != 0) && holds(test, w, x, y, z);
-    }
-
-    private boolean holds(Node n, Win w, int x, int y, int z) {
-        switch (n.kind) {
-            case MATCH: return (cls(w, x + n.dx, y + n.dy, z + n.dz) >>> n.bit & 1) != 0;
-            case ALL: for (Node s : n.sub) if (!holds(s, w, x, y, z)) return false; return true;
-            case ANY: for (Node s : n.sub) if (holds(s, w, x, y, z)) return true; return false;
-            default: return !holds(n.sub[0], w, x, y, z);
+    /** Reads the blocks of the window into its bits. */
+    private void read(Win w) {
+        int classes = sets.size() + 1, cols = w.side * w.side;
+        Arrays.fill(w.bit, 0, classes * cols * w.words, 0L);
+        for (int z = w.z0; z < w.z0 + w.side; z = (z | 15) + 1) for (int x = w.x0; x < w.x0 + w.side; x = (x | 15) + 1) {
+            LevelChunkSection[] secs = w.near[((z >> 4) - w.cz + 1) * 3 + (x >> 4) - w.cx + 1].getSections();
+            int x1 = Math.min(x | 15, w.x0 + w.side - 1), z1 = Math.min(z | 15, w.z0 + w.side - 1);
+            for (int y = w.y0; y < w.y0 + w.h; y = (y - w.minY | 15) + w.minY + 1) {
+                LevelChunkSection sec = secs[y - w.minY >> 4];
+                int ly0 = y - w.minY & 15, ly1 = Math.min(15, w.y0 + w.h - 1 - y + ly0), at = y - ly0 - w.y0;
+                var data = sec.getStates().data;
+                var ids = data.storage();
+                int bits = ids.getBits();
+                if (bits == 0) {                                          // one block throughout
+                    int c = mask(data.palette().valueFor(0));
+                    if (c != 0) for (int zz = z; zz <= z1; zz++) for (int xx = x; xx <= x1; xx++) for (int yy = ly0; yy <= ly1; yy++) put(w, (zz - w.z0) * w.side + xx - w.x0, at + yy, c);
+                    continue;
+                }
+                int[] palette = w.palette;
+                Arrays.fill(palette, UNKNOWN);
+                for (int yy = ly0; yy <= ly1; yy++) for (int zz = z; zz <= z1; zz++) for (int xx = x; xx <= x1; xx++) {
+                    int c;
+                    if (bits > 8) c = mask(sec.getBlockState(xx & 15, yy, zz & 15));
+                    else {
+                        int id = ids.get(yy << 8 | (zz & 15) << 4 | xx & 15);
+                        c = palette[id];
+                        if (c == UNKNOWN) palette[id] = c = mask(data.palette().valueFor(id));
+                    }
+                    if (c != 0) put(w, (zz - w.z0) * w.side + xx - w.x0, at + yy, c);
+                }
+            }
         }
+    }
+
+    private static final int UNKNOWN = 1 << 30;
+
+    /** Adds the classes c to the block at height y (from the window's floor) of column q. */
+    private void put(Win w, int q, int y, int c) {
+        int cols = w.side * w.side, i = q * w.words + (y >> 6);
+        long b = 1L << y;
+        if (c < 0) { w.bit[sets.size() * cols * w.words + i] |= b; c &= ~PLACED; }
+        for (; c != 0; c &= c - 1) w.bit[Integer.numberOfTrailingZeros(c) * cols * w.words + i] |= b;
+    }
+
+    /** 64 bits of a row, from height y on. */
+    private static long bits(long[] a, int row, int y) {
+        int i = row + (y >> 6), s = y & 63;
+        return s == 0 ? a[i] : a[i] >>> s | a[i + 1] << 64 - s;
+    }
+
+    /** The test for the 64 heights from y on of column q, one bit each. */
+    private long holds(Node n, Win w, int q, int y) {
+        switch (n.kind) {
+            case MATCH: return bits(w.bit, (n.bit * w.side * w.side + q + n.dz * w.side + n.dx) * w.words, y + n.dy);
+            case ALL: { long m = -1L; for (Node s : n.sub) if ((m &= holds(s, w, q, y)) == 0) return 0; return m; }
+            case ANY: { long m = 0; for (Node s : n.sub) if ((m |= holds(s, w, q, y)) == -1L) return m; return m; }
+            default: return ~holds(n.sub[0], w, q, y);
+        }
+    }
+
+    /** Where the block would be placed and change something, for the n (up to 64) heights from y on of column q. */
+    private long open(Win w, int q, int y, int n) {
+        long m = ~bits(w.bit, (sets.size() * w.side * w.side + q) * w.words, y) & (n >= 64 ? -1L : (1L << n) - 1);
+        return m == 0 ? 0 : m & holds(test, w, q, y);
     }
 
     /** Runs the feature for the chunk at origin; false = not possible here, run the original. */
@@ -195,7 +235,7 @@ final class ScatterReplay {
         double prev = FeatureBudget.enter(feature, level), budget = FeatureBudget.current();
         FeatureBudget.set(prev);
         Win w = WIN.get();
-        w.placed = 0; w.h = 0;
+        w.placed = 0; w.h = 0; w.read = false;
         int bx = origin.getX(), bz = origin.getZ(), m = rXZ + nXZ;
         w.cx = bx >> 4; w.cz = bz >> 4; w.minY = level.getMinBuildHeight();
         ChunkAccess c = level.getChunk(w.cx, w.cz);
@@ -204,11 +244,12 @@ final class ScatterReplay {
         int y0 = lo + yLo + nLo, y1 = hi + yHi + nHi;
         if (y0 < w.minY || y1 >= level.getMaxBuildHeight()) return false;
         w.side = 16 + 2 * m; w.x0 = bx - m; w.z0 = bz - m; w.y0 = y0; w.h = y1 - y0 + 1;
-        int cells = w.side * w.side * w.h;
+        int cells = w.side * w.side * w.h, cols = w.side * w.side;
+        w.words = (w.h >> 6) + 3;                                       // reading 64 heights at a time runs over the top
         if (cells > 1 << 20) return false;                             // a 1000 block wall
-        if (w.cls.length < cells) { w.cls = new int[cells]; w.open = new long[(cells >> 6) + 1]; }
-        Arrays.fill(w.cls, 0, cells, UNKNOWN);
-        Arrays.fill(w.open, 0, (cells >> 6) + 1, 0L);
+        if (w.bit.length < (sets.size() + 1) * cols * w.words) w.bit = new long[(sets.size() + 1) * cols * w.words];
+        if (w.open.length < cols * w.words) w.open = new long[cols * w.words];
+        Arrays.fill(w.open, 0, cols * w.words, 0L);
         for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) w.near[(dz + 1) * 3 + dx + 1] = level.getChunk(w.cx + dx, w.cz + dz);
         // the biome filter, per column
         boolean any = false;
@@ -219,27 +260,42 @@ final class ScatterReplay {
             any |= ok;
         }
         if (!any) return true;
+        read(w);
+        w.read = true;
         // where darts can land: per column the heights reached from the columns around it
-        int left = 0;
-        for (int z = bz - rXZ; z < bz + 16 + rXZ; z++) for (int x = bx - rXZ; x < bx + 16 + rXZ; x++) {
+        // (lowest and highest along x first, then along z: the same as over the whole square)
+        int left = 0, wide = 16 + 2 * rXZ;
+        for (int zz = 0; zz < 16; zz++) for (int x = 0; x < wide; x++) {
             int a = Integer.MAX_VALUE, b = Integer.MIN_VALUE;
-            for (int zz = Math.max(bz, z - rXZ); zz <= Math.min(bz + 15, z + rXZ); zz++) for (int xx = Math.max(bx, x - rXZ); xx <= Math.min(bx + 15, x + rXZ); xx++) {
-                int k = (zz - bz) * 16 + xx - bx;
+            for (int xx = Math.max(0, x - 2 * rXZ); xx <= Math.min(15, x); xx++) {
+                int k = zz * 16 + xx;
                 if (w.biome[k] == 0) continue;
                 a = Math.min(a, w.top[k] + yLo); b = Math.max(b, w.top[k] + yHi);
             }
+            w.rowLo[zz * wide + x] = a; w.rowHi[zz * wide + x] = b;
+        }
+        for (int z = bz - rXZ; z < bz + 16 + rXZ; z++) for (int x = bx - rXZ; x < bx + 16 + rXZ; x++) {
+            int a = Integer.MAX_VALUE, b = Integer.MIN_VALUE;
+            for (int zz = Math.max(bz, z - rXZ); zz <= Math.min(bz + 15, z + rXZ); zz++) {
+                int k = (zz - bz) * wide + x - bx + rXZ;
+                a = Math.min(a, w.rowLo[k]); b = Math.max(b, w.rowHi[k]);
+            }
             int q = (z - w.z0) * w.side + (x - w.x0);
             w.lo[q] = a; w.hi[q] = b;
-            for (int y = a; y <= b; y++) if (open(w, x, y, z)) {
-                int i = q * w.h + (y - y0);
-                w.open[i >> 6] |= 1L << i;
-                left++;
+            for (int y = a; y <= b; y += 64) {
+                long o = open(w, q, y - y0, b - y + 1);
+                if (o == 0) continue;
+                left += Long.bitCount(o);
+                int i = q * w.words + (y - y0 >> 6), sh = y - y0 & 63;
+                w.open[i] |= o << sh;
+                if (sh != 0) w.open[i + 1] |= o >>> 64 - sh;
             }
         }
         if (left == 0) return true;
         Xoroshiro128PlusPlus g = xo.randomNumberGenerator;
         long s0 = g.seedLo, s1 = g.seedHi;
         final int xzN = this.xzN, yN = this.yN, draws = patch ? 6 : 3, yDraws = patch ? 0b001100 : 0b010;
+        final long xzM = Long.divideUnsigned(-1L, xzN) + 1, yM = Long.divideUnsigned(-1L, yN) + 1;       // 2^64 / n rounded up: bits / n is the high half of bits * this, exactly
         int d0 = 0, d1 = 0, d2 = 0, d3 = 0, d4 = 0, d5 = 0;
         int outer = this.outer;
         long r;
@@ -262,12 +318,13 @@ final class ScatterReplay {
             }
             for (int t = 0; t < inner; t++) {
                 for (int q = 0; q < draws; q++) {
-                    int n = (yDraws >> q & 1) != 0 ? yN : xzN, v;
+                    boolean up = (yDraws >> q & 1) != 0;
+                    int n = up ? yN : xzN, v;
                     while (true) {                                           // BitRandomSource.nextInt
                         r = Long.rotateLeft(s0 + s1, 17) + s0; s1 ^= s0; s0 = Long.rotateLeft(s0, 49) ^ s1 ^ (s1 << 21); s1 = Long.rotateLeft(s1, 28);
                         int bits = (int) (r >>> 33);
                         if ((n & n - 1) == 0) { v = (int) ((long) n * bits >> 31); break; }
-                        v = bits % n;
+                        v = bits - n * (int) Math.unsignedMultiplyHigh(bits, up ? yM : xzM);           // bits % n
                         if (bits - v + (n - 1) >= 0) break;
                     }
                     switch (q) { case 0 -> d0 = v; case 1 -> d1 = v; case 2 -> d2 = v; case 3 -> d3 = v; case 4 -> d4 = v; default -> d5 = v; }
@@ -275,13 +332,14 @@ final class ScatterReplay {
                 int x, y, z;
                 if (patch) { x = px + d0 - d1; y = py + d2 - d3; z = pz + d4 - d5; }
                 else { x = px + xzMin + d0; y = py + yMin + d1; z = pz + xzMin + d2; }
-                int i = ((z - w.z0) * w.side + (x - w.x0)) * w.h + (y - y0);
-                if ((w.open[i >> 6] >>> i & 1) == 0) continue;
+                int i = (z - w.z0) * w.side + (x - w.x0), up = y - y0;
+                if ((w.open[i * w.words + (up >> 6)] >>> up & 1) == 0) continue;
                 p.set(x, y, z);
                 if (!place.canSurvive(level, p)) continue;
                 if (!CHECK) level.setBlock(p, place, 2);
                 w.placed++;
-                w.cls[i] = mask(place);
+                for (int u = 0; u <= sets.size(); u++) w.bit[(u * cols + i) * w.words + (up >> 6)] &= ~(1L << up);
+                put(w, i, up, mask(place));
                 left += update(w, x, y, z);
                 if (left == 0) return true;
             }
@@ -303,10 +361,11 @@ final class ScatterReplay {
         Win w = WIN.get();
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         long bad = 0;
-        for (int i = 0; i < w.side * w.side * w.h; i++) {
-            if (w.cls[i] == UNKNOWN) continue;
-            int q = i / w.h;
-            if (mask(level.getBlockState(p.set(w.x0 + q % w.side, w.y0 + i % w.h, w.z0 + q / w.side))) != w.cls[i]) bad++;
+        int cols = w.side * w.side;
+        if (w.h > 0 && w.read) for (int i = 0; i < cols * w.h; i++) {
+            int q = i / w.h, y = i % w.h, c = 0;
+            for (int k = 0; k <= sets.size(); k++) if ((w.bit[(k * cols + q) * w.words + (y >> 6)] >>> y & 1) != 0) c |= k == sets.size() ? PLACED : 1 << k;
+            if (mask(level.getBlockState(p.set(w.x0 + q % w.side, w.y0 + y, w.z0 + q / w.side))) != c) bad++;
         }
         WRONG.addAndGet(bad); PLACED_N.addAndGet(w.placed); CHECKED.incrementAndGet();
         return true;
@@ -315,17 +374,19 @@ final class ScatterReplay {
     /** Tests the positions again that look at (x,y,z); returns the change in open positions. */
     private int update(Win w, int x, int y, int z) {
         int d = 0;
-        for (int zz = z - nXZ; zz <= z + nXZ; zz++) for (int xx = x - nXZ; xx <= x + nXZ; xx++) {
-            int cz = zz - w.z0, cx = xx - w.x0;
+        for (int l = 0; l < lookX.length; l++) {
+            int cz = z - lookZ[l] - w.z0, cx = x - lookX[l] - w.x0;
             if (cx < nXZ || cz < nXZ || cx >= w.side - nXZ || cz >= w.side - nXZ) continue;
             int q = cz * w.side + cx;
-            for (int yy = Math.max(w.lo[q], y - nHi); yy <= Math.min(w.hi[q], y - nLo); yy++) {
-                int i = q * w.h + (yy - w.y0);
-                boolean was = (w.open[i >> 6] >>> i & 1) != 0, now = open(w, xx, yy, zz);
-                if (was == now) continue;
-                w.open[i >> 6] ^= 1L << i;
-                d += now ? 1 : -1;
-            }
+            if (w.hi[q] < w.lo[q]) continue;                         // out of reach of every dart
+            int a = Math.max(w.lo[q], y - nHi), n = Math.min(w.hi[q], y - nLo) - a + 1;
+            if (n <= 0) continue;
+            int at = a - w.y0, i = q * w.words + (at >> 6), sh = at & 63;
+            long now = open(w, q, at, n), was = bits(w.open, q * w.words, at) & (1L << n) - 1, flip = now ^ was;
+            if (flip == 0) continue;
+            w.open[i] ^= flip << sh;
+            if (sh != 0) w.open[i + 1] ^= flip >>> 64 - sh;
+            d += Long.bitCount(now) - Long.bitCount(was);
         }
         return d;
     }

@@ -183,17 +183,17 @@ public final class ErosionField {
     }
 
     private static final int RADIUS = 2;
-    private static final int[] BR_DX, BR_DZ;
+    private static final int[] BR_DX, BR_DZ, BR_AT;           // offsets, and the same as distances in the array
     private static final float[] BR_W;
     static {
         int n = 0;
         for (int z = -RADIUS; z <= RADIUS; z++) for (int x = -RADIUS; x <= RADIUS; x++) if (x * x + z * z <= RADIUS * RADIUS) n++;
-        BR_DX = new int[n]; BR_DZ = new int[n]; BR_W = new float[n];
+        BR_DX = new int[n]; BR_DZ = new int[n]; BR_AT = new int[n]; BR_W = new float[n];
         int i = 0; float tot = 0;
         for (int z = -RADIUS; z <= RADIUS; z++) for (int x = -RADIUS; x <= RADIUS; x++) {
             double d = Math.sqrt(x * x + z * z);
             if (d > RADIUS) continue;
-            BR_DX[i] = x; BR_DZ[i] = z; BR_W[i] = (float) (1 - d / (RADIUS + 0.5)); tot += BR_W[i]; i++;
+            BR_DX[i] = x; BR_DZ[i] = z; BR_AT[i] = z * N + x; BR_W[i] = (float) (1 - d / (RADIUS + 0.5)); tot += BR_W[i]; i++;
         }
         for (int k = 0; k < n; k++) BR_W[k] /= tot;
     }
@@ -245,7 +245,14 @@ public final class ErosionField {
                     deposit(h, k, fx, fz, amt);
                 } else {
                     double amt = Math.min((cap - sed) * erodeRate * str, -dh);
-                    for (int b = 0; b < BR_W.length; b++) {
+                    if (i >= RADIUS && j >= RADIUS && i < N - RADIUS && j < N - RADIUS) for (int b = 0; b < BR_AT.length; b++) {
+                        int kb = k + BR_AT[b];
+                        double w = amt * BR_W[b];
+                        double take = h[kb] < w ? Math.max(0, h[kb]) : w;
+                        h[kb] -= take;
+                        sed += take;
+                    }
+                    else for (int b = 0; b < BR_W.length; b++) {          // at the rim
                         int xx = i + BR_DX[b], zz = j + BR_DZ[b];
                         if (xx < 0 || zz < 0 || xx >= N || zz >= N) continue;
                         int kb = zz * N + xx;

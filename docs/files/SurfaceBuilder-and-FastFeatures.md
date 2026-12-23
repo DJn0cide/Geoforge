@@ -15,7 +15,8 @@ column; returns false on global palettes). Budgets: `FeatureBudget`, `PlacementL
 Exact replay of random-scatter features (Nature's Spirit cliffs, Meadow limestone boulders: tens of thousands of random tries each).
 Draws the same random numbers as the original against a map of the positions that are still open, and stops when none is left.
 Same blocks as the original; check with `-PscatterCheck` (runs both, logs the difference), switch off with `-PnoScatterReplay`.
-`own` = classes the block itself must have, tested before the full condition.
+The window is stored as bits, a row per column and block class, so the test answers for 64 heights at once (`holds`, `open`); after a placed
+block only the columns the test reads are looked at again (`lookX`, `lookZ`).
 
 ## Roads (`Roads.java`)
 Links between settlements are cached per grid cell (`LINKS`, `NEAR`); a chunk only tests the road segments within 4 blocks of it.
