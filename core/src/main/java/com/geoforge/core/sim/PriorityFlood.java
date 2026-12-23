@@ -25,8 +25,7 @@ public final class PriorityFlood {
     public int receiver(int i) {
         byte d = rcvDir[i];
         if (d >= NONE) return -1;
-        int x = i % w + DX[d], z = i / w + DZ[d];
-        return z * w + x;
+        return i + DZ[d] * w + DX[d];
     }
 
     public interface OutletTest { boolean isOutlet(int index, int key); }
@@ -61,7 +60,7 @@ public final class PriorityFlood {
         // seed outlets
         int cur = Integer.MAX_VALUE;
         for (int i = 0; i < n; i++) {
-            int x = i % w, z = i / w;
+            int z = i / w, x = i - z * w;
             boolean border = x == 0 || z == 0 || x == w - 1 || z == h - 1;
             if (border || outlet.isOutlet(i, fill[i])) {
                 dir[i] = NONE;
@@ -74,6 +73,8 @@ public final class PriorityFlood {
         }
         if (cur == Integer.MAX_VALUE) cur = nb; // nothing seeded (cannot happen: border)
 
+        final int[] step = new int[8];                 // a neighbour's distance in the arrays, for cells off the border
+        for (int d = 0; d < 8; d++) step[d] = DZ[d] * w + DX[d];
         while (true) {
             int c;
             if (pitSize > 0) {
@@ -87,12 +88,15 @@ public final class PriorityFlood {
                 head[cur] = next[c];
             }
             order[orderLen++] = c;
-            int cx = c % w, cz = c / w;
+            int cz = c / w, cx = c - cz * w;
+            boolean inside = cx > 0 && cz > 0 && cx < w - 1 && cz < h - 1;
             int fc = fill[c];
             for (int d = 0; d < 8; d++) {
-                int x = cx + DX[d], z = cz + DZ[d];
-                if (x < 0 || z < 0 || x >= w || z >= h) continue;
-                int j = z * w + x;
+                if (!inside) {
+                    int x = cx + DX[d], z = cz + DZ[d];
+                    if (x < 0 || z < 0 || x >= w || z >= h) continue;
+                }
+                int j = c + step[d];
                 if (dir[j] != UNSET) continue;
                 dir[j] = (byte) ((d + 4) & 7); // points back to c
                 if (fill[j] <= fc) {

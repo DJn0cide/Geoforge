@@ -125,17 +125,21 @@ public final class L0Sim {
         plateId = new short[n];
         bdist = new float[n];
         final short[] nbId = new short[n];
+        final double[] inv = new double[plates.length];                          // a shade below 1 / weight: for a lower bound of the distance
+        for (int p = 0; p < plates.length; p++) inv[p] = (1 - 1e-12) / plates[p].weight;
         par(h, j -> {
+            Noise.Cells cells = new Noise.Cells(10);
             double z = cz(j);
             for (int i = 0; i < w; i++) {
                 double x = cx(i);
-                double wx = x + wa * Noise.fbm(sw1, x / wl, z / wl, 5);
-                double wz = z + wa * Noise.fbm(sw2, x / wl, z / wl, 5);
+                double wx = x + wa * cells.fbm(0, sw1, x / wl, z / wl, 5);
+                double wz = z + wa * cells.fbm(5, sw2, x / wl, z / wl, 5);
                 double d1 = Double.MAX_VALUE, d2 = Double.MAX_VALUE;
                 int p1 = 0, p2 = 0;
                 for (int p = 0; p < plates.length; p++) {
                     Plate pl = plates[p];
                     double dx = wx - pl.cx, dz = wz - pl.cz;
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) * inv[p] + pl.bias > d2 + 1e-6 * Math.abs(d2)) continue;          // no nearer than the two found
                     double d = Math.sqrt(dx * dx + dz * dz) / pl.weight + pl.bias;
                     if (d < d1) { d2 = d1; p2 = p1; d1 = d; p1 = p; }
                     else if (d < d2) { d2 = d; p2 = p; }
@@ -212,6 +216,7 @@ public final class L0Sim {
         int pr = Math.max(1, (int) Math.round(0.22 * spacing / cs));
         boxBlur(pull, pr); boxBlur(pull, pr);
         par(h, j -> {
+            Noise.Cells cells = new Noise.Cells(35);
             double z = cz(j);
             double lat = 90.0 - 180.0 * z / s.mapHeight();
             double capN = Noise.smoothstep(66, 80, lat), capS = Noise.smoothstep(66, 80, -lat);
@@ -221,37 +226,38 @@ public final class L0Sim {
                 Plate p1 = plates[plateId[k]];
                 // continents: stretched and torn by two levels of domain warp (no round blobs), with energy at the scale of
                 // peninsulas, gulfs and inland seas, a tectonic grain (long capes, island strings) and the plates' own type
-                double wx1 = 0.4 * spacing * Noise.fbm(scw, x / (1.5 * spacing), z / (1.5 * spacing), 3);
-                double wz1 = 0.4 * spacing * Noise.fbm(scw ^ 0x1L, x / (1.5 * spacing), z / (1.5 * spacing), 3);
+                double wx1 = 0.4 * spacing * cells.fbm(0, scw, x / (1.5 * spacing), z / (1.5 * spacing), 3);
+                double wz1 = 0.4 * spacing * cells.fbm(3, scw ^ 0x1L, x / (1.5 * spacing), z / (1.5 * spacing), 3);
                 double xa = x + wx1, za = z + wz1;
                 // raggedness varies by region: compact continents (Africa, Australia) and torn ones (Europe, Indonesia)
-                double rg = Noise.smoothstep(-0.35, 0.35, Noise.fbm(srag, x / (2.2 * spacing), z / (2.2 * spacing), 2));
+                double rg = Noise.smoothstep(-0.35, 0.35, cells.fbm(6, srag, x / (2.2 * spacing), z / (2.2 * spacing), 2));
                 double wa2 = (0.03 + 0.13 * rg) * spacing;
-                double xb = xa + wa2 * Noise.fbm(scw ^ 0x2L, xa / (0.4 * spacing), za / (0.4 * spacing), 3);
-                double zb = za + wa2 * Noise.fbm(scw ^ 0x3L, xa / (0.4 * spacing), za / (0.4 * spacing), 3);
+                double xb = xa + wa2 * cells.fbm(8, scw ^ 0x2L, xa / (0.4 * spacing), za / (0.4 * spacing), 3);
+                double zb = za + wa2 * cells.fbm(11, scw ^ 0x3L, xa / (0.4 * spacing), za / (0.4 * spacing), 3);
                 // the plate's own type pulls the crust up or down, fading towards its edges (coasts follow the noise, never the
                 // outline of a plate cell)
                 // which plates carry continents sets the big picture (a few large landmasses, open oceans); towards a border
                 // the pull blends with the neighbour's, so two continental plates join and a fragment's outline never shows
                 double bias = pull[k];
                 double raw = 0.5 + bias
-                        + 0.34 * Noise.fbm(sc, xb / (1.1 * spacing), zb / (1.1 * spacing), 4)
-                        + (0.1 + 0.24 * rg) * Noise.fbm(sc + 2, xb / (0.32 * spacing), zb / (0.32 * spacing), 4)
-                        + (0.04 + 0.08 * rg) * Noise.fbm(sc + 1, xb / (0.09 * spacing), zb / (0.09 * spacing), 4)
-                        + (0.04 + 0.08 * rg) * (Noise.ridged(sc + 3, xb / (0.2 * spacing), zb / (0.2 * spacing), 3) - 0.5);
+                        + 0.34 * cells.fbm(14, sc, xb / (1.1 * spacing), zb / (1.1 * spacing), 4)
+                        + (0.1 + 0.24 * rg) * cells.fbm(18, sc + 2, xb / (0.32 * spacing), zb / (0.32 * spacing), 4)
+                        + (0.04 + 0.08 * rg) * cells.fbm(22, sc + 1, xb / (0.09 * spacing), zb / (0.09 * spacing), 4)
+                        + (0.04 + 0.08 * rg) * (cells.ridged(26, sc + 3, xb / (0.2 * spacing), zb / (0.2 * spacing), 3) - 0.5);
                 // the map's east and west edges are open ocean: land tapers off into it instead of being cut by the edge
                 double ex = Math.min(x, s.mapWidth() - x) / s.mapWidth()
-                        + 0.05 * Noise.fbm(scw ^ 0xED6EL, x / (0.35 * spacing), z / (0.35 * spacing), 3);   // a ragged, not straight, margin
+                        + 0.05 * cells.fbm(29, scw ^ 0xED6EL, x / (0.35 * spacing), z / (0.35 * spacing), 3);   // a ragged, not straight, margin
                 // a gentle pull over a wide band: the coast near the edge comes from the continents' own noise, not from a line
                 raw -= 0.55 * Noise.smoothstep(0.2, 0.0, ex);
                 rawA[k] = (float) raw;
                 // freeboard: continental crust does not all stand above the sea - low platforms are flooded as shallow seas
                 // (Hudson Bay, the Baltic, the North Sea, the Sunda shelf)
-                freeA[k] = (float) Noise.fbm(sfree, xb / (0.45 * spacing), zb / (0.45 * spacing), 3);
+                freeA[k] = (float) cells.fbm(32, sfree, xb / (0.45 * spacing), zb / (0.45 * spacing), 3);
             }
         });
         final float crustT = percentileLevel(rawA, Math.min(0.95, s.landFraction() * 1.18));
         par(h, j -> {
+            Noise.Cells cells = new Noise.Cells(17);
             double z = cz(j);
             double lat = 90.0 - 180.0 * z / s.mapHeight();
             double capN = Noise.smoothstep(66, 80, lat), capS = Noise.smoothstep(66, 80, -lat);
@@ -266,18 +272,18 @@ public final class L0Sim {
                 double free = 18 + 120 * Noise.smoothstep(0.0, 0.12, rawA[k] - crustT) + 22 * freeA[k];
                 crustC[k] = (float) c;
                 double base = Noise.lerp(-560.0, free, c);
-                base += c * 70.0 * Noise.fbm(srel, x / (0.18 * spacing), z / (0.18 * spacing), 5);
+                base += c * 70.0 * cells.fbm(0, srel, x / (0.18 * spacing), z / (0.18 * spacing), 5);
                 // boundary interaction
                 double dkm = bdist[k] * 0.008;
                 // orogen width along strike: narrow sharp ranges (Pyrenees) .. broad ones with internal valleys (Alps)
-                double wv = 0.6 + 0.8 * Noise.smoothstep(-0.45, 0.45, Noise.fbm(swid, x / (0.22 * spacing), z / (0.22 * spacing), 3));
+                double wv = 0.6 + 0.8 * Noise.smoothstep(-0.45, 0.45, cells.fbm(5, swid, x / (0.22 * spacing), z / (0.22 * spacing), 3));
                 double nx = p2.cx - p1.cx, nz = p2.cz - p1.cz;
                 double nl = Math.sqrt(nx * nx + nz * nz);
                 if (nl > 0) { nx /= nl; nz /= nl; }
                 double dvx = p1.vx - p2.vx, dvz = p1.vz - p2.vz;
                 double conv = dvx * nx + dvz * nz;
                 double shear = Math.abs(dvx * nz - dvz * nx);
-                double seg = 0.55 + 0.45 * Noise.fbm(sseg, x / (0.10 * spacing), z / (0.10 * spacing), 4);
+                double seg = 0.55 + 0.45 * cells.fbm(8, sseg, x / (0.10 * spacing), z / (0.10 * spacing), 4);
                 seg = Math.max(0.15, seg);
                 boolean c1 = p1.continental, c2 = p2.continental;
                 double u = 0, up = 0, arc = 0, rift = 0;
@@ -296,7 +302,7 @@ public final class L0Sim {
                         // longitudinal furrow splitting broad ranges into parallel chains (the Valais / Rhone-Rhine
                         // trough between the Bernese and Pennine Alps); present along parts of the strike only
                         if (older && wv > 0.9) {
-                            double fz = Noise.smoothstep(0.0, 0.35, Noise.fbm(swid ^ 0x5L, x / (0.15 * spacing), z / (0.15 * spacing), 2));
+                            double fz = Noise.smoothstep(0.0, 0.35, cells.fbm(12, swid ^ 0x5L, x / (0.15 * spacing), z / (0.15 * spacing), 2));
                             core *= 1 - 0.42 * fz * Noise.smoothstep(0.9, 1.2, wv) * Noise.gauss(dkm - 30 * wv, 11 * wv);
                         }
                         // a broad apron (foothills, forelands rising over hundreds of km) under the steep core
@@ -317,7 +323,7 @@ public final class L0Sim {
                             up = cv * seg * 560.0 * Noise.gauss(dkm - 110, 45); arc = cv * Noise.gauss(dkm - 110, 90);
                             // island arcs (Japan, the Aleutians, the Lesser Antilles): the arc builds crust of its own, a
                             // string of volcanic islands broken by straits
-                            double isl = cv * Noise.gauss(dkm - 110, 35) * Noise.smoothstep(-0.1, 0.35, Noise.fbm(sarc, x / (0.06 * spacing), z / (0.06 * spacing), 3));
+                            double isl = cv * Noise.gauss(dkm - 110, 35) * Noise.smoothstep(-0.1, 0.35, cells.fbm(14, sarc, x / (0.06 * spacing), z / (0.06 * spacing), 3));
                             if (isl > 0.05) { c = Math.max(c, Noise.smoothstep(0.1, 0.5, isl)); crustC[k] = (float) c; base = Noise.lerp(-560.0, free, c); }
                         }
                     }
@@ -357,19 +363,20 @@ public final class L0Sim {
         final double mh = s.mountainHeight();
         final double widen = Math.sqrt(Math.max(1, s.worldScale()));
         par(h, j -> {
+            Noise.Cells cells = new Noise.Cells(12);
             double z = cz(j);
             for (int i = 0; i < w; i++) {
                 double x = cx(i);
                 int k = j * w + i;
                 double c = crustC[k];
                 double dkm = bdist[k] * 0.008 / widen; // ranges widen with the world scale so they do not become walls
-                double cr = c * Noise.smoothstep(0.05, 0.35, Noise.fbm(sk, x / (0.5 * spacing), z / (0.5 * spacing), 3))
+                double cr = c * Noise.smoothstep(0.05, 0.35, cells.fbm(0, sk, x / (0.5 * spacing), z / (0.5 * spacing), 3))
                         * Noise.smoothstep(350, 900, dkm);
                 cratonF[k] = (float) cr;
-                double ridge = Noise.ridged(so, x / (0.32 * spacing), z / (0.32 * spacing), 4);
+                double ridge = cells.ridged(3, so, x / (0.32 * spacing), z / (0.32 * spacing), 4);
                 double old = c * (1 - cr) * Math.max(0, ridge - 0.66) / 0.34;
                 double oldU = 300.0 * old * mh;
-                double detail = 55.0 * Noise.fbm(sd, x / (0.05 * spacing), z / (0.05 * spacing), 5) * c * (1 - 0.7 * cr);
+                double detail = 55.0 * cells.fbm(7, sd, x / (0.05 * spacing), z / (0.05 * spacing), 5) * c * (1 - 0.7 * cr);
                 elev[k] += (float) (oldU + detail);
                 uplift[k] += (float) (oldU * 0.5);
                 double g = 0.85 * arcF[k] + 0.9 * riftF[k] + 0.35 * Noise.gauss(dkm, 250) - 0.5 * cr;
