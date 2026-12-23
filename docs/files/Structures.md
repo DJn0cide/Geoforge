@@ -21,6 +21,7 @@
 - **StructureSurvey** — `-PstructureSurvey=n`: every structure n times on vanilla and Geoforge ground, compare with
   `python tools/structure_survey.py`; `-PstructureChunks=n`: plants n on slopes and counts base columns with no ground under them.
   2026-12-22: 13 of 16 hung before, 1 of 16 after. Gotcha: starts of pyramids, shipwrecks, treasure show y 64..90 until placed: not a fault.
-- **LodStructures** — real structures for LODs before their chunks exist (used by the LOD fill).
+- **LodStructures** — real structures for LODs before their chunks exist (used by the LOD fill). Pieces without a template show as their box; boxes over 128 blocks tall are left out
+  (Better Mineshafts' vertical entrance has one of 1,599 blocks: it stood as a pillar to the sky).
 - UI: `client/screen/StructuresScreen.java`. Roads between settlements: `world/Roads.java` (uses the village group grid).
 Pool membership/biomes change -> check the modpack in `MODS.txt`.

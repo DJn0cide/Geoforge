@@ -1,4 +1,4 @@
-# Far terrain: plan with milestones (2026-12-23, waiting for the user's approval)
+# Far terrain: plan with milestones (2026-12-23, approved; T0 done, T1 next)
 What it is and why: `far-terrain-design.md` (tiers, format, distances). This file: what was measured, how it is drawn, the order of work. Farfield stays a mod
 of its own (own repo, made in T0); Halcyon draws; Geoforge answers "what is at this column".
 
@@ -27,9 +27,14 @@ What it says:
 | Changing a tile | rebuild its structure | write a few bytes |
 | Speed | the card's tracing units | plain shader work: unknown, the risk |
 Far terrain lies behind the loaded chunks, so B can be a pass of its own for the rays that found nothing near: near pixels pay nothing and the big shaders do not grow (more registers
-in them cost everybody: parallax, `plans/M5/pbr.md`). Expected winner: B, or B far out with A near. The numbers decide, not this sentence.
+in them cost everybody: parallax, `plans/M5/pbr.md`). **Decided in T0: B, columns, at full detail everywhere** (`Farfield/docs/drawing-test.md`): 85 to 88 MB and at most 1.10 ms for first hit and sun with every pixel far;
+A needs 1.5 to 1.7 GB, at 0.41 ms. One bounce adds about 1 ms: T3 decides.
 
 ## Milestones
+**T0 done (2026-12-23):** Farfield repo, tile format with tests, three captured views, drawing test, four in-game scenes (`far-open`, `far-high`, `far-village`, `far-cavern` in Halcyon) with
+their baseline in `debug/far-terrain/profile.md`. Coast and mountain scenes are chosen in T1, when there is far land to look at.
+**For T1 to settle:** single columns of deep ocean have no water (first seen at 29712, 29560 and -26752, 52608, floor at -505): check against real chunks.
+
 Data and drawing take turns, so every milestone from T1 on is something to look at. (Until now the roadmap had all of the data first, M6, and drawing after, M7. The format depends
 on how it is drawn, and mistakes in far land are seen in the game, not in exported images.)
 

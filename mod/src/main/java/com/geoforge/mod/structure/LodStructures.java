@@ -75,7 +75,8 @@ public final class LodStructures {
 
     private static volatile ServerLevel LEVEL;
     private static final Map<Long, List<Foot>> CACHE = new ConcurrentHashMap<>();
-    private static final int CACHE_MAX = 4096, MARGIN = 160;
+    private static final int CACHE_MAX = 4096, MARGIN = 160, MAX_BOX = 128;
+    private static final Set<String> TOO_TALL = ConcurrentHashMap.newKeySet();
     public static final java.util.concurrent.atomic.AtomicLong BUILD_NS = new java.util.concurrent.atomic.AtomicLong(), BUILDS = new java.util.concurrent.atomic.AtomicLong();
 
     public static void start(ServerLevel overworld) { LEVEL = overworld; CACHE.clear(); }
@@ -157,6 +158,10 @@ public final class LodStructures {
             template(a.geoforge$template(), a.geoforge$settings(), a.geoforge$position(), f);
         } else {
             BoundingBox b = p.getBoundingBox();
+            if (b.getYSpan() > MAX_BOX) {       // a box that says nothing about the building (seen: 1,500 blocks): nothing beats a pillar to the sky
+                if (TOO_TALL.add(p.getClass().getName())) Geoforge.LOG.info("Geoforge LOD: {} has a box {} blocks tall, left out", p.getClass().getName(), b.getYSpan());
+                return;
+            }
             String n = p.getClass().getSimpleName().toLowerCase(Locale.ROOT);
             BlockState s = n.contains("desert") ? Blocks.SANDSTONE.defaultBlockState() : n.contains("jungle") ? Blocks.MOSSY_COBBLESTONE.defaultBlockState()
                     : n.contains("swamp") ? Blocks.SPRUCE_PLANKS.defaultBlockState() : n.contains("monument") ? Blocks.PRISMARINE_BRICKS.defaultBlockState()
