@@ -1,4 +1,5 @@
 # Far terrain mod: design (draft, not approved)
+**Order of work and measured numbers: `far-terrain-plan.md` (2026-12-23); its milestones T0 to T6 replace F0 to F4 below once approved.**
 Working name "Farfield". Moves to its own repo once approved.
 
 ## Purpose
