@@ -10,7 +10,7 @@ macro model via `ColumnSampler`.
 - terrain fill (`fillFromNoise` path), surface `buildSurface` (-> `SurfaceBuilder`, `SurfaceDetails`, `SnowModel`).
 - carvers `applyCarvers` (datum per start chunk; `GeoCarvingContext` answers top materials from our surface table;
   `LavaLevel`), features & structures with datum `applyBiomeDecoration` (-> `FastFeatures`, `PlacementLoop`).
-- heights `getBaseHeight` (used by structure placement, spawn).
+- heights `getBaseHeight` (used by structure placement, spawn); the last 64 columns are remembered per thread (`Scratch.known`).
 
 ## Gotchas
 Chunk gen is the performance-critical server path (`Perf`, `FeatureBudget`, `TravelGovernor`). Output changes ->

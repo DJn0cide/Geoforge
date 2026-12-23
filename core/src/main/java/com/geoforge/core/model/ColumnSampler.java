@@ -27,7 +27,6 @@ public final class ColumnSampler {
     private final HydroL1 hy;
     private final long seed, sDetail, sRidge, sMeander, sLake, sHill, sHill2, sWarp, sSmall, sMicro, sMesa, sCliff, sGorge, sLush,
             sLith, sHard, sVal1, sVal2, sValW;
-    private final double[] dtmp = new double[3];
     /** Dev: components of the last detail() call {amp, hills, valleys, micro, broad, hillReg, relPot, basin, karst}. */
     public final double[] dbg = new double[12];
 

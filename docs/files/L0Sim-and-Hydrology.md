@@ -1,5 +1,5 @@
 # L0Sim + Hydrology  (`core/.../sim/L0Sim.java`, `sim/Hydrology.java`)
-The macro planet model, built once per settings (~11-12 s in game, `ModelCache`, daemon thread).
+The macro planet model, built once per settings (~10 s in game, `ModelCache`, daemon thread).
 
 ## L0Sim (1024-block cells)
 Pipeline in order, each a method: `plates()` (warped weighted Voronoi plates, boundary types from relative motion) ->
