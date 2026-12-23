@@ -494,23 +494,8 @@ public final class L0Sim {
         // enclosed seas: big ones stay seas (Caspian, Black Sea - or a sea shut in by a polar ice cap), joining the ocean;
         // small hollows below sea level become low land
         {
-            int[] q = new int[n];
-            boolean[] seen = new boolean[n];
             int big = Math.max(200, (int) (1500.0 * (1024.0 * 1024.0) / ((double) cs * cs)));
-            for (int st = 0; st < n; st++) {
-                if (ocean[st] || seen[st] || elev[st] > 0) continue;
-                int qt = 0, qh = 0, deep = 0;
-                q[qt++] = st; seen[st] = true;
-                while (qh < qt) {
-                    int c = q[qh++], x = c % w, z = c / w;
-                    if (elev[c] < -80) deep++;
-                    if (x > 0 && !seen[c - 1] && elev[c - 1] <= 0) { seen[c - 1] = true; q[qt++] = c - 1; }
-                    if (x < w - 1 && !seen[c + 1] && elev[c + 1] <= 0) { seen[c + 1] = true; q[qt++] = c + 1; }
-                    if (z > 0 && !seen[c - w] && elev[c - w] <= 0) { seen[c - w] = true; q[qt++] = c - w; }
-                    if (z < h - 1 && !seen[c + w] && elev[c + w] <= 0) { seen[c + w] = true; q[qt++] = c + w; }
-                }
-                if (qt >= big && deep >= big / 4) for (int i = 0; i < qt; i++) ocean[q[i]] = true;
-            }
+            enclosedSeas(ocean, w, h, k -> elev[k] <= 0, k -> elev[k] < -80, big);
         }
         for (int k = 0; k < n; k++) if (!ocean[k] && elev[k] <= 0) elev[k] = 1f;
         // sediment-fill depressions; only deep tectonic basins keep a residual depth (future lakes)
@@ -526,6 +511,27 @@ public final class L0Sim {
     }
 
     /** Cells at or below sea level connected (4-way) to the map border. */
+    /** Adds the enclosed seas to an ocean mask: pools of at least big wet cells, a quarter of them deep. */
+    static void enclosedSeas(boolean[] ocean, int w, int h, java.util.function.IntPredicate wet, java.util.function.IntPredicate deepCell, int big) {
+        int n = w * h;
+        int[] q = new int[n];
+        boolean[] seen = new boolean[n];
+        for (int st = 0; st < n; st++) {
+            if (ocean[st] || seen[st] || !wet.test(st)) continue;
+            int qt = 0, qh = 0, deep = 0;
+            q[qt++] = st; seen[st] = true;
+            while (qh < qt) {
+                int c = q[qh++], x = c % w, z = c / w;
+                if (deepCell.test(c)) deep++;
+                if (x > 0 && !seen[c - 1] && wet.test(c - 1)) { seen[c - 1] = true; q[qt++] = c - 1; }
+                if (x < w - 1 && !seen[c + 1] && wet.test(c + 1)) { seen[c + 1] = true; q[qt++] = c + 1; }
+                if (z > 0 && !seen[c - w] && wet.test(c - w)) { seen[c - w] = true; q[qt++] = c - w; }
+                if (z < h - 1 && !seen[c + w] && wet.test(c + w)) { seen[c + w] = true; q[qt++] = c + w; }
+            }
+            if (qt >= big && deep >= big / 4) for (int i = 0; i < qt; i++) ocean[q[i]] = true;
+        }
+    }
+
     public static boolean[] oceanMask(int w, int h, float[] e) {
         return oceanMask(w, h, k -> e[k] <= 0);
     }

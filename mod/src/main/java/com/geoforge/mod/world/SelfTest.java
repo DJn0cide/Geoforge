@@ -776,13 +776,14 @@ public final class SelfTest {
      */
     private static void fingerprint(ServerLevel level, int cx0, int cz0, int r, Path file) {
         StringBuilder sb = new StringBuilder();
+        java.util.Map<net.minecraft.world.level.block.state.BlockState, Integer> names = new java.util.IdentityHashMap<>();   // not the numbers: some mods' change with every start
         for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++) {
             var secs = level.getChunk(cx0 + dx, cz0 + dz, ChunkStatus.FULL, true).getSections();
             for (int si = 0; si < secs.length; si++) {
                 var sec = secs[si];
                 if (sec.hasOnlyAir()) continue;
                 long h = 1, b = 1;
-                for (int i = 0; i < 4096; i++) h = h * 0x9E3779B97F4A7C15L + net.minecraft.world.level.block.Block.getId(sec.getBlockState(i & 15, i >> 8, i >> 4 & 15)) + 1;
+                for (int i = 0; i < 4096; i++) h = h * 0x9E3779B97F4A7C15L + names.computeIfAbsent(sec.getBlockState(i & 15, i >> 8, i >> 4 & 15), n -> n.toString().hashCode()) + 1;
                 for (int i = 0; i < 64; i++) b = b * 0x9E3779B97F4A7C15L + String.valueOf(sec.getNoiseBiome(i & 3, i >> 4, i >> 2 & 3).unwrapKey()).hashCode();
                 sb.append(cx0 + dx).append(' ').append(si).append(' ').append(cz0 + dz).append(' ').append(Long.toHexString(h)).append(' ').append(Long.toHexString(b)).append('\n');
             }

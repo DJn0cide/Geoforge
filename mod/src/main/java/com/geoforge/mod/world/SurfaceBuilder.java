@@ -41,7 +41,8 @@ public final class SurfaceBuilder {
     public static Spec spec(Holder<Biome> h, BiomePicker picker) {
         BiomeTable t = picker.table();
         if (cachedFor != t) { CACHE.clear(); cachedFor = t; }
-        return CACHE.computeIfAbsent(h, k -> build(k, picker));
+        Spec known = CACHE.get(h);                 // computeIfAbsent may lock on a hit, and every thread asks for the same few biomes at every column
+        return known != null ? known : CACHE.computeIfAbsent(h, k -> build(k, picker));
     }
 
     private static BlockState block(ResourceLocation id, BlockState def) {

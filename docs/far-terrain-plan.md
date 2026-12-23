@@ -1,4 +1,4 @@
-# Far terrain: plan with milestones (2026-12-23, approved; T0 done, T1 next)
+# Far terrain: plan with milestones (2026-12-23, approved; T0 to T2 done, T3 next)
 What it is and why: `far-terrain-design.md` (tiers, format, distances). This file: what was measured, how it is drawn, the order of work. Farfield stays a mod
 of its own (own repo, made in T0); Halcyon draws; Geoforge answers "what is at this column".
 
@@ -37,8 +37,10 @@ their baseline in `debug/far-terrain/profile.md`. Coast and mountain scenes are 
 - **Shadows (user):** traced up to a quarter of the reach, beyond it only the sides' own shade; all other light from a precomputed sky table. (Measured: it saves next to nothing, the curve hides that land.)
 - **Missed:** the whole rough view takes 3.4 to 7.3 s, not always 5; right after joining the longest. The first 512 blocks are there in 0.2 to 1.1 s.
 - **Dry shafts in the deep ocean are in the real chunks too:** a river that runs on under the sea ends in a lake whose level lies below the world (-575), and `ColumnSampler.column` lets it replace the
-  ocean (line 1415 catches this for rivers, not for lakes). 1,582 of 4,096 columns at -26752, 52608. Fixing it changes output: new `WORLDGEN_VERSION`, the user decides.
+  ocean (line 1415 catches this for rivers, not for lakes). 1,582 of 4,096 columns at -26752, 52608. Fixed in worldgen 18 (2026-12-23): `docs/files/L0Sim-and-Hydrology.md`.
 
+**T2 done (2026-12-23):** structures, rivers, ice, glowing blocks. Whole view after a jump 11 to 15 s, the first one after starting the game 15 to 16 s (land complete after 10 s). A level change
+alters 0.0 to 0.2 % of the picture. Coasts, rivers and lakes lie exactly on the real ones; trees match in kind and number but not one by one (real chunks: T4).
 Data and drawing take turns, so every milestone from T1 on is something to look at. (Until now the roadmap had all of the data first, M6, and drawing after, M7. The format depends
 on how it is drawn, and mistakes in far land are seen in the game, not in exported images.)
 

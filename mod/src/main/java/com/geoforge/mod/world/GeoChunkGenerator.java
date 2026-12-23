@@ -155,6 +155,16 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         final long[] at = new long[HEIGHTS];
         final int[] ground = new int[HEIGHTS], water = new int[HEIGHTS];
         final boolean[] known = new boolean[HEIGHTS];
+        int step = 1;              // 8: without the erosion patches, a fraction of the time
+    }
+
+    /** For LODs: whatever asks this generator for heights on this thread meanwhile gets the ground of far tiles (columns of 8 blocks and wider). */
+    public <T> T onCoarseGround(java.util.function.Supplier<T> what) {
+        sampler();
+        Scratch s = scratch.get();
+        java.util.Arrays.fill(s.known, false);
+        s.step = 8;
+        try { return what.get(); } finally { s.step = 1; java.util.Arrays.fill(s.known, false); }
     }
 
     private final ThreadLocal<Scratch> scratch = ThreadLocal.withInitial(Scratch::new);
@@ -701,7 +711,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         long at = (long) x << 32 | z & 0xFFFFFFFFL;
         int i = (x * 31 + z) * 0x9E3779B1 >>> 26;
         if (!c.known[i] || c.at[i] != at) {
-            cs.prepare(x, z, 1, 1);
+            cs.prepare(x, z, 1, c.step);
             c.at[i] = at; c.ground[i] = cs.surfaceY[0]; c.water[i] = cs.waterY[0]; c.known[i] = true;
         }
         int s = c.ground[i], w = c.water[i];
@@ -716,7 +726,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
     @Override
     public NoiseColumn getBaseColumn(int x, int z, LevelHeightAccessor level, RandomState rs) {
         ColumnSampler cs = sampler();
-        cs.prepare(x, z, 1, 1);
+        cs.prepare(x, z, 1, scratch.get().step);
         int s = cs.surfaceY[0], w = cs.waterY[0];
         int dsTop = cs.datumY(x, z) - 63;
         BlockState[] states = new BlockState[HEIGHT];

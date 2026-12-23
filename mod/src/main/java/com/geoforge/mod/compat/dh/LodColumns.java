@@ -32,6 +32,10 @@ public final class LodColumns {
 
     /** Real structures' footprints (steps up to 16). The first look at one builds it, up to seconds a tile: false for land wanted at once. */
     public boolean structures = true;
+    /** Only structures built before, when all of this land's are; {@link #complete} says whether they were. */
+    public boolean onlyReady;
+    /** After {@link #fill}: nothing is left out. */
+    public boolean complete;
     private final LodTrees trees = new LodTrees();
     private final int[] surf = new int[ColumnSampler.MAX * ColumnSampler.MAX];
     private final BlockState[] mat = new BlockState[2], bmat = new BlockState[2], smat = new BlockState[2];
@@ -39,6 +43,22 @@ public final class LodColumns {
     private final LodTrees.Column tc = new LodTrees.Column();
     private ColumnSampler cs;
     private WorldModel model;
+
+    /**
+     * A river narrower than a column falls between the looks and breaks into dots: a column whose middle lies within half a column of the river's line is river.
+     * Below a quarter of a column's width it is left out: drawn a whole column wide it would be a lie.
+     */
+    static void keepRivers(ColumnSampler cs, int count, int step) {
+        for (int k = 0; k < count; k++) {
+            float w = cs.riverWidth[k];
+            if (cs.kind[k] != ColumnSampler.LAND || w < step * 0.25f || cs.riverDist[k] + w * 0.5f >= step * 0.5f) continue;
+            int water = cs.surfaceY[k] - Math.round(cs.riverRise[k]);
+            if (water <= GeoChunkGenerator.MIN_Y + 8) continue;
+            cs.kind[k] = ColumnSampler.RIVER;
+            cs.waterY[k] = water;
+            cs.surfaceY[k] = Math.min(cs.surfaceY[k], water - 2);
+        }
+    }
 
     /** n x n columns of {@code step} blocks from (x0, z0), row-major. n <= ColumnSampler.MAX. */
     public void fill(GeoChunkGenerator gen, int x0, int z0, int step, int n, Sink out) {
@@ -49,14 +69,21 @@ public final class LodColumns {
         boolean up = step == 1;
         int sw = up ? (n + 1) / 2 : n, sstep = up ? 2 : step;
         cs.prepare(x0 + (up ? 1 : half), z0 + (up ? 1 : half), sw, sstep);
+        if (step >= 8) keepRivers(cs, sw * sw, step);
         System.arraycopy(cs.surfaceY, 0, surf, 0, sw * sw);
         BiomePicker picker = gen.geoBiomes().picker();
         long seed = m.settings.seed();
         int minY = GeoChunkGenerator.MIN_Y;
         LodSettlements.Area area = LodSettlements.gather(gen, seed, x0, z0, x0 + n * step, z0 + n * step, step);
         boolean towns = !area.isEmpty();
-        List<LodStructures.Foot> feet = structures ? LodStructures.gather(x0, z0, x0 + n * step, z0 + n * step, step) : List.of();
+        List<LodStructures.Foot> feet = !structures ? null : onlyReady ? LodStructures.ready(x0, z0, x0 + n * step, z0 + n * step, step)
+                : LodStructures.gather(x0, z0, x0 + n * step, z0 + n * step, step);
+        complete = feet != null;
+        if (feet == null) feet = List.of();
         double colHalf = step * 0.5;
+        Holder<Biome> last = null;               // neighbours mostly share their biome: what belongs to it is looked up when it changes
+        SurfaceBuilder.Spec spec = null;
+        LodTrees.Cover cover = null;
         for (int oz = 0; oz < n; oz++) for (int ox = 0; ox < n; ox++) {
             int o = oz * n + ox;
             int sx = up ? ox >> 1 : ox, sz = up ? oz >> 1 : oz;
@@ -70,7 +97,7 @@ public final class LodColumns {
             if (sz < sw - 1) slope = Math.max(slope, Math.abs(y - surf[k + sw]));
             slope = slope / sstep;
             Holder<Biome> biome = gen.geoBiomes().surface(m, cs, k, gx, gz);
-            SurfaceBuilder.Spec spec = SurfaceBuilder.spec(biome, picker);
+            if (biome != last) { last = biome; spec = SurfaceBuilder.spec(biome, picker); cover = null; }
             int oxl = sx > 0 ? k - 1 : k, oxr = sx < sw - 1 ? k + 1 : k, ozl = sz > 0 ? k - sw : k, ozr = sz < sw - 1 ? k + sw : k;
             double dhdx = (surf[oxr] - surf[oxl]) / (double) (Math.max(1, oxr - oxl) * sstep);
             double dhdz = (surf[ozr] - surf[ozl]) / (double) (Math.max(1, (ozr - ozl) / sw) * sstep);
@@ -125,7 +152,8 @@ public final class LodColumns {
                     || ground.is(Blocks.DIRT) || ground.is(Blocks.COARSE_DIRT) || ground.is(Blocks.MUD))) {
                 double g = Math.max(Math.abs(dhdx), Math.abs(dhdz));
                 double wall = Noise.smoothstep(1.75, 1.0, g);
-                LodTrees.query(trees.cover(biome), seed, gx, gz, step, cs.treeF[k] * wall, g, tc);
+                if (cover == null) cover = trees.cover(biome);
+                LodTrees.query(cover, seed, gx, gz, step, cs.treeF[k] * wall, g, tc);
                 if (tc.leafTop > 0 || tc.trunkTop > 0) {
                     int c0 = cursor;
                     int trunkH = Math.max(0, tc.trunkTop);

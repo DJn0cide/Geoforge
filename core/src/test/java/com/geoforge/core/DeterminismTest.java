@@ -11,8 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * If an intentional algorithm change alters these hashes, bump GeoSettings.WORLDGEN_VERSION and update GOLDEN_*.
  */
 class DeterminismTest {
-    static final long GOLDEN_MODEL = 0x9b0514d1354f66bdL;   // worldgen v16, unchanged by v17
-    static final long GOLDEN_COLUMNS = 0xaf6bf317ad9b5395L;  // worldgen v16, unchanged by v17
+    static final long GOLDEN_MODEL = 0x9b0514d1354f66bdL;   // worldgen v16, unchanged by v17 and v18
+    static final long GOLDEN_COLUMNS = 0xaf6bf317ad9b5395L;  // worldgen v16, unchanged by v17 and v18
 
     static GeoSettings small() {
         return GeoSettings.defaults(424242L).withMapSize(600_000, 300_000);
@@ -85,6 +85,23 @@ class DeterminismTest {
         org.junit.jupiter.api.Assertions.assertTrue(far <= n / 1000, far + " border columns are more than a block off");
         org.junit.jupiter.api.Assertions.assertTrue(off <= n / 40, off + " of " + n + " border columns differ from the neighbour's");
         org.junit.jupiter.api.Assertions.assertTrue(farErr <= farN / 2, "outer rings too far off");
+    }
+
+    /** Big rivers run on under the sea; a cut-off loop there may not push the sea aside (dry shafts down to the sea bed until v17). */
+    @Test
+    void theSeaHasNoDryShafts() {
+        WorldModel m = WorldModel.build(GeoSettings.defaults(2).withMapSize(600_000, 300_000), null);
+        ColumnSampler cs = new ColumnSampler(m, ColumnSampler.WORLD_MIN, ColumnSampler.WORLD_MAX);
+        int sea = 0;
+        for (int x = 26916 - 256; x < 26916 + 256; x += 64) for (int z = 63545 - 256; z < 63545 + 256; z += 64) {
+            cs.prepare(x, z, 64, 1);
+            for (int k = 0; k < 4096; k++) {
+                if (cs.macroElev[k] > -5 || cs.surfaceY[k] >= ColumnSampler.SEA_Y) continue;
+                sea++;
+                assertEquals(ColumnSampler.SEA_Y, cs.waterY[k], "sea missing at " + (x + k % 64) + " " + (z + k / 64) + ", ground " + cs.surfaceY[k]);
+            }
+        }
+        org.junit.jupiter.api.Assertions.assertTrue(sea > 100_000, "hardly any sea looked at: " + sea);
     }
 
     /** Horn country and its peaks (v15): present, the same on every run, and the same whatever grid samples them. */
