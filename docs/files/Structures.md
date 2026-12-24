@@ -12,7 +12,9 @@
 - **StructureHeights** (`StructureHeightMixin` wraps `Structure.generate`) — structure types with their own code: the start point is asked
   for once in vanilla heights; near the ground = an offset, kept; anything else = a vanilla level, re-anchored like a jigsaw's. Then
   `settle`: fixed-height surface starts sit on the ground of their first piece, buried ones stay 6 blocks under steep ground (not
-  under the sea, not taller than 64 blocks: those have entrances). `BelowSeaLevelMixin`: mineshafts pick a level in the virtual vanilla column.
+  under the sea, not taller than 64 blocks: those have entrances); every piece is checked at its corners and centre (sampling 32 centres let
+  epic:large_dungeon break out of a hillside, worldgen 19). `PieceFields`: moving a start also shifts BlockPos fields of mod pieces that do
+  not override `move` (Better Mineshafts' vertical entrance kept `centerPos` and its shaft rose by the whole shift, 106 blocks seen). `BelowSeaLevelMixin`: mineshafts pick a level in the virtual vanilla column.
 - **StructureGround** — vanilla's `terrain_adaptation` for a height field. `gather` + `shape` in `fillFromNoise` raise the sampled ground
   under the blocks a structure stands on (up to 24, slope over 12 blocks) and, for beard_*, cut the hill back (up to 16); `hollow` makes
   the cavity of buried beard_box (ancient cities); `rockAround`/`restoreRock` keep caves out of encapsulate/bury.

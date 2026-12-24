@@ -1633,6 +1633,15 @@ Structure files for LODs: walks the file's bytes, keeps the top two and lowest b
 - L281 `tag(type)`
 <!-- /auto -->
 
+### `mod/src/main/java/com/geoforge/mod/structure/PieceFields.java`
+Shifts BlockPos fields of mod structure pieces (those that do not override move) when StructureHeights moves a start; fixes Better Mineshafts shafts rising by the shift.
+<!-- auto -->
+- L20 class `PieceFields` — Positions other mods keep in their pieces besides the bounding box.
+- L21 `PieceFields()`
+- L27 `shift(p, dy)`
+- L38 `find(c)`
+<!-- /auto -->
+
 ### `mod/src/main/java/com/geoforge/mod/structure/SpreadRandom.java`
 Where a random-spread placement puts its site in a cell, without making random sources (same numbers as the game's).
 <!-- auto -->
@@ -1705,13 +1714,14 @@ Structure groups ("pools"): several structure sets (e.g. villages from different
 ### `mod/src/main/java/com/geoforge/mod/structure/StructureHeights.java`
 Start heights of all structures, modded types included.
 <!-- auto -->
-- L23 class `StructureHeights` — Start heights of all structures in Geoforge worlds (StructureHeightMixin wraps Structure.generate).
-- L24 `StructureHeights()`
-- L29 `generate(s, ctx, original)`
-- L66 `settle(s, st, g, cx, cz)` — The start height was taken at the chunk corner: sit on the ground of the first piece / stay under it on ste...
-- L87 `span(st)`
-- L93 `move(st, dy)`
-- L97 `open(c)`
+- L22 class `StructureHeights` — Start heights of all structures in Geoforge worlds (StructureHeightMixin wraps Structure.generate).
+- L23 `StructureHeights()`
+- L28 `generate(s, ctx, original)`
+- L65 `settle(s, st, g, cx, cz)` — The start height was taken at the chunk corner: sit on the ground of the first piece / stay under it on ste...
+- L93 `hasEntrance(st, g)` — A shaft that comes up on purpose: a tall narrow piece reaching the ground.
+- L102 `span(st)`
+- L108 `move(st, dy)`
+- L115 `open(c)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/structure/StructureRarity.java`
@@ -2111,15 +2121,15 @@ Dev self-test (-Dgeoforge.selftest=radiusChunks[,centerX,centerZ]): generates a 
 - L416 `biomeCensus(level, cx0, cz0)` — Surface biome histogram over the whole map (land only) plus a local 250 km square.
 - L436 `structureReport(level, cx0, cz0, r)` — Counts structure starts (STRUCTURE_STARTS status only, cheap) in a (2r+1)^2 chunk square.
 - L468 `travel(server, speeds, radius)` — Travel benchmark (-Dgeoforge.selftest.travel=speeds): a simulated player flies in a straight line at each s...
-- L550 `treeReport(level, gen, cx0, cz0, r)` — Tree cover of the real (decorated) chunks against the LOD of the same ground, per biome: share of columns u...
-- L555 `treeSurvey(level, gen, n)` — Tree survey (-Dgeoforge.selftest.treeSites=n): the tree report over n random land sites, per biome.
-- L591 `lodStructureReport(level, cx0, cz0, r)` — LOD structures vs the real chunks: footprints found, build time, and how well the LOD column tops match.
-- L640 `treeReport(level, gen, cx0, cz0, r, Map<String, ...)`
-- L735 `dhBench(server)` — DH LOD benchmark (-Dgeoforge.selftest.dhbench=true): time the LOD computation per detail level.
-- L763 `loadAll(server, level, cx, cz, r)` — Request a square of chunks at once and wait for all of them.
-- L777 `fingerprint(level, cx0, cz0, r, file)` — One line per 16x16x16 section that is not all air: position, hash of its blocks, hash of its biomes.
-- L794 `cpuTime()`
-- L798 `run(server)`
+- L553 `treeReport(level, gen, cx0, cz0, r)` — Tree cover of the real (decorated) chunks against the LOD of the same ground, per biome: share of columns u...
+- L558 `treeSurvey(level, gen, n)` — Tree survey (-Dgeoforge.selftest.treeSites=n): the tree report over n random land sites, per biome.
+- L594 `lodStructureReport(level, cx0, cz0, r)` — LOD structures vs the real chunks: footprints found, build time, and how well the LOD column tops match.
+- L643 `treeReport(level, gen, cx0, cz0, r, Map<String, ...)`
+- L738 `dhBench(server)` — DH LOD benchmark (-Dgeoforge.selftest.dhbench=true): time the LOD computation per detail level.
+- L766 `loadAll(server, level, cx, cz, r)` — Request a square of chunks at once and wait for all of them.
+- L780 `fingerprint(level, cx0, cz0, r, file)` — One line per 16x16x16 section that is not all air: position, hash of its blocks, hash of its biomes.
+- L797 `cpuTime()`
+- L801 `run(server)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/world/SnowModel.java`

@@ -11,7 +11,6 @@ import net.minecraft.world.level.levelgen.structure.StructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
 
-import java.util.List;
 import java.util.function.Supplier;
 
 /**
@@ -74,14 +73,30 @@ public final class StructureHeights {
         // under the sea they lie on or in the sea floor; tall ones come up to the surface on purpose (mines, shafts with an entrance)
         if (here > g.groundAt(f.getCenter().getX(), f.getCenter().getZ()) + 2 || span(st) > 64) return;
         if (s.step() != GenerationStep.Decoration.UNDERGROUND_STRUCTURES && s.step() != GenerationStep.Decoration.UNDERGROUND_DECORATION
-                || f.maxY() > g.groundAt(f.getCenter().getX(), f.getCenter().getZ()) + 32) return;      // an entrance shaft
+                || hasEntrance(st, g)) return;
+        // every piece, lowest ground under its corners and centre: on slopes the centre alone let rooms break out of the hillside
         int need = 0;
-        List<StructurePiece> ps = st.getPieces();
-        for (int i = 0, step = Math.max(1, ps.size() / 32); i < ps.size(); i += step) {
-            BoundingBox b = ps.get(i).getBoundingBox();
-            need = Math.max(need, b.maxY() + COVER - g.groundAt(b.getCenter().getX(), b.getCenter().getZ()));
+        for (StructurePiece p : st.getPieces()) {
+            BoundingBox b = p.getBoundingBox();
+            int lo = Math.min(g.groundAt(b.getCenter().getX(), b.getCenter().getZ()),
+                    Math.min(Math.min(g.groundAt(b.minX(), b.minZ()), g.groundAt(b.maxX(), b.minZ())),
+                             Math.min(g.groundAt(b.minX(), b.maxZ()), g.groundAt(b.maxX(), b.maxZ()))));
+            need = Math.max(need, b.maxY() + COVER - lo);
         }
         if (need > 0) move(st, -Math.min(need, 160));
+    }
+
+    /**
+     * A shaft that comes up on purpose: a tall narrow piece reaching the ground. A wide piece above the ground is a room breaking out of a
+     * slope (epic:large_dungeon's 48-block start room stood 34 blocks out of a hillside when the first piece's top decided this).
+     */
+    private static boolean hasEntrance(StructureStart st, GeoChunkGenerator g) {
+        for (StructurePiece p : st.getPieces()) {
+            BoundingBox b = p.getBoundingBox();
+            int h = b.getYSpan(), w = Math.max(b.getXSpan(), b.getZSpan());
+            if (h >= 24 && h > 2 * w && b.maxY() >= g.groundAt(b.getCenter().getX(), b.getCenter().getZ())) return true;
+        }
+        return false;
     }
 
     private static int span(StructureStart st) {
@@ -91,7 +106,10 @@ public final class StructureHeights {
     }
 
     private static void move(StructureStart st, int dy) {
-        if (st.isValid() && dy != 0) for (StructurePiece p : st.getPieces()) p.move(0, dy, 0);
+        if (st.isValid() && dy != 0) for (StructurePiece p : st.getPieces()) {
+            p.move(0, dy, 0);
+            PieceFields.shift(p, dy);
+        }
     }
 
     private static Structure.GenerationContext open(Structure.GenerationContext c) {

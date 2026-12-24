@@ -493,9 +493,12 @@ public final class SelfTest {
                 for (int dz = -radius; dz <= radius; dz++) for (int dx = -radius; dx <= radius; dx++)
                     seen.add(((long) (cx + dx) << 32) ^ ((cz + dz) & 0xFFFFFFFFL));
                 long tick0 = System.nanoTime(), until = tick0 + 50_000_000L;
+                final long deadline = until;
+                server.tickServer(() -> System.nanoTime() < deadline);   // a real tick: tickets, unloads, the server's own task queue
                 while (System.nanoTime() < until) {
                     long b0 = System.nanoTime();
-                    if (cache.pollTask()) busy += System.nanoTime() - b0; else Thread.onSpinWait();
+                    boolean did = server.pollTask() | cache.pollTask();      // the server's own queue too, or its tasks pile up holding chunks
+                    if (did) busy += System.nanoTime() - b0; else Thread.onSpinWait();
                 }
                 loops++;
                 if (t < 3) continue;                                    // warm-up

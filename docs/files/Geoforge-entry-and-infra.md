@@ -10,6 +10,9 @@
   top-down PNG + biome histogram, stops the server. Runs on `:mod:runServer` (a client never starts it). `-PblockHash=<file>` writes a hash
   per 16x16x16 section: two runs of the same code already differ in about 36 % of them (chunks decorate each other in thread order), so
   compare shares, not files. Use it for the "before" numbers of worldgen work.
+- **Travel** (`-Ptravel=speeds`): runs a real server tick every 50 ms (`tickServer`) besides polling chunk tasks. Before 2026-12-24 it only polled,
+  so tickets were never processed and the server's queued "structure starts available" tasks kept every ProtoChunk: the live heap rose
+  ~1 GB per 30 s and looked like a leak. With ticks it holds ~1.8 GB at 40 blocks/s (track with `jcmd <pid> GC.class_histogram`).
 - Biomes: `core/model/BiomeClassifier` (pure inputs: terrain class, climate, warped-Voronoi biome patches) ->
   `biome/BiomePicker` (maps to holders via the compat table, thread-safe) + `BiomeTable` (data `geoforge/biomes/*.json`).
 - **`api/GeoClimate`**: read-only climate for other mods (Equilibrium). `at(ServerLevel, x, y, z)` gives temperature, yearly mean, humidity and the

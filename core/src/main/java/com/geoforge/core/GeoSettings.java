@@ -37,7 +37,7 @@ public record GeoSettings(
     public static final double DEFAULT_SPACING = 2.0;
     public static final double DEFAULT_WSCALE = 2.0;
     /** Bump whenever ANY algorithm change would alter generated output. Never reuse. */
-    public static final int WORLDGEN_VERSION = 18;
+    public static final int WORLDGEN_VERSION = 19;
 
     public static final int DEFAULT_WIDTH = 5_000_000;
     public static final int DEFAULT_HEIGHT = 2_500_000;
