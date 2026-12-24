@@ -981,6 +981,22 @@ Biome source driven by the macro model. The world model is attached by the chunk
 
 ## `mod/src/main/java/com/geoforge/mod/compat/dh/` — Distant Horizons: LOD generator straight from the model, LOD trees/settlements, rebuild tracking.
 
+### `mod/src/main/java/com/geoforge/mod/compat/dh/CaveLooks.java`
+What covers cave floors and roofs in far land, by biome: as often as counted in real chunks.
+<!-- auto -->
+- L17 class `CaveLooks` — What covers the rock of a cave in far land, by its biome: in patches as wide as the real ones, not the same...
+- L22 record `Look` — floors, roofs: blocks and up to which share of the ground each goes; hangs: what hangs from the roof, under...
+- L25 `of(b)`
+- L37 `CaveLooks(seed)`
+- L39 `of(biome)`
+- L43 `chance(x, y, z)`
+- L44 `lit(l, x, y, z)`
+- L46 `floor(l, x, y, z)`
+- L47 `roof(l, x, y, z)`
+- L49 `hanging(l, x, y, z, room)`
+- L54 `pick(blocks, upTo, x, y, z)`
+<!-- /auto -->
+
 ### `mod/src/main/java/com/geoforge/mod/compat/dh/DhCompat.java`
 Distant Horizons integration. Loaded only when DH is present. Registers GeoDhGenerator as the world generator override for any server-side overworld that uses the Geoforge chunk generator, so LODs are built straight from the macro model instead of running the full chunk pipeline.
 <!-- auto -->
@@ -1014,6 +1030,20 @@ LOD columns straight from the Geoforge model (ColumnSampler + biome classifier +
 - L279 `pt(col, out, detail, blockLight, skyLight)`
 - L284 `block(st)`
 - L289 `biome(b)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/compat/dh/LodCaverns.java`
+The big caverns as columns of rock and air without a chunk, for Farfield; same shapes as `Caverns` carves.
+<!-- auto -->
+- L16 class `LodCaverns` — The deep caves as columns of rock and air, for far land seen from below ground (Farfield): the shapes Caver...
+- L22 class `Part` — One chunk's caves on a lattice.
+- L39 `fill(gen, x0, z0, step, n, out)` — n x n columns of step blocks from (x0, z0), row-major, bottom to top.
+- L63 `lattice(gen, m, seed, p, bx, bz, at, row, apa...)`
+- L80 `column(p, x, z, step, apart, nx, lat, c, out)`
+- L121 `look(p, x, y, z)` — By the biome in the middle of a cube of 8 blocks: neighbours ask for the same ones, and a look is a hundred...
+- L130 `hot(p, x, y, z)` — Hot rock, as common as Geothermal makes it.
+- L136 `across(v, q, nx, tx, tz)`
+- L142 `rock(out, c, from, to, slate, low, high)` — Rock from one height to another; its lowest and its highest block may be of something else (null: rock, too).
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/compat/dh/LodColumns.java`
@@ -1762,13 +1792,19 @@ Deep cave system (runs after the vanilla carvers). Caves grow with depth below t
 <!-- auto -->
 - L21 class `Caverns` — Deep cave system (runs after the vanilla carvers).
 - L22 `Caverns()`
-- L27 `apply(gen, chunk, datum)`
-- L140 `rock(st)`
-- L146 class `Carver` — Turns rock blocks of one section at a time into air.
-- L152 `open(s)`
-- L159 `carve(x, y, z)`
-- L181 `octaves(seed, n)`
-- L187 `fbm3(oct, x, y, z)`
+- L32 `highest(minSurf, datum)` — No cave above this height, for a chunk whose lowest ground is at minSurf.
+- L35 class `Field` — The shape of the caves: open where the value is above 0.
+- L43 `Field(seed)`
+- L52 `levels(datum, y0, ny)` — The heights to look at: y0, y0 + CY ...
+- L55 `levels(datum, y0, ny, every)` — every: the small caves' every height; else, for wide columns far off, every second one there, too.
+- L71 `column(x, z, v, at, stride)` — Writes the values of one column to v[at], v[at + stride] ...; false when nothing near it is open.
+- L107 `apply(gen, chunk, datum)`
+- L171 `rock(st)`
+- L177 class `Carver` — Turns rock blocks of one section at a time into air.
+- L183 `open(s)`
+- L190 `carve(x, y, z)`
+- L212 `octaves(seed, n)`
+- L218 `fbm3(oct, x, y, z)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/world/Datum.java`

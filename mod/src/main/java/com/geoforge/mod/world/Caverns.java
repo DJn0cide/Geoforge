@@ -21,52 +21,58 @@ import java.util.Arrays;
 public final class Caverns {
     private Caverns() {}
 
-    private static final int CX = 4, CY = 4;           // lattice spacing (blocks)
+    /** Lattice spacing of a chunk's caves (blocks); heights are always looked at every CY. */
+    private static final int CX = 4;
+    public static final int CY = 4;
+    /** Rock that is always left above a cave, and the lowest layers that stay closed. */
+    public static final int ROOF = 40, FLOOR = 14;
     private static final int NX = 16 / CX + 1;          // 5 corners per axis horizontally
 
-    public static void apply(GeoChunkGenerator gen, ChunkAccess chunk, int datum) {
-        long t0 = System.nanoTime();
-        long seed = gen.model().settings.seed();
-        long sS = Hash.hash(seed, 0xCA1L), sB = Hash.hash(seed, 0xCA2L), sH = Hash.hash(seed, 0xCA3L), sW = Hash.hash(seed, 0xCA4L);
-        long sT1 = Hash.hash(seed, 0xCA5L), sT2 = Hash.hash(seed, 0xCA6L), sT3 = Hash.hash(seed, 0xCA7L), sT4 = Hash.hash(seed, 0xCA8L);
-        ChunkPos cp = chunk.getPos();
-        int bx = cp.getMinBlockX(), bz = cp.getMinBlockZ();
-        int minSurf = Integer.MAX_VALUE;
-        int[] surf = new int[256];
-        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-            int s = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
-            surf[z * 16 + x] = s;
-            minSurf = Math.min(minSurf, s);
+    /** No cave above this height, for a chunk whose lowest ground is at minSurf. */
+    public static int highest(int minSurf, int datum) { return Math.min(minSurf - 30, datum - 50); }
+
+    /** The shape of the caves: open where the value is above 0. For the chunks that are carved and for far land (LodCaverns). Not thread-safe. */
+    public static final class Field {
+        private final Noise.Cell3 nW1, nW2, nT1, nT2, nT3, nT4;
+        private final Noise.Cell3[] nS, nB, nH;
+        private int datum, y0, ny;
+        private double span;
+        private boolean every;
+        private double[] wSj = new double[0], wBj = wSj, wHj = wSj;
+
+        public Field(long seed) {
+            long sW = Hash.hash(seed, 0xCA4L);
+            nW1 = new Noise.Cell3(sW); nW2 = new Noise.Cell3(sW ^ 0x5L);
+            nT1 = new Noise.Cell3(Hash.hash(seed, 0xCA5L)); nT2 = new Noise.Cell3(Hash.hash(seed, 0xCA6L));
+            nT3 = new Noise.Cell3(Hash.hash(seed, 0xCA7L)); nT4 = new Noise.Cell3(Hash.hash(seed, 0xCA8L));
+            nS = octaves(Hash.hash(seed, 0xCA1L), 2); nB = octaves(Hash.hash(seed, 0xCA2L), 2); nH = octaves(Hash.hash(seed, 0xCA3L), 2);
         }
-        int minY = GeoChunkGenerator.MIN_Y;
-        int span = Math.max(200, datum - minY);                 // datum -> bedrock
-        int yTop = Math.min(minSurf - 30, datum - 50);
-        int yBot = minY + 14;
-        if (yTop <= yBot) return;
-        int yTop8 = Math.floorDiv(yTop, CY) * CY + CY, yBot8 = Math.floorDiv(yBot, CY) * CY;
-        int ny = (yTop8 - yBot8) / CY + 1;
-        float[] v = new float[NX * NX * ny];
-        boolean any = false;
-        Noise.Cell3 nW1 = new Noise.Cell3(sW), nW2 = new Noise.Cell3(sW ^ 0x5L), nT1 = new Noise.Cell3(sT1), nT2 = new Noise.Cell3(sT2),
-                nT3 = new Noise.Cell3(sT3), nT4 = new Noise.Cell3(sT4);
-        Noise.Cell3[] nS = octaves(sS, 2), nB = octaves(sB, 2), nH = octaves(sH, 2);
-        double[] wSj = new double[ny], wBj = new double[ny], wHj = new double[ny];
-        for (int j = 0; j < ny; j++) {
-            int y = yBot8 + j * CY;
-            double d = datum - y;                                 // depth below datum
-            double t = d / span;                                  // 0 at datum, 1 at bedrock
-            // weights: small caves shallow, halls deeper, enormous caverns around mid-depth
-            double wS = Noise.smoothstep(60, 140, d) * (1 - Noise.smoothstep(0.35, 0.6, t));
-            double wB = Noise.smoothstep(0.12, 0.3, t) * (1 - Noise.smoothstep(0.75, 0.92, t));
-            double wH = Noise.smoothstep(0.28, 0.5, t) * (1 - Noise.smoothstep(0.7, 0.88, t));
-            wSj[j] = wS; wBj[j] = wB; wHj[j] = wH;
-        }
-        // column by column: neighbouring samples then share their noise cells (see Cell3)
-        for (int k = 0; k < NX; k++) for (int i = 0; i < NX; i++) {
-            double x = bx + i * CX, z = bz + k * CX;
+
+        /** The heights to look at: y0, y0 + CY ... , ny of them, with the local datum. */
+        public void levels(int datum, int y0, int ny) { levels(datum, y0, ny, true); }
+
+        /** every: the small caves' every height; else, for wide columns far off, every second one there, too. */
+        public void levels(int datum, int y0, int ny, boolean every) {
+            this.every = every;
+            this.datum = datum; this.y0 = y0; this.ny = ny;
+            span = Math.max(200, datum - GeoChunkGenerator.MIN_Y);                 // datum -> bedrock
+            if (wSj.length < ny) { wSj = new double[ny]; wBj = new double[ny]; wHj = new double[ny]; }
             for (int j = 0; j < ny; j++) {
-                int y = yBot8 + j * CY;
-                if (j > 0 && j < ny - 1 && (j & 1) == 1 && wSj[j] < 0.35) continue;     // below the small caves: every 8 blocks (see below)
+                double d = datum - (y0 + j * CY);                     // depth below datum
+                double t = d / span;                                  // 0 at datum, 1 at bedrock
+                // weights: small caves shallow, halls deeper, enormous caverns around mid-depth
+                wSj[j] = Noise.smoothstep(60, 140, d) * (1 - Noise.smoothstep(0.35, 0.6, t));
+                wBj[j] = Noise.smoothstep(0.12, 0.3, t) * (1 - Noise.smoothstep(0.75, 0.92, t));
+                wHj[j] = Noise.smoothstep(0.28, 0.5, t) * (1 - Noise.smoothstep(0.7, 0.88, t));
+            }
+        }
+
+        /** Writes the values of one column to v[at], v[at + stride] ...; false when nothing near it is open. Neighbouring looks share their noise cells (see Cell3). */
+        public boolean column(double x, double z, float[] v, int at, int stride) {
+            boolean any = false;
+            for (int j = 0; j < ny; j++) {
+                int y = y0 + j * CY;
+                if (j > 0 && j < ny - 1 && (j & 1) == 1 && (!every || wSj[j] < 0.35)) continue;     // below the small caves: every 8 blocks (see below)
                 double d = datum - y, t = d / span, wS = wSj[j], wB = wBj[j], wH = wHj[j];
                 double val = -1;
                 // domain warp so chambers aren't blobby spheres
@@ -89,13 +95,38 @@ public final class Caverns {
                     double a2 = nT3.at(x / 140.0, y / 90.0, z / 140.0), b2 = nT4.at(x / 140.0, y / 90.0, z / 140.0);
                     val = Math.max(val, (tw * 0.8 - Math.max(Math.abs(a2), Math.abs(b2))) * 6);
                 }
-                v[(j * NX + k) * NX + i] = (float) val;
+                v[at + j * stride] = (float) val;
                 if (val > -0.1) any = true;
             }
+            // the big shapes of the deep (halls, caverns, tunnels) are smooth over 8 blocks: the levels in between are averages
+            for (int j = 1; j < ny - 1; j += 2) if (!every || wSj[j] < 0.35) v[at + j * stride] = 0.5f * (v[at + (j - 1) * stride] + v[at + (j + 1) * stride]);
+            return any;
         }
-        // the big shapes of the deep (halls, caverns, tunnels) are smooth over 8 blocks: the levels in between are averages
-        for (int j = 1; j < ny - 1; j += 2) if (wSj[j] < 0.35)
-            for (int q = 0; q < NX * NX; q++) v[j * NX * NX + q] = 0.5f * (v[(j - 1) * NX * NX + q] + v[(j + 1) * NX * NX + q]);
+    }
+
+    public static void apply(GeoChunkGenerator gen, ChunkAccess chunk, int datum) {
+        long t0 = System.nanoTime();
+        long seed = gen.model().settings.seed();
+        ChunkPos cp = chunk.getPos();
+        int bx = cp.getMinBlockX(), bz = cp.getMinBlockZ();
+        int minSurf = Integer.MAX_VALUE;
+        int[] surf = new int[256];
+        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+            int s = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
+            surf[z * 16 + x] = s;
+            minSurf = Math.min(minSurf, s);
+        }
+        int minY = GeoChunkGenerator.MIN_Y;
+        int yTop = highest(minSurf, datum);
+        int yBot = minY + FLOOR;
+        if (yTop <= yBot) return;
+        int yTop8 = Math.floorDiv(yTop, CY) * CY + CY, yBot8 = Math.floorDiv(yBot, CY) * CY;
+        int ny = (yTop8 - yBot8) / CY + 1;
+        float[] v = new float[NX * NX * ny];
+        boolean any = false;
+        Field field = new Field(seed);
+        field.levels(datum, yBot8, ny);
+        for (int k = 0; k < NX; k++) for (int i = 0; i < NX; i++) any |= field.column(bx + i * CX, bz + k * CX, v, k * NX + i, NX * NX);
         if (!any) return;
         LevelChunkSection[] secs = chunk.getSections();
         // Only plain rock is carved, which neither ticks nor holds fluid: write the section's storage directly and keep its
@@ -125,7 +156,7 @@ public final class Caverns {
                         float lo = a + (b - a) * tz, hi = c + (e - c) * tz;
                         if (lo + (hi - lo) * ty <= 0) continue;
                         int lx = i * CX + xx, lz = k * CX + zz;
-                        if (y > surf[lz * 16 + lx] - 40) continue;
+                        if (y > surf[lz * 16 + lx] - ROOF) continue;
                         carver.carve(lx, y & 15, lz);
                     }
                 }

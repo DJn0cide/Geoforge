@@ -7,6 +7,8 @@ fed by Geoforge.
   `BiomeClassifier` + `SnowModel`.
 - **LodColumns** (tier 2; `structures = false` leaves real structures out, `onlyReady` takes them only when all of the land's are built already, `complete` says so after a fill; `keepRivers`: from 8-block columns on a river keeps its line instead of breaking into dots): block columns (surface layers, arches, water/ice/lava, villages, roads, structure
   footprints, trees, snow) written as segments to a `Sink`, plus biome tints. Needs the server-side generator.
+- **LodCaverns** (T5, for Farfield): the big caverns as columns of rock and air without a chunk, from `Caverns.Field`, the same formula `Caverns.apply` carves with; lava lakes and magma as in
+  `Geothermal`. A change to either must be made in both: check with Farfield's `-Pcaves`. **CaveLooks**: what covers floors and roofs in lush, dripstone, dark and bare caves, as often as counted in real chunks.
 - **GeoDhGenerator**: the same fill logic for Distant Horizons; no chunk pipeline, no features; forests get a leaf
   canopy; Y relative to the level's min height. Helpers: `LodSurface`, `LodTrees`, `TreeFeatures`, `LodSettlements`,
   `LodRebuild`, `DhCompat`, `structure/LodStructures`.
