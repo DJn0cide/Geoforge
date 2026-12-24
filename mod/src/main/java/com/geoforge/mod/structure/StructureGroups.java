@@ -17,8 +17,6 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.tags.StructureTags;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.levelgen.LegacyRandomSource;
-import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
 import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
@@ -157,13 +155,7 @@ public final class StructureGroups {
     public static ChunkPos candidate(StructurePlacement p, long seed, int cx, int cz, double spacingMul) {
         int[] gm = INDEX.get(p);
         Group g = GROUPS.get(gm[0]);
-        int sp = Math.max(2, (int) Math.round(g.spacing * spacingMul));
-        int se = Math.max(0, Math.min(sp - 1, (int) Math.round(g.separation * spacingMul)));
-        int k = Math.floorDiv(cx, sp), l = Math.floorDiv(cz, sp);
-        WorldgenRandom r = new WorldgenRandom(new LegacyRandomSource(0L));
-        r.setLargeFeatureWithSalt(seed, k, l, g.salt);
-        int n = sp - se;
-        return new ChunkPos(k * sp + g.spreadType.evaluate(r, n), l * sp + g.spreadType.evaluate(r, n));
+        return SpreadRandom.chunk(seed, cx, cz, g.spacing, g.separation, spacingMul, g.salt, g.spreadType);
     }
 
     /** Villages go where people settle: gentle ground below the high mountains; valleys and coasts preferred. */

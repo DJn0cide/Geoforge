@@ -114,8 +114,8 @@ public final class LodStructures {
     private static final Set<String> TOO_TALL = ConcurrentHashMap.newKeySet();
     public static final java.util.concurrent.atomic.AtomicLong BUILD_NS = new java.util.concurrent.atomic.AtomicLong(), BUILDS = new java.util.concurrent.atomic.AtomicLong();
 
-    public static void start(ServerLevel overworld) { LEVEL = overworld; TEMPLATES.invalidateAll(); CACHE.clear(); COARSE.clear(); BIOMES.clear(); }
-    public static void stop() { LEVEL = null; TEMPLATES.invalidateAll(); CACHE.clear(); COARSE.clear(); BIOMES.clear(); }
+    public static void start(ServerLevel overworld) { LEVEL = overworld; LodTemplates.clear(); CACHE.clear(); COARSE.clear(); BIOMES.clear(); }
+    public static void stop() { LEVEL = null; LodTemplates.clear(); CACHE.clear(); COARSE.clear(); BIOMES.clear(); }
     public static boolean active() { return LEVEL != null; }
 
     /** For checks: every structure kept, as text. */
@@ -152,7 +152,9 @@ public final class LodStructures {
             if (s.category() == StructureRarity.Category.UNDERGROUND) continue;
             if (!(s.placement() instanceof RandomSpreadStructurePlacement rs)) continue;
             int sp = Math.max(2, (int) Math.round(rs.spacing() * GeoState.structureSpacing * StructureRarity.mul(rs)));
-            int stride = Math.max(1, sp / 2);
+            // one look a cell; a placement of some mod's own may have cells of another size
+            boolean plain = rs.spacing() > 1 && rs.getClass() == RandomSpreadStructurePlacement.class && !StructureGroups.isMember(rs);
+            int stride = plain ? sp : Math.max(1, sp / 2);
             for (int k = Math.floorDiv(cx0, stride) - 1; k <= Math.floorDiv(cx1, stride) + 1; k++)
                 for (int l = Math.floorDiv(cz0, stride) - 1; l <= Math.floorDiv(cz1, stride) + 1; l++) {
                     ChunkPos c = rs.getPotentialStructureChunk(seed, k * stride, l * stride);
@@ -221,14 +223,12 @@ public final class LodStructures {
         return false;
     }
 
-    /** This thread builds for LODs: its templates go to {@link #TEMPLATES}, not to the game's own store, which lets go of nothing until memory runs out (a 450 ms pause). */
+    /** This thread builds for LODs: its templates go to {@link LodTemplates}, not to the game's own store, which lets go of nothing until memory runs out (a 450 ms pause). */
     public static final ThreadLocal<Boolean> BUILDING = new ThreadLocal<>();
-    private static final Set<String> NOTHING = Set.of("minecraft:air", "minecraft:cave_air", "minecraft:void_air", "minecraft:structure_void", "minecraft:barrier", "minecraft:light",
-            "minecraft:water", "minecraft:lava");
 
     /**
      * Leaves of a template just read from its file what an LOD asks for: of every column the two highest blocks and the lowest, and whatever carries data (jigsaws,
-     * spawn boxes). Before the game brings it up to date: that takes every block apart, and a few threads at large templates filled 4 GB (a pause of 450 ms).
+     * spawn boxes). Before the game brings it up to date, for the few templates {@link LodTemplates} leaves to it.
      */
     public static void thin(CompoundTag t) {
         ListTag blocks = t.getList("blocks", Tag.TAG_COMPOUND), kept = new ListTag();
@@ -236,7 +236,7 @@ public final class LodStructures {
         if (t.contains("palettes", Tag.TAG_LIST)) for (Tag p : t.getList("palettes", Tag.TAG_LIST)) palettes.add((ListTag) p);
         else palettes.add(t.getList("palette", Tag.TAG_COMPOUND));
         boolean[] solid = new boolean[palettes.stream().mapToInt(ListTag::size).max().orElse(0)];
-        for (ListTag p : palettes) for (int i = 0; i < p.size(); i++) solid[i] |= !NOTHING.contains(p.getCompound(i).getString("Name"));
+        for (ListTag p : palettes) for (int i = 0; i < p.size(); i++) solid[i] |= !LodTemplates.NOTHING.contains(p.getCompound(i).getString("Name"));
         Map<Long, int[]> columns = new java.util.HashMap<>();              // lowest, highest
         for (Tag e : blocks) {
             CompoundTag b = (CompoundTag) e;
@@ -261,14 +261,6 @@ public final class LodStructures {
         t.put("blocks", kept);
         t.put("entities", new ListTag());
     }
-
-    /** About 48 bytes a block: 100 MB at most. */
-    public static final com.google.common.cache.Cache<net.minecraft.resources.ResourceLocation, java.util.Optional<StructureTemplate>> TEMPLATES = com.google.common.cache.CacheBuilder.newBuilder()
-            .maximumWeight(2_000_000).concurrencyLevel(1).weigher((net.minecraft.resources.ResourceLocation id, java.util.Optional<StructureTemplate> t) -> 200 + t.map(x -> {
-                int n = 0;
-                for (var p : ((StructureTemplateAccessor) x).geoforge$palettes()) n += p.blocks().size();
-                return n;
-            }).orElse(0)).build();
 
     private static List<Foot> build(ServerLevel lvl, ChunkPos cp) {
         long t0 = System.nanoTime();
@@ -356,9 +348,22 @@ public final class LodStructures {
 
     /** Column query: [top y, base y] or null, and the top block / the block under it in mats[0] / mats[1]. */
     public static int[] column(List<Foot> feet, int x0, int z0, int size, BlockState[] mats) {
+        int[] range = new int[2];
+        return column(feet, x0, z0, size, mats, range) ? range : null;
+    }
+
+    /** Of these the ones a row of columns can meet. */
+    public static void row(List<Foot> feet, int z0, int size, List<Foot> out) {
+        out.clear();
+        for (int n = 0; n < feet.size(); n++) { Foot f = feet.get(n); if (z0 + size > f.z0 && z0 < f.z0 + f.d) out.add(f); }
+    }
+
+    /** The same into the caller's own array: top y, base y. False: nothing stands here. */
+    public static boolean column(List<Foot> feet, int x0, int z0, int size, BlockState[] mats, int[] range) {
         int bestTop = Integer.MIN_VALUE, base = Integer.MAX_VALUE;
         int st = Math.max(1, size / 3);
-        for (Foot f : feet) {
+        for (int n = 0; n < feet.size(); n++) {
+            Foot f = feet.get(n);
             if (x0 + size <= f.x0 || z0 + size <= f.z0 || x0 >= f.x0 + f.w || z0 >= f.z0 + f.d) continue;
             for (int z = z0 + st / 2; z < z0 + size; z += st) for (int x = x0 + st / 2; x < x0 + size; x += st) {
                 if (x < f.x0 || z < f.z0 || x >= f.x0 + f.w || z >= f.z0 + f.d) continue;
@@ -368,6 +373,7 @@ public final class LodStructures {
                 base = Math.min(base, f.base[i]);
             }
         }
-        return bestTop == Integer.MIN_VALUE ? null : new int[]{bestTop, base};
+        range[0] = bestTop; range[1] = base;
+        return bestTop != Integer.MIN_VALUE;
     }
 }

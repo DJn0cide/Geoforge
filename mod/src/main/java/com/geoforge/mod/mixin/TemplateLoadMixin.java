@@ -1,14 +1,18 @@
 package com.geoforge.mod.mixin;
 
 import com.geoforge.mod.structure.LodStructures;
+import com.geoforge.mod.structure.LodTemplates;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.fabricmc.loader.api.FabricLoader;
+import com.mojang.datafixers.DataFixer;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 import org.spongepowered.asm.mixin.Final;
@@ -19,6 +23,9 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -32,6 +39,8 @@ import java.util.concurrent.FutureTask;
 @Mixin(StructureTemplateManager.class)
 public abstract class TemplateLoadMixin {
     @Shadow @Final private Map<ResourceLocation, Optional<StructureTemplate>> structureRepository;
+    @Shadow @Final private HolderGetter<Block> blockLookup;
+    @Shadow @Final private DataFixer fixerUpper;
     @Shadow private Optional<StructureTemplate> tryLoad(ResourceLocation id) { throw new AssertionError(); }
     @Unique private final Map<ResourceLocation, FutureTask<Optional<StructureTemplate>>> geoforge$loading = new ConcurrentHashMap<>(), geoforge$loadingFar = new ConcurrentHashMap<>();
 
@@ -40,18 +49,26 @@ public abstract class TemplateLoadMixin {
         Optional<StructureTemplate> known = structureRepository.get(id);
         if (known != null) return known;
         boolean far = LodStructures.BUILDING.get() != null;
-        if (far && (known = LodStructures.TEMPLATES.getIfPresent(id)) != null) return known;
+        if (far && (known = LodTemplates.get(id)) != null) return known;
         var loading = far ? geoforge$loadingFar : geoforge$loading;       // apart: the far one is thinned out and must never reach a real chunk
         FutureTask<Optional<StructureTemplate>> mine = new FutureTask<>(() -> tryLoad(id)), other = loading.putIfAbsent(id, mine);
         if (other == null) mine.run();
         try {
             Optional<StructureTemplate> t = (other == null ? mine : other).get();
-            if (far) { LodStructures.TEMPLATES.put(id, t); return t; }
+            if (far) { LodTemplates.put(id, t); return t; }
             Optional<StructureTemplate> first = structureRepository.putIfAbsent(id, t);
             return first != null ? first : t;
         } catch (InterruptedException | ExecutionException e) {
             return op.call(id);                                            // the way it was, with its own error
         } finally { if (other == null) loading.remove(id, mine); }
+    }
+
+    /** For LODs only what they look at, read without the detour (a tenth of the time and memory). */
+    @WrapMethod(method = "readStructure(Ljava/io/InputStream;)Lnet/minecraft/world/level/levelgen/structure/templatesystem/StructureTemplate;")
+    private StructureTemplate geoforge$readFar(InputStream in, Operation<StructureTemplate> op) throws IOException {
+        if (LodStructures.BUILDING.get() == null) return op.call(in);
+        byte[] file = in.readAllBytes();
+        try { return LodTemplates.read(file, blockLookup, fixerUpper); } catch (IOException | RuntimeException e) { return op.call(new ByteArrayInputStream(file)); }
     }
 
     @Unique private static final String VERSION = "brewinandchewin:data_version", RENAMED = "scarlet_pierog";

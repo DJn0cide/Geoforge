@@ -28,7 +28,7 @@
     "MoogsSpacingMixin",
     "SinglePoolElementInvoker",
     "ListPoolElementAccessor",
-    "StructureTemplateAccessor",
+    "StructureTemplateAccessor", "TemplatePaletteInvoker",
     "TemplatePieceAccessor",
     "StructureVariantsMixin", "TemplateLoadMixin",
     "StructureSuppressMixin",

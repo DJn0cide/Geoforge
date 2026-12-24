@@ -15,6 +15,12 @@ fed by Geoforge.
   c5086fb, 31e710b, baa10cd). The model's climate (temperature, humidity) is unchanged.
 - `mod/src/halcyonApi/` is a compile-only copy of Halcyon's API: keep identical to Halcyon's.
 
+- **structure/LodTemplates** reads structure files for LODs: walks the bytes, keeps the two highest and the lowest block of a column and the jigsaws, and brings each
+  block state up to date once. A tenth of the time of the game's reader (72.7 to 6.9 s for the pack's 10,606 files). Files it does not know (no version, before 1.13)
+  go to the game. Compared with the game's reader for every file: same, but for houses of a wood mod that is not in the pack. Only threads with `LodStructures.BUILDING` use it.
+- **TreeCalibration.Used**: the counts LODs scale trees with are a frozen copy, renewed when the measured ground has doubled and kept in the file. Live counts gave
+  the same far tree another kind from start to start.
+
 Gotchas: runs on render/worker threads: no shared samplers. Far chunks never load; LOD is the only far view.
 - **LodSettlements.road** uses a per-`Area` cell index (16-block cells, built on the first query) instead of scanning every
   road segment per column; `BiomePicker.isForest` / `closestOld` read their caches with `get` before `computeIfAbsent`.

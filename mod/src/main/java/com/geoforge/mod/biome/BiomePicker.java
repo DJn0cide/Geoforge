@@ -29,7 +29,16 @@ public final class BiomePicker {
         final Holder<Biome> holder;
         /** FOREST, OPEN, OLD; 0 until first asked for (tags are not there yet when the table is made). */
         byte traits;
-        Candidate(BiomeTable.Entry entry, Holder<Biome> holder) { this.entry = entry; this.holder = holder; }
+        final boolean transition, rare, common;
+        /** Its weight in a draw, before the climate. */
+        final double weight;
+        Candidate(BiomeTable.Entry entry, Holder<Biome> holder) {
+            this.entry = entry; this.holder = holder;
+            BiomeTable.Role r = entry.role();
+            transition = r == BiomeTable.Role.TRANSITION; rare = r == BiomeTable.Role.RARE;
+            common = !transition && !rare && r != BiomeTable.Role.CAVE;
+            weight = entry.weight() * (transition ? 1 : roleMult(r));
+        }
     }
     private static final byte KNOWN = 1, FOREST = 2, OPEN = 4, OLD = 8;
 
@@ -205,9 +214,7 @@ public final class BiomePicker {
         double best = Double.MAX_VALUE;
         Holder<Biome> pick = null;
         for (Candidate c : list) {
-            BiomeTable.Role role = c.entry.role();
-            if (role == BiomeTable.Role.TRANSITION || role == BiomeTable.Role.CAVE || role == BiomeTable.Role.RARE) continue;
-            if (!has(c, wooded ? FOREST : OPEN)) continue;
+            if (!c.common || !has(c, wooded ? FOREST : OPEN)) continue;
             double d = dist2(c.entry, t, hum);
             if (d < best) { best = d; pick = c.holder; }
         }
@@ -216,32 +223,35 @@ public final class BiomePicker {
 
     private Holder<Biome> weighted(List<Candidate> list, BiomeClassifier.Result r, boolean transition, double rnd) {
         double best = Double.MAX_VALUE, bestAny = Double.MAX_VALUE;
-        for (Candidate c : list) {
-            if ((c.entry.role() == BiomeTable.Role.TRANSITION) != transition) continue;
-            double d = dist2(c.entry, r.temp, r.hum);
+        int n = list.size();
+        double[] dist = r.scratch.length >= n ? r.scratch : (r.scratch = new double[n * 2]);
+        for (int i = 0; i < n; i++) {
+            Candidate c = list.get(i);
+            if (c.transition != transition) { dist[i] = Double.POSITIVE_INFINITY; continue; }
+            double d = dist[i] = dist2(c.entry, r.temp, r.hum);
             bestAny = Math.min(bestAny, d);
-            if (transition || c.entry.role() != BiomeTable.Role.RARE) best = Math.min(best, d); // climate anchor: core/variant
+            if (transition || !c.rare) best = Math.min(best, d); // climate anchor: core/variant
         }
         if (best == Double.MAX_VALUE) best = bestAny;
         if (best == Double.MAX_VALUE || (transition && best > 1.5)) return null;
         double total = 0;
         double limit = best + 0.8;
-        for (Candidate c : list) {
-            if ((c.entry.role() == BiomeTable.Role.TRANSITION) != transition) continue;
-            double d = dist2(c.entry, r.temp, r.hum);
-            if (d > limit) continue;
-            total += c.entry.weight() * (transition ? 1 : roleMult(c.entry.role())) * StrictMath.exp(-Math.max(0, d - best));
+        int near = 0, only = -1;
+        for (int i = 0; i < n; i++) if (dist[i] <= limit) { near++; only = i; }
+        if (near == 1) return list.get(only).weight > 0 ? list.get(only).holder : null;       // half of all columns: nothing to draw
+        for (int i = 0; i < n; i++) {
+            double d = dist[i];
+            if (d > limit) { dist[i] = Double.POSITIVE_INFINITY; continue; }
+            total += dist[i] = list.get(i).weight * (d <= best ? 1 : StrictMath.exp(-(d - best)));
         }
         if (total <= 0) return null;
         double x = rnd * total;
         Holder<Biome> last = null;
-        for (Candidate c : list) {
-            if ((c.entry.role() == BiomeTable.Role.TRANSITION) != transition) continue;
-            double d = dist2(c.entry, r.temp, r.hum);
-            if (d > limit) continue;
-            double wgt = c.entry.weight() * (transition ? 1 : roleMult(c.entry.role())) * StrictMath.exp(-Math.max(0, d - best));
-            last = c.holder;
-            if ((x -= wgt) < 0) return c.holder;
+        for (int i = 0; i < n; i++) {
+            double w = dist[i];
+            if (w == Double.POSITIVE_INFINITY) continue;
+            last = list.get(i).holder;
+            if ((x -= w) < 0) return last;
         }
         return last;
     }

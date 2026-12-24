@@ -10,4 +10,7 @@ import java.util.List;
 public interface StructureTemplateAccessor {
     @Accessor("palettes")
     List<StructureTemplate.Palette> geoforge$palettes();
+
+    @Accessor("size")
+    void geoforge$setSize(net.minecraft.core.Vec3i size);
 }

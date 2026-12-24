@@ -42,9 +42,6 @@ public final class TreeFeatures {
 
     record Found(TreeConfiguration cfg, double perChunk, CountNoise noise) {}
 
-    /** Chunks of a biome's ground decorated before its measured tree counts replace the estimate. */
-    static final double MIN_CAL_AREA = 6;
-
     /** Mean of a count noise over a large area (normalises the local factor). */
     private static double mean(CountNoise n) {
         double s = 0;
@@ -53,14 +50,16 @@ public final class TreeFeatures {
         return s / k;
     }
 
-    static LodTrees.Cover cover(Holder<Biome> biome) {
+    /** @param used what real chunks have measured of this biome, null: nothing yet */
+    static LodTrees.Cover cover(Holder<Biome> biome, com.geoforge.mod.world.TreeCalibration.Used used) {
         List<Found> trees = new ArrayList<>();
         List<net.minecraft.core.HolderSet<PlacedFeature>> steps = biome.value().getGenerationSettings().features();
         // every step: some modded biomes (Nature's Spirit cedar thicket) leave a step out, which moves their trees to another one
         for (var step : steps) for (Holder<PlacedFeature> pf : step) walkPlaced(pf.value(), 1.0, null, trees, 0);
         if (trees.isEmpty()) return LodTrees.NONE;
         // merge identical configs, build species weighted by expected trees per chunk
-        Map<TreeConfiguration, Double> merged = new IdentityHashMap<>();
+        // in the order the biome lists them: an identity map's order changes from start to start, and with it which tree stands where
+        Map<TreeConfiguration, Double> merged = new java.util.LinkedHashMap<>();
         Map<CountNoise, Double> means = new IdentityHashMap<>();
         for (Found f : trees) {
             double avg = f.noise == null ? 1 : means.computeIfAbsent(f.noise, TreeFeatures::mean);
@@ -82,14 +81,14 @@ public final class TreeFeatures {
         // calibration: what real decoration of this biome has measured per tree type replaces the estimate (scaled
         // per type, so the spatial pattern of noise counts is kept)
         Map<TreeConfiguration, Double> scale = new IdentityHashMap<>();
-        if (com.geoforge.mod.world.TreeCalibration.area(biome) >= MIN_CAL_AREA) {
+        if (used != null) {
             Map<String, Double> expByKey = new java.util.HashMap<>();
             for (var e : merged.entrySet()) if (index.containsKey(e.getKey()))
                 expByKey.merge(com.geoforge.mod.world.TreeCalibration.key(e.getKey()), e.getValue(), Double::sum);
             Map<String, Double> measured = new java.util.HashMap<>();
             for (var e : merged.entrySet()) if (index.containsKey(e.getKey())) {
                 String k = com.geoforge.mod.world.TreeCalibration.key(e.getKey());
-                measured.computeIfAbsent(k, kk -> com.geoforge.mod.world.TreeCalibration.perChunk(biome, e.getKey(), MIN_CAL_AREA));
+                measured.computeIfAbsent(k, kk -> used.perChunk(e.getKey()));
             }
             total = 0;
             for (var e : merged.entrySet()) {
@@ -98,7 +97,7 @@ public final class TreeFeatures {
                 String k = com.geoforge.mod.world.TreeCalibration.key(e.getKey());
                 double f = Math.min(4, measured.get(k) / Math.max(1e-6, expByKey.get(k)));
                 scale.put(e.getKey(), f);
-                double ok = com.geoforge.mod.world.TreeCalibration.success(biome, e.getKey());
+                double ok = used.success(e.getKey());
                 if (!Double.isNaN(ok)) {
                     LodTrees.Species o = sp.get(si);
                     sp.set(si, new LodTrees.Species(o.log(), o.leaves(), o.hMin(), o.hMax(), o.radius(), o.shape(), -Math.max(0.001, ok)));
@@ -143,7 +142,7 @@ public final class TreeFeatures {
 
     /** One-line description of a biome's LOD tree cover (dev/self-test). */
     public static String describe(Holder<Biome> b) {
-        LodTrees.Cover c = cover(b);
+        LodTrees.Cover c = cover(b, com.geoforge.mod.world.TreeCalibration.used(b));
         String id = b.unwrapKey().map(k -> k.location().toString()).orElse("?");
         if (c == LodTrees.NONE) return id + ": no trees";
         StringBuilder sb = new StringBuilder(String.format("%s: cell %.1f cover %.2f", id, c.cell(), c.density()));
