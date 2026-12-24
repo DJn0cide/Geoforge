@@ -1,4 +1,4 @@
-# Far terrain: plan with milestones (2026-12-23, approved; T0 to T3 done, T4 next)
+# Far terrain: plan with milestones (2026-12-23, approved; T0 to T4 done, T5 next)
 What it is and why: `far-terrain-design.md` (tiers, format, distances). This file: what was measured, how it is drawn, the order of work. Farfield stays a mod
 of its own (own repo, made in T0); Halcyon draws; Geoforge answers "what is at this column".
 
@@ -43,6 +43,9 @@ their baseline in `debug/far-terrain/profile.md`. Coast and mountain scenes are 
 alters 0.0 to 0.2 % of the picture. Coasts, rivers and lakes lie exactly on the real ones; trees match in kind and number but not one by one (real chunks: T4).
 **T3 done (2026-12-24):** mountains shade the loaded land, water and glass show and mirror far land, lamps light what stands around them, slopes no longer shimmer. Numbers and
 traps: Halcyon's `docs/plans/M7/far-light.md`.
+**Speed round (2026-12-24):** whole view 1.3 to 1.6 times faster, far pass 7 to 19 % cheaper, hitches in flight gone (Java's garbage collector): `debug/far-fast/profile.md` here and in Halcyon.
+**T4 done (2026-12-24):** where a chunk was once generated, far land shows it as it is: trees one by one, builds, changes within about two seconds, also after a restart. 1.0 KB a chunk (goal 3), nothing on the
+server's thread while playing, whole view 7 to 12 s, 0.2 s where one was before. How: Farfield's `docs/real-chunks.md`. Singleplayer only; no setting yet (T6).
 Data and drawing take turns, so every milestone from T1 on is something to look at. (Until now the roadmap had all of the data first, M6, and drawing after, M7. The format depends
 on how it is drawn, and mistakes in far land are seen in the game, not in exported images.)
 
