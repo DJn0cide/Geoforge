@@ -15,3 +15,6 @@ macro model via `ColumnSampler`.
 ## Gotchas
 Chunk gen is the performance-critical server path (`Perf`, `FeatureBudget`, `TravelGovernor`). Output changes ->
 bump `WORLDGEN_VERSION`. `SelfTest` (`-Dgeoforge.selftest=...`) gives timings.
+
+Sea ice goes straight into the chunk section, not through `chunk.setBlockState`: ice stops motion, so the height map `OCEAN_FLOOR_WG` would take the sheet for the ground, and the carvers cut dry caves
+through the open sea below it (worldgen 21, 2026-12-24).

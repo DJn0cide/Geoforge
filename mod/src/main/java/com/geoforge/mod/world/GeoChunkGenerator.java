@@ -453,8 +453,9 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
                 if (wy != ColumnSampler.NO_WATER && wy > y) {
                     double t = m.l0.temperature(m.toMapX(bx + x), m.toMapZ(bz + z), wy - SEA);
                     if (t < -6) {
-                        mp.set(bx + x, wy, bz + z);
-                        chunk.setBlockState(mp, ICE, false);
+                        // Straight into the section: ice stops motion, so chunk.setBlockState would make it the "ocean floor" of the height map. The carvers and everything
+                        // else that asks for the ground then took the sheet for it and cut dry caves through the open sea below (worldgen 21).
+                        chunk.getSection(chunk.getSectionIndex(wy)).setBlockState(x, wy & 15, z, ICE, false);
                     }
                 }
             }
