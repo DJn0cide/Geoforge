@@ -35,6 +35,8 @@ public final class BiomeClassifier {
         public double age;
         /** Mean temperature of the warmest month (degC), from landscape(); decides the treeline. */
         public double warm = 99;
+        /** Room for whoever draws a biome from this result. */
+        public double[] scratch = {};
     }
 
     /** Forest stand age at a game position, 0 (young) .. 1 (old growth); shared by the sampler and the biome picker. */
@@ -55,9 +57,9 @@ public final class BiomeClassifier {
     private final WorldModel m;
     private final MacroL0 l0;
     private final double patch, invWs;
-    private final long sPatch, sWarpX, sWarpZ, sSwamp, sLush, sForest, sClear;
+    private final long sPatch, sWarpX, sWarpZ, sSwamp, sLush, sForest, sClear, sAge;
 
-    private final Noise.Cells nz = new Noise.Cells(36);     // see ColumnSampler: not thread-safe
+    private final Noise.Cells nz = new Noise.Cells(41);     // see ColumnSampler: not thread-safe
 
     public BiomeClassifier(WorldModel m) {
         this.m = m;
@@ -73,6 +75,7 @@ public final class BiomeClassifier {
         this.sLush = Hash.hash(seed, 0xB10E5L);
         this.sForest = Hash.hash(seed, 0xB10E6L);
         this.sClear = Hash.hash(seed, 0xB10E7L);
+        this.sAge = Hash.hash(seed, 0xA6E1L);
     }
 
     // the patch centres of the 3x3 cells around the last one asked for: hashing them is most of the search
@@ -130,10 +133,11 @@ public final class BiomeClassifier {
         for (int q = 0; q < 9; q++) {
             long hsh = siteId[q];
             double sx = siteX[q], sz = siteZ[q], dx = wx - sx, dz = wz - sz;
-            double d = Math.sqrt(dx * dx + dz * dz);
+            double d = dx * dx + dz * dz;
             if (d < d1) { d2 = d1; id2 = id1; s2x = s1x; s2z = s1z; d1 = d; id1 = hsh; s1x = sx; s1z = sz; }
             else if (d < d2) { d2 = d; id2 = hsh; s2x = sx; s2z = sz; }
         }
+        d1 = Math.sqrt(d1); d2 = Math.sqrt(d2);
         // ecotones: near a patch border the two neighbours interfinger in groves and outliers (per 4x4 biome cell,
         // clumped), so forests of different species mix over ~100 blocks instead of meeting along a line
         double eco = Math.min(600, 0.08 * patch), halfGap = (d2 - d1) * 0.5;
@@ -168,7 +172,7 @@ public final class BiomeClassifier {
             case ColumnSampler.SALT_FLAT -> t = SALT_FLAT;
             case ColumnSampler.BEACH -> t = COAST;
             default -> {
-                double relief = relief(mx, mz);
+                double relief = e > 230 && e <= 600 ? relief(mx, mz) : 0;      // asked for between these only
                 double tHere = tCol - Math.max(0, e) * MacroL0.LAPSE_PER_BLOCK;
                 if (e > 900 || (e > 300 && tHere < -8)) t = HIGH_ALPINE;
                 else if (e > 600 || (e > 300 && relief > 0.06)) t = MOUNTAIN;
@@ -239,7 +243,8 @@ public final class BiomeClassifier {
         if (topo + j > 0.42 && slope < 0.45) r.zone = ZONE_SUMMIT;
         else if (topo + j < -0.35) r.zone = ZONE_VALLEY;
         else if (slope > 0.12) r.zone = ZONE_SLOPE;
-        r.age = standAge(m.settings.seed(), gx, gz);
+        // standAge() with the noise cells kept from column to column
+        r.age = Noise.smoothstep(-0.5, 0.5, nz.fbm(36, sAge, gx / 900.0, gz / 900.0, 3) + 0.3 * nz.fbm(39, sAge ^ 0x5L, gx / 210.0, gz / 210.0, 2));
         r.forestN = nz.fbm(26, sForest, qx / 1100.0, qz / 1100.0, 3) + 0.25 * nz.fbm(29, sForest ^ 0x3L, qx / 240.0, qz / 240.0, 2);
         r.clearN = nz.fbm(31, sClear, qx / 700.0, qz / 700.0, 3) + 0.25 * nz.fbm(34, sClear ^ 0x3L, qx / 160.0, qz / 160.0, 2);
     }
@@ -250,6 +255,13 @@ public final class BiomeClassifier {
      * terrain that depends on the patch's biome (dune fields only in sandy biomes).
      */
     public double lowlandPatch(double mx, double mz, Result r) {
+        double d = border(mx, mz, r);
+        lowland(r);
+        return d;
+    }
+
+    /** The first half of {@link #lowlandPatch}: patchId and the distance to the border. */
+    public double border(double mx, double mz, Result r) {
         double wx = warpX(mx, mz), wz = warpZ(mx, mz);
         int ci = Noise.fastFloor(wx / patch), cj = Noise.fastFloor(wz / patch);
         double d1 = 1e30, d2 = 1e30, s1x = 0, s1z = 0;
@@ -257,17 +269,24 @@ public final class BiomeClassifier {
         sites(ci, cj);
         for (int q = 0; q < 9; q++) {
             long hsh = siteId[q];
-            double sx = siteX[q], sz = siteZ[q], d = Noise.hypot(wx - sx, wz - sz);
+            double sx = siteX[q], sz = siteZ[q], dx = wx - sx, dz = wz - sz, d = dx * dx + dz * dz;
             if (d < d1) { d2 = d1; d1 = d; id1 = hsh; s1x = sx; s1z = sz; } else if (d < d2) d2 = d;
         }
         r.patchId = id1;
-        r.patchRand = Hash.unit(Hash.hash(id1, 0x77L));
+        patchX = s1x; patchZ = s1z;
+        return (Math.sqrt(d2) - Math.sqrt(d1)) * 0.5;
+    }
+
+    private double patchX, patchZ;
+
+    /** The second half: what the patch {@link #border} just found is like. */
+    public void lowland(Result r) {
+        r.patchRand = Hash.unit(Hash.hash(r.patchId, 0x77L));
         r.border = false; r.zone = ZONE_NONE; r.forestN = 0; r.clearN = 0;
         r.terrain = LOWLAND;
-        double siteX = Noise.clamp(s1x, 0, m.settings.mapWidth()), siteZ = Noise.clamp(s1z, 0, m.settings.mapHeight());
+        double siteX = Noise.clamp(patchX, 0, m.settings.mapWidth()), siteZ = Noise.clamp(patchZ, 0, m.settings.mapHeight());
         r.temp = l0.seaTemperature(siteX, siteZ) - 50 * MacroL0.LAPSE_PER_BLOCK;
         r.hum = l0.humidity(siteX, siteZ);
-        return (d2 - d1) * 0.5;
     }
 
     /** Large-scale relief (dimensionless slope) from the L0 elevation over ~1 km. */

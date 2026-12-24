@@ -183,19 +183,21 @@ public final class ErosionField {
     }
 
     private static final int RADIUS = 2;
-    private static final int[] BR_DX, BR_DZ, BR_AT;           // offsets, and the same as distances in the array
+    private static final int[] BR_DX, BR_DZ;
     private static final float[] BR_W;
+    private static final float W0, W1, W2, W4;                // the weights by squared distance
     static {
         int n = 0;
         for (int z = -RADIUS; z <= RADIUS; z++) for (int x = -RADIUS; x <= RADIUS; x++) if (x * x + z * z <= RADIUS * RADIUS) n++;
-        BR_DX = new int[n]; BR_DZ = new int[n]; BR_AT = new int[n]; BR_W = new float[n];
+        BR_DX = new int[n]; BR_DZ = new int[n]; BR_W = new float[n];
         int i = 0; float tot = 0;
         for (int z = -RADIUS; z <= RADIUS; z++) for (int x = -RADIUS; x <= RADIUS; x++) {
             double d = Math.sqrt(x * x + z * z);
             if (d > RADIUS) continue;
-            BR_DX[i] = x; BR_DZ[i] = z; BR_AT[i] = z * N + x; BR_W[i] = (float) (1 - d / (RADIUS + 0.5)); tot += BR_W[i]; i++;
+            BR_DX[i] = x; BR_DZ[i] = z; BR_W[i] = (float) (1 - d / (RADIUS + 0.5)); tot += BR_W[i]; i++;
         }
         for (int k = 0; k < n; k++) BR_W[k] /= tot;
+        W4 = BR_W[0]; W2 = BR_W[1]; W1 = BR_W[2]; W0 = BR_W[6];
     }
 
     /** Droplet hydraulic erosion on a height grid (blocks), cells CELL blocks apart. */
@@ -245,13 +247,7 @@ public final class ErosionField {
                     deposit(h, k, fx, fz, amt);
                 } else {
                     double amt = Math.min((cap - sed) * erodeRate * str, -dh);
-                    if (i >= RADIUS && j >= RADIUS && i < N - RADIUS && j < N - RADIUS) for (int b = 0; b < BR_AT.length; b++) {
-                        int kb = k + BR_AT[b];
-                        double w = amt * BR_W[b];
-                        double take = h[kb] < w ? Math.max(0, h[kb]) : w;
-                        h[kb] -= take;
-                        sed += take;
-                    }
+                    if (i >= RADIUS && j >= RADIUS && i < N - RADIUS && j < N - RADIUS) sed = brush(h, k, amt, sed);
                     else for (int b = 0; b < BR_W.length; b++) {          // at the rim
                         int xx = i + BR_DX[b], zz = j + BR_DZ[b];
                         if (xx < 0 || zz < 0 || xx >= N || zz >= N) continue;
@@ -266,6 +262,22 @@ public final class ErosionField {
                 water *= 1 - evaporate;
             }
         }
+    }
+
+    /** Takes amt off the cells within RADIUS of k, weighted by distance (row by row, the order counts: these are floating point sums). */
+    private static double brush(float[] h, int k, double amt, double sed) {
+        double w0 = amt * W0, w1 = amt * W1, w2 = amt * W2, w4 = amt * W4;
+        sed = take(h, k - 2 * N, w4, sed);
+        sed = take(h, k - N - 1, w2, sed); sed = take(h, k - N, w1, sed); sed = take(h, k - N + 1, w2, sed);
+        sed = take(h, k - 2, w4, sed); sed = take(h, k - 1, w1, sed); sed = take(h, k, w0, sed); sed = take(h, k + 1, w1, sed); sed = take(h, k + 2, w4, sed);
+        sed = take(h, k + N - 1, w2, sed); sed = take(h, k + N, w1, sed); sed = take(h, k + N + 1, w2, sed);
+        return take(h, k + 2 * N, w4, sed);
+    }
+
+    private static double take(float[] h, int k, double w, double sed) {
+        double v = h[k], t = v < w ? Math.max(0, v) : w;
+        h[k] = (float) (v - t);
+        return sed + t;
     }
 
     private static void deposit(float[] h, int k, double fx, double fz, double amt) {

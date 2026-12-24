@@ -28,4 +28,10 @@ model (no cross-chunk state). **Not thread-safe: one instance per thread.** Inpu
 - The geology lattice starts at each grid's own corner: the same column can differ by 1 block between two grids (~1%).
 - Any change alters terrain: bump `WORLDGEN_VERSION`, check `DeterminismTest`.
 - Hot path (called per column, also by LOD/Halcyon providers): profile before and after.
+- Speed is measured with `core/.../cli/SamplerBench` (one hash per step: a change that must not alter terrain leaves them all). It asks the
+  same grids in the same order, so it does not see what depends on order.
+- **Known fault: small lakes depend on what this sampler did before.** `pondSite` finds its water level with `detail` and `drainageCarve`, but
+  `gatherPonds` runs before `buildDrainage`: the valleys are still those of the grid before (none in a new sampler), at that grid's step, and the
+  site is kept. Found 2026-12-24: 1 to 5 % of LOD grids at 8 and 16 blocks have such columns, up to 112 blocks off; none in 180 chunk-sized
+  grids. Mending it moves lakes in new chunks, so it needs a new `WORLDGEN_VERSION`.
 - `hornCache` is a direct-mapped array cache (no boxed `Long` keys): far LOD grids look up ~20k cells per `prepare`.

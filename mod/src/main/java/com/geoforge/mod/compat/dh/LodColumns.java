@@ -40,6 +40,8 @@ public final class LodColumns {
     private final int[] surf = new int[ColumnSampler.MAX * ColumnSampler.MAX];
     private final BlockState[] mat = new BlockState[2], bmat = new BlockState[2], smat = new BlockState[2];
     private final float[] snow = new float[1];
+    private final int[] stands = new int[2];
+    private final List<LodStructures.Foot> rowFeet = new java.util.ArrayList<>();
     private final LodTrees.Column tc = new LodTrees.Column();
     private ColumnSampler cs;
     private WorldModel model;
@@ -84,8 +86,11 @@ public final class LodColumns {
         Holder<Biome> last = null;               // neighbours mostly share their biome: what belongs to it is looked up when it changes
         SurfaceBuilder.Spec spec = null;
         LodTrees.Cover cover = null;
-        for (int oz = 0; oz < n; oz++) for (int ox = 0; ox < n; ox++) {
-            int o = oz * n + ox;
+        int grass = 0, foliage = 0, water = 0;
+        boolean grassHere = false;
+        for (int o = 0; o < n * n; o++) {
+            int ox = o % n, oz = o / n;
+            if (ox == 0) LodStructures.row(feet, z0 + oz * step, step, rowFeet);
             int sx = up ? ox >> 1 : ox, sz = up ? oz >> 1 : oz;
             int k = sz * sw + sx;
             int gx = x0 + ox * step + half, gz = z0 + oz * step + half;
@@ -97,7 +102,12 @@ public final class LodColumns {
             if (sz < sw - 1) slope = Math.max(slope, Math.abs(y - surf[k + sw]));
             slope = slope / sstep;
             Holder<Biome> biome = gen.geoBiomes().surface(m, cs, k, gx, gz);
-            if (biome != last) { last = biome; spec = SurfaceBuilder.spec(biome, picker); cover = null; }
+            if (biome != last) {
+                last = biome; spec = SurfaceBuilder.spec(biome, picker); cover = null;
+                Biome b = biome.value();
+                grass = b.getGrassColor(gx, gz); foliage = b.getFoliageColor(); water = b.getWaterColor();
+                grassHere = b.getSpecialEffects().getGrassColorModifier() != net.minecraft.world.level.biome.BiomeSpecialEffects.GrassColorModifier.NONE;     // swamps: patches
+            }
             int oxl = sx > 0 ? k - 1 : k, oxr = sx < sw - 1 ? k + 1 : k, ozl = sz > 0 ? k - sw : k, ozr = sz < sw - 1 ? k + sw : k;
             double dhdx = (surf[oxr] - surf[oxl]) / (double) (Math.max(1, oxr - oxl) * sstep);
             double dhdz = (surf[ozr] - surf[ozl]) / (double) (Math.max(1, (ozr - ozl) / sw) * sstep);
@@ -106,7 +116,7 @@ public final class LodColumns {
             int depth = Math.abs(SurfaceBuilder.column(m, spec, cs, k, gx, gz, slope, mat, seed,
                     Math.max(Math.abs(dhdx), Math.abs(dhdz)), curv, dhdz, snow));
             Biome bv = biome.value();
-            out.tints(o, bv.getGrassColor(gx, gz), bv.getFoliageColor(), bv.getWaterColor());
+            out.tints(o, grassHere ? bv.getGrassColor(gx, gz) : grass, foliage, water);
             byte form = cs.special[k];
             if (form == ColumnSampler.SP_HORN || form == ColumnSampler.SP_CRAG) depth = Math.max(depth, 8 + 5 * step);
             int fillerTop = y - depth;                 // world y: stone below, filler up to the surface block
@@ -131,9 +141,8 @@ public final class LodColumns {
             if (snowy && ground != LodSettlements.PATH) mat[0] = SNOW;
             out.segment(o, y, y + 1, mat[0]);
             int cursor = y + 1;
-            int[] sc = feet.isEmpty() ? null : LodStructures.column(feet, gx - half, gz - half, step, smat);
-            if (sc != null && sc[0] >= y) {
-                int tTop = sc[0] + 1, tBase = sc[1];
+            if (!rowFeet.isEmpty() && LodStructures.column(rowFeet, gx - half, gz - half, step, smat, stands) && stands[0] >= y) {
+                int tTop = stands[0] + 1, tBase = stands[1];
                 if (tBase > cursor + com.geoforge.mod.structure.StructureGround.MAX_FILL) cursor = tBase;                       // floating
                 if (tTop - 1 > cursor) out.segment(o, cursor, tTop - 1, smat[1]);
                 if (tTop > cursor) { out.segment(o, Math.max(cursor, tTop - 1), tTop, smat[0]); cursor = tTop; }

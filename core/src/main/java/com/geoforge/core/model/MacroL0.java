@@ -62,6 +62,22 @@ public final class MacroL0 {
         return Noise.cubic(r0, r1, r2, r3, tz);
     }
 
+    /** {@link #elevation} at (x, za) and (x, zb), sharing the interpolation along x where both lie in one cell. */
+    public void elevations(double x, double za, double zb, double[] out) {
+        double gx = x / cellSize - 0.5, ga = za / cellSize - 0.5, gb = zb / cellSize - 0.5;
+        int i = Noise.fastFloor(gx), j = Noise.fastFloor(ga);
+        if (j != Noise.fastFloor(gb) || i < 1 || j < 1 || i >= w - 2 || j >= h - 2) { out[0] = elevation(x, za); out[1] = elevation(x, zb); return; }
+        double tx = gx - i;
+        short[] e = elev;
+        int o = (j - 1) * w + i - 1;
+        double q0 = Noise.cubic(e[o], e[o + 1], e[o + 2], e[o + 3], tx); o += w;
+        double q1 = Noise.cubic(e[o], e[o + 1], e[o + 2], e[o + 3], tx); o += w;
+        double q2 = Noise.cubic(e[o], e[o + 1], e[o + 2], e[o + 3], tx); o += w;
+        double q3 = Noise.cubic(e[o], e[o + 1], e[o + 2], e[o + 3], tx);
+        out[0] = Noise.cubic(q0, q1, q2, q3, ga - j);
+        out[1] = Noise.cubic(q0, q1, q2, q3, gb - j);
+    }
+
     private double bytes(byte[] f, double x, double z) {
         double gx = x / cellSize - 0.5, gz = z / cellSize - 0.5;
         int i = Noise.fastFloor(gx), j = Noise.fastFloor(gz);

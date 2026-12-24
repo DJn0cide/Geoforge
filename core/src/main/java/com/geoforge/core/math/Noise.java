@@ -243,7 +243,15 @@ public final class Noise {
         }
 
         private void cell(int s, long seed, int x0, int z0) {
+            boolean next = x0 == cx[s] + 1 && z0 == cz[s] && sd[s] == seed;     // the cell to the east: two corners are known
             sd[s] = seed; cx[s] = x0; cz[s] = z0;
+            if (next) {
+                int p = 8 * s;
+                g[p] = g[p + 2]; g[p + 1] = g[p + 3]; g[p + 4] = g[p + 6]; g[p + 5] = g[p + 7];
+                int a = (int) (Hash.hash(seed, x0 + 1, z0) >>> 58), b = (int) (Hash.hash(seed, x0 + 1, z0 + 1) >>> 58);
+                g[p + 2] = GX[a]; g[p + 3] = GZ[a]; g[p + 6] = GX[b]; g[p + 7] = GZ[b];
+                return;
+            }
             for (int q = 0; q < 4; q++) {
                 int h = (int) (Hash.hash(seed, x0 + (q & 1), z0 + (q >> 1)) >>> 58);
                 g[8 * s + 2 * q] = GX[h]; g[8 * s + 2 * q + 1] = GZ[h];

@@ -98,7 +98,13 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
 
     // ------------------------------------------------------------------ dune fields only in sandy biomes
     private final java.util.Map<Long, Boolean> sandyPatch = new java.util.concurrent.ConcurrentHashMap<>();
-    private final ThreadLocal<Object[]> sandScratch = new ThreadLocal<>();
+    /** One thread's: neighbours mostly share their patch, so the last answer is kept beside the map. */
+    private static final class Sand {
+        final WorldModel model; final BiomeClassifier classifier; final BiomeClassifier.Result result = new BiomeClassifier.Result();
+        long patch; boolean known, sandy;
+        Sand(WorldModel m) { model = m; classifier = new BiomeClassifier(m); }
+    }
+    private final ThreadLocal<Sand> sandScratch = new ThreadLocal<>();
 
     /** True for biomes whose surface is loose sand (vanilla desert, sandy modded deserts and dune biomes). */
     public boolean isSandy(Holder<Biome> h) {
@@ -110,16 +116,15 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
 
     private void installSandMask(WorldModel m) {
         m.sandMask = (mx, mz) -> {
-            Object[] sc = sandScratch.get();
-            if (sc == null || sc[0] != m) {
-                sc = new Object[]{m, new BiomeClassifier(m), new BiomeClassifier.Result()};
-                sandScratch.set(sc);
+            Sand s = sandScratch.get();
+            if (s == null || s.model != m) sandScratch.set(s = new Sand(m));
+            double border = s.classifier.border(mx, mz, s.result);
+            if (!s.known || s.patch != s.result.patchId) {
+                Boolean b = sandyPatch.get(s.result.patchId);
+                if (b == null) { s.classifier.lowland(s.result); sandyPatch.put(s.result.patchId, b = isSandy(geoBiomes.picker().pick(s.result))); }
+                s.patch = s.result.patchId; s.sandy = b; s.known = true;
             }
-            BiomeClassifier cl = (BiomeClassifier) sc[1];
-            BiomeClassifier.Result r = (BiomeClassifier.Result) sc[2];
-            double border = cl.lowlandPatch(mx, mz, r);
-            boolean sandy = sandyPatch.computeIfAbsent(r.patchId, k -> isSandy(geoBiomes.picker().pick(r)));
-            return sandy ? com.geoforge.core.math.Noise.smoothstep(0, 300 * m.hScale(), border) : 0;
+            return s.sandy ? com.geoforge.core.math.Noise.smoothstep(0, 300 * m.hScale(), border) : 0;
         };
     }
 
