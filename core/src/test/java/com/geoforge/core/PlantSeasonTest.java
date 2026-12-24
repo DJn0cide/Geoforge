@@ -52,4 +52,22 @@ class PlantSeasonTest {
     }
 
     private static double light(int c) { return 0.30 * (c >> 16 & 255) + 0.59 * (c >> 8 & 255) + 0.11 * (c & 255); }
+
+    @Test
+    void aGridIsTheSameAsItsPoints() {
+        long time = Math.round(38 * 24000L);
+        java.util.function.DoubleBinaryOperator mean = (x, z) -> 13 + x / 1000, swing = (x, z) -> 16 - z / 2000;
+        byte[] out = new byte[5 * 5 * 3 * 4];
+        PlantSeason.grid(mean, swing, time, -4000, 1000, 2000, 5, 63, 200, 3, out);
+        boolean any = false;
+        for (int k = 0; k < 3; k++) for (int j = 0; j < 5; j++) for (int i = 0; i < 5; i++) {
+            double x = -4000 + 2000 * i, z = 1000 + 2000 * j;
+            PlantSeason want = PlantSeason.of(13 + x / 1000 - 200 * k * 0.0065 * 8, 16 - z / 2000, time);
+            int at = ((k * 5 + j) * 5 + i) * 4;
+            assertEquals(want.yellow() * 255, out[at] & 255, 0.51); assertEquals(want.orange() * 255, out[at + 1] & 255, 0.51);
+            assertEquals(want.grey() * 255, out[at + 2] & 255, 0.51); assertEquals(0, out[at + 3]);
+            any |= out[at + 1] != 0;
+        }
+        assertTrue(any);
+    }
 }

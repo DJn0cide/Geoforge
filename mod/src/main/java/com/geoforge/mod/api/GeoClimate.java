@@ -1,10 +1,13 @@
 package com.geoforge.mod.api;
 
 import com.geoforge.core.model.ColumnSampler;
+import com.geoforge.core.model.PlantSeason;
 import com.geoforge.core.model.WorldModel;
+import com.geoforge.mod.season.PlantKinds;
 import com.geoforge.mod.world.GeoChunkGenerator;
 import com.geoforge.mod.world.Geothermal;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.state.BlockState;
 
 /** Read-only climate for other mods. Server side; reads the planet model only, never a chunk. */
 public final class GeoClimate {
@@ -30,5 +33,23 @@ public final class GeoClimate {
         if (m.settings.geothermalStrength() > 0) { magma = Geothermal.magmaY(m, bx, bz); lava = Geothermal.lavaY(m, bx, bz); }
         double now = GeoCalendar.seasonsOn(level) ? m.l0.temperature(mx, mz, y - ColumnSampler.SEA_Y, GeoCalendar.climateTime(level)) : mean;
         return new Sample(now, mean, m.l0.humidity(mx, mz), magma, lava);
+    }
+
+    /**
+     * What the season does to plant colours at {@code across} x {@code across} x {@code high} points, for far land ({@link PlantSeason#grid}). Any thread.
+     * False: plants keep their plain colours here.
+     */
+    public static boolean plants(ServerLevel level, double x0, double z0, double step, int across, double y0, double yStep, int high, byte[] out) {
+        if (!GeoCalendar.seasonsOn(level) || !(level.getChunkSource().getGenerator() instanceof GeoChunkGenerator gen)) return false;
+        WorldModel m = gen.model();
+        PlantSeason.grid((x, z) -> m.l0.seaTemperature(m.toMapX(x), m.toMapZ(z)), (x, z) -> m.l0.seasonalSwing(m.toMapX(x), m.toMapZ(z)),
+            GeoCalendar.plantTime(level), x0, z0, step, across, y0, yStep, high, out);
+        return true;
+    }
+
+    /** How a block takes the season's colour: 0 not at all, 1 autumn, 2 evergreen, 3 grass; its autumn colour from bit 8 on. */
+    public static int plant(BlockState state) {
+        PlantKinds.Plant p = PlantKinds.of(state);
+        return p == null ? 0 : p.kind().ordinal() + 1 | p.autumn() << 8;
     }
 }

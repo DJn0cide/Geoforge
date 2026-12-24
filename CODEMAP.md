@@ -312,7 +312,7 @@ Pure biome inputs for a surface column: terrain class, climate and the biome pat
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/Calendar.java`
-TODO: summary.
+The date from the level's day time: year of 60 days, season, and the yearly wave of the temperature. Pure functions.
 <!-- auto -->
 - L7 class `Calendar` — The planet's year: 60 days, 15 a season.
 - L8 `Calendar()`
@@ -619,16 +619,29 @@ Compact L0 macro layers (one value per cellSize x cellSize blocks), in MAP coord
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/PlantSeason.java`
-TODO: summary.
+Yellow, orange and grey of plants from the temperature of a place, and how they are mixed into a plant's own colour.
 <!-- auto -->
-- L9 record `PlantSeason` — What the season does to the colour of plants at one place, each 0 to 1: yellow of a hot summer, orange of a...
-- L13 enum `Kind` — AUTUMN: trees that turn.
-- L23 `of(mean, signedSwing, dayTime)` — @param mean        yearly mean temperature there (degC), with its height @param signedSwing MacroL0#seasona...
-- L26 `of(mean, signedSwing, wave, trend)` — For many places on one date: Calendar#wave and Calendar#trend worked out once.
-- L43 `mix(rgb, kind, autumn, s, vary)` — A plant's own tint, moved towards the season: it keeps its brightness and part of its hue, so kinds and bio...
-- L59 `light(c)`
-- L60 `light(r, g, b)`
-- L61 `code(v)`
+- L11 record `PlantSeason` — What the season does to the colour of plants at one place, each 0 to 1: yellow of a hot summer, orange of a...
+- L15 enum `Kind` — AUTUMN: trees that turn.
+- L25 `of(mean, signedSwing, dayTime)` — @param mean        yearly mean temperature there (degC), with its height @param signedSwing MacroL0#seasona...
+- L28 `of(mean, signedSwing, wave, trend)` — For many places on one date: Calendar#wave and Calendar#trend worked out once.
+- L45 `grid(mean, swing, dayTime, x0, z0, step, a...)` — Many places at once, for far land: yellow, orange, grey, 0 for each point as bytes, x first, then z, then t...
+- L63 `mix(rgb, kind, autumn, s, vary)` — A plant's own tint, moved towards the season: it keeps its brightness and part of its hue, so kinds and bio...
+- L79 `light(c)`
+- L80 `light(r, g, b)`
+- L81 `code(v)`
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/model/SectionColours.java`
+What each chunk section's plants were last built with, and which must be built again when the season moves on.
+<!-- auto -->
+- L7 class `SectionColours` — The colours (yellow, orange, grey as bytes) each chunk section was last built with.
+- L18 `reset()`
+- L21 `change(finished)` — The date moves on.
+- L24 `look(key, before, now, tick)` — True if the section must be built again.
+- L39 `again(tick)` — A section to mark once more by now, or NONE.
+- L41 `forget(key)`
+- L43 `differs(a, b)`
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/SpawnFinder.java`
@@ -816,7 +829,7 @@ Pure functions shared by the L1 simulation and the runtime sampler (must stay id
 ## `core/src/test/java/com/geoforge/core/` — Determinism golden-hash test.
 
 ### `core/src/test/java/com/geoforge/core/CalendarTest.java`
-TODO: summary.
+Dates (negative ones too), the southern half year, the seasonal temperature and the equator.
 <!-- auto -->
 - L13 class `CalendarTest`
 - L15 `dates()`
@@ -849,7 +862,7 @@ Fails when a method of `core` is close to 8000 bytes of bytecode (Java would nev
 <!-- /auto -->
 
 ### `core/src/test/java/com/geoforge/core/PlantSeasonTest.java`
-TODO: summary.
+Plant colours for example climates, no jumps through the year, kinds stay different when mixed.
 <!-- auto -->
 - L10 class `PlantSeasonTest`
 - L11 `at(mean, swing, day)`
@@ -859,6 +872,21 @@ TODO: summary.
 - L31 `noJumps()`
 - L37 `mixing()`
 - L54 `light(c)`
+- L57 `aGridIsTheSameAsItsPoints()`
+<!-- /auto -->
+
+### `core/src/test/java/com/geoforge/core/SectionColoursTest.java`
+Refresh bookkeeping: interrupted passes, sections seen for the first time.
+<!-- auto -->
+- L9 class `SectionColoursTest` — Which built sections must be built again when the season moves on.
+- L12 `onlyWhatChangedEnoughToBeSeen()`
+- L15 `assertTrue(s.look(1, 100, SectionColours.SEEN, 0)`
+- L19 `aSectionNeverLookedAtIsBuiltAgainAfterAnInterruptedPass()`
+- L22 `assertTrue(s.look(7, 200, 200, 0)`
+- L27 `assertFalse(s.look(9, 200, 200, 0)`
+- L30 `firstSeenIsMarkedTwice()`
+- L37 `assertTrue(s.look(3, 200, 100, 2000)`
+- L41 `forgotten()`
 <!-- /auto -->
 
 ## `mod/`
@@ -909,7 +937,7 @@ Feeds Halcyon's tier-1 far terrain (entrypoint `halcyon:terrain`): ground height
 ## `mod/src/client/java/com/geoforge/mod/client/mixin/` — Client mixins.
 
 ### `mod/src/client/java/com/geoforge/mod/client/mixin/BlockColorsMixin.java`
-TODO: summary.
+Wraps every registered block colour with the season; must run before Sodium's mixin at the same place (priority 500).
 <!-- auto -->
 - L15 class `BlockColorsMixin` — Every block colour, the game's and the mods', comes in through here; renderers with tables of their own cop...
 - L17 `geoforge$season(base)`
@@ -923,7 +951,7 @@ Skips the same day ticks as the server (world setting `dayMinutes`), from the se
 <!-- /auto -->
 
 ### `mod/src/client/java/com/geoforge/mod/client/mixin/SodiumColorsMixin.java`
-TODO: summary.
+Stops Sodium from replacing the colours of plants with its own.
 <!-- auto -->
 - L15 class `SodiumColorsMixin` — Sodium puts its own colours in the place of the game's for grass, oak-like leaves and vines; without that i...
 - L17 `geoforge$keepRegistered(provider, blocks, ci)`
@@ -1041,23 +1069,22 @@ Structure rarity editor: spacing multiplier per structure category (on top of th
 ## `mod/src/client/java/com/geoforge/mod/client/season/`
 
 ### `mod/src/client/java/com/geoforge/mod/client/season/SeasonRefresh.java`
-TODO: summary.
+Has chunks built again as plant colours move on: eight steps a day, nearest first, a few sections a tick.
 <!-- auto -->
 - L25 class `SeasonRefresh` — Plant colours are part of the built chunks, so chunks are built again as the season moves on: eight steps a...
 - L26 `SeasonRefresh()`
-- L41 `tick(mc)`
-- L53 `wanted(level)`
-- L63 `queue(mc)`
-- L73 `work(mc)`
-- L84 `column(mc, c, budget)`
-- L102 `hasPlants(s)`
-- L104 `code(d, p, sy)`
-- L110 `differs(a, b)`
-- L115 `unload(l, c)`
+- L37 `tick(mc)`
+- L51 `wanted(level)`
+- L61 `queue(mc)`
+- L71 `work(mc)`
+- L83 `column(mc, c, budget)`
+- L97 `hasPlants(s)`
+- L99 `code(d, p, sy)`
+- L105 `unload(l, c)`
 <!-- /auto -->
 
 ### `mod/src/client/java/com/geoforge/mod/client/season/SeasonTint.java`
-TODO: summary.
+The season's colour for one block of a chunk; thread-safe, climate cached per thread in 16 x 16 columns.
 <!-- auto -->
 - L20 class `SeasonTint` — The colour of the season on leaves and grass, put on top of the colour the game (or the plant's mod) gives ...
 - L21 `SeasonTint()`
@@ -1116,7 +1143,7 @@ Mod entrypoint: registers chunk generator + biome source `geoforge:planet`, relo
 ## `mod/src/main/java/com/geoforge/mod/api/`
 
 ### `mod/src/main/java/com/geoforge/mod/api/GeoCalendar.java`
-TODO: summary.
+The date of a Geoforge world for the mod and other mods, on server and client.
 <!-- auto -->
 - L12 class `GeoCalendar` — The date of a Geoforge world, for other mods.
 - L13 `GeoCalendar()`
@@ -1128,17 +1155,20 @@ TODO: summary.
 - L44 `dayOfYear(level)` — 0 to 59.
 - L46 `year(level)` — The first year is 1.
 - L49 `climateTime(level)` — The day time the climate goes by.
-- L52 `season(level, z)` — The season at a block's z; null outside Geoforge worlds, and on a client whose planet model is not there ye...
-- L66 `text(level, z)` — As "Year 1, summer, day 3 of 15"; null when there is no season.
+- L52 `plantTime(level)` — The day time plant colours go by: eight steps a day, the same for loaded chunks and far land.
+- L56 `season(level, z)` — The season at a block's z; null outside Geoforge worlds, and on a client whose planet model is not there ye...
+- L70 `text(level, z)` — As "Year 1, summer, day 3 of 15"; null when there is no season.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/api/GeoClimate.java`
 Read-only climate for other mods (Equilibrium): temperature, yearly mean, humidity, magma and lava levels.
 <!-- auto -->
-- L10 class `GeoClimate` — Read-only climate for other mods.
-- L11 `GeoClimate()`
-- L20 record `Sample` — @param temperature degC today (GeoCalendar), corrected for altitude, without day and night; the yearly mean...
-- L23 `at(level, x, y, z)` — The climate at a position, or null when the level is not a Geoforge planet.
+- L13 class `GeoClimate` — Read-only climate for other mods.
+- L14 `GeoClimate()`
+- L23 record `Sample` — @param temperature degC today (GeoCalendar), corrected for altitude, without day and night; the yearly mean...
+- L26 `at(level, x, y, z)` — The climate at a position, or null when the level is not a Geoforge planet.
+- L42 `plants(level, x0, z0, step, across, y0, ySte...)` — What the season does to plant colours at across x across x high points, for far land (PlantSeason#grid).
+- L51 `plant(state)` — How a block takes the season's colour: 0 not at all, 1 autumn, 2 evergreen, 3 grass; its autumn colour from...
 <!-- /auto -->
 
 ## `mod/src/main/java/com/geoforge/mod/biome/` — Biome selection from the model and the data-driven biome table.
@@ -1796,7 +1826,7 @@ Distant Horizons: don't convert server chunks that look like their generated LOD
 ## `mod/src/main/java/com/geoforge/mod/mixin/vinery/`
 
 ### `mod/src/main/java/com/geoforge/mod/mixin/vinery/VineryMixinPlugin.java`
-TODO: summary.
+Applies the Vinery mixins only when Vinery is installed.
 <!-- auto -->
 - L12 class `VineryMixinPlugin` — The Vinery mixins apply only when Vinery is installed.
 - L14 `shouldApplyMixin(target, mixin)`
@@ -1809,7 +1839,7 @@ TODO: summary.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/mixin/vinery/VineryPlatformMixin.java`
-TODO: summary.
+New bottles get 60 days a year, one year a level.
 <!-- auto -->
 - L15 class `VineryPlatformMixin` — Vinery's config as new bottles take it, so that they are equal to old ones (WineYearComponentMixin) and sta...
 - L20 `geoforge$daysPerYear(cir)`
@@ -1818,7 +1848,7 @@ TODO: summary.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/mixin/vinery/WineYearComponentMixin.java`
-TODO: summary.
+Every bottle, old ones too, reads as 60 days a year, one year a level, with the same strength per level.
 <!-- auto -->
 - L19 class `WineYearComponentMixin` — Every bottle carries the year it was made with (24 days, 6 years a level).
 - L24 `geoforge$daysPerYear(cir)`
@@ -1827,7 +1857,7 @@ TODO: summary.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/mixin/vinery/WineYearsMixin.java`
-TODO: summary.
+Vinery's day and year are the calendar's.
 <!-- auto -->
 - L14 class `WineYearsMixin` — Vinery counts 20-minute days of game time; in worlds with seasons its wine goes by their date.
 - L16 `geoforge$days(level, cir)`
@@ -1854,7 +1884,7 @@ Client/server messages: S2C geoforge:world_info: the Geoforge settings of the ov
 ## `mod/src/main/java/com/geoforge/mod/season/`
 
 ### `mod/src/main/java/com/geoforge/mod/season/PlantKinds.java`
-TODO: summary.
+Which plant is autumn-coloured, evergreen or grass (`geoforge_plant_kinds.json`).
 <!-- auto -->
 - L24 class `PlantKinds` — Which plants take which colours of the season: geoforge_plant_kinds.json, one line a tree.
 - L25 `PlantKinds()`
@@ -2417,7 +2447,7 @@ Fast exact replay of the "tens of thousands of darts" rock features.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/world/SeasonCheck.java`
-TODO: summary.
+Self-test `-Pseasons`: date, temperature, cost and wine against what they should be.
 <!-- auto -->
 - L17 class `SeasonCheck` — Debug (-Pselftest=1,0,0 -Pseasons): the date, the temperature through the year and Vinery's wine, against w...
 - L18 `SeasonCheck()`
@@ -2604,10 +2634,10 @@ Distant Horizons mixins (plugin `DhMixinPlugin` applies them only when DH is pre
 Common mixins (worldgen, structures, placements, anchors).
 
 ### `mod/src/main/resources/geoforge.vinery.mixins.json`
-TODO: summary.
+Mixin config for Vinery, optional.
 
 ### `mod/src/main/resources/geoforge_plant_kinds.json`
-TODO: summary.
+Block id or tag -> kind of plant and its autumn colour; a new tree mod needs its line.
 
 ## `mod/src/main/resources/data/geoforge/dimension_type/` — Overworld dimension type for the planet (taller build range).
 

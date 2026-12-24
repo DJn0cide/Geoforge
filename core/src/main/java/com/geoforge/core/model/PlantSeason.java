@@ -2,6 +2,8 @@ package com.geoforge.core.model;
 
 import com.geoforge.core.math.Noise;
 
+import java.util.function.DoubleBinaryOperator;
+
 /**
  * What the season does to the colour of plants at one place, each 0 to 1: yellow of a hot summer, orange of autumn, grey of winter. Goes by the temperature
  * there and not by the date, so what is hot all year never turns orange. Spring and autumn are equally warm: only whether it gets colder tells them apart.
@@ -32,6 +34,24 @@ public record PlantSeason(float yellow, float orange, float grey) {
         double orange = falling * Noise.smoothstep(3, 8, swing) * (1 - Noise.smoothstep(9, 17, t)) * Noise.smoothstep(-6, 2, t) * Noise.smoothstep(8, 14, mean + swing);
         double grey = Noise.smoothstep(2, 7, -off) * (1 - Noise.smoothstep(0, 8, t));
         return new PlantSeason((float) yellow, (float) orange, (float) grey);
+    }
+
+    /**
+     * Many places at once, for far land: yellow, orange, grey, 0 for each point as bytes, x first, then z, then the height.
+     *
+     * @param mean  yearly mean at sea level by block x and z; {@code swing} the same for {@link MacroL0#seasonalSwing}
+     * @param y0    height of the lowest points; below the sea it is as warm as at it
+     */
+    public static void grid(DoubleBinaryOperator mean, DoubleBinaryOperator swing, long dayTime, double x0, double z0, double step, int across, double y0, double yStep, int high, byte[] out) {
+        double wave = Calendar.wave(dayTime), trend = Calendar.trend(dayTime);
+        for (int j = 0; j < across; j++) for (int i = 0; i < across; i++) {
+            double x = x0 + i * step, z = z0 + j * step, m = mean.applyAsDouble(x, z), s = swing.applyAsDouble(x, z);
+            for (int k = 0; k < high; k++) {
+                PlantSeason p = of(m - Math.max(0, y0 + k * yStep - ColumnSampler.SEA_Y) * MacroL0.LAPSE_PER_BLOCK, s, wave, trend);
+                int at = ((k * across + j) * across + i) * 4;
+                out[at] = (byte) code(p.yellow * 255); out[at + 1] = (byte) code(p.orange * 255); out[at + 2] = (byte) code(p.grey * 255); out[at + 3] = 0;
+            }
+        }
     }
 
     /**

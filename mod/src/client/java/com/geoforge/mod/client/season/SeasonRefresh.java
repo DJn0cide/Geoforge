@@ -25,7 +25,7 @@ import java.util.Comparator;
 public final class SeasonRefresh {
     private SeasonRefresh() {}
 
-    private static final int STEP_TICKS = 3000, SLOW = 4, FAST = 32, COLUMNS_A_TICK = 24;
+    private static final int SLOW = 4, FAST = 32, COLUMNS_A_TICK = 24;
 
     private static ClientLevel level;
     private static SeasonTint.Date before;
@@ -52,7 +52,7 @@ public final class SeasonRefresh {
         GeoSettings s = GeoCalendar.client;
         if (level == null || s == null || !GeoCalendar.seasonsOn(level)) return null;
         SeasonTint.Date d = SeasonTint.date;
-        long time = Math.floorDiv(GeoCalendar.climateTime(level), (long) STEP_TICKS) * STEP_TICKS;
+        long time = GeoCalendar.plantTime(level);
         if (d != null && d.time() == time) return d;
         WorldModel m = d != null ? d.model() : ModelCache.isReady(s) ? ModelCache.get(s) : null;
         return m == null ? null : new SeasonTint.Date(m, time);

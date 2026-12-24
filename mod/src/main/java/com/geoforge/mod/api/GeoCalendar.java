@@ -48,6 +48,10 @@ public final class GeoCalendar {
     /** The day time the climate goes by. */
     public static long climateTime(Level level) { return FIXED_DAY == null ? level.getDayTime() : FIXED_DAY * (long) Calendar.DAY_TICKS; }
 
+    /** The day time plant colours go by: eight steps a day, the same for loaded chunks and far land. */
+    public static long plantTime(Level level) { return Math.floorDiv(climateTime(level), PLANT_STEP) * PLANT_STEP; }
+    private static final long PLANT_STEP = Calendar.DAY_TICKS / 8;
+
     /** The season at a block's z; null outside Geoforge worlds, and on a client whose planet model is not there yet if it is needed. */
     public static Calendar.Season season(Level level, double z) {
         GeoSettings s = settings(level);
