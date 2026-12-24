@@ -20,6 +20,8 @@ public final class BiomePicker {
     private final BiomeTable table;
     private final Map<ResourceLocation, Holder<Biome>> holders;
     private final List<Candidate>[] byTerrain;
+    /** The same without biomes in autumn colours, for the green countries (Result.green). */
+    private final List<Candidate>[] greenByTerrain;
     private final List<Candidate> caves;
     private final Holder<Biome> fallback, deepDark;
     public final List<BiomeTable.Entry> allEntries;
@@ -63,6 +65,8 @@ public final class BiomePicker {
         this.holders = hs;
         byTerrain = new List[BiomeClassifier.NAMES.length];
         for (int i = 0; i < byTerrain.length; i++) byTerrain[i] = new ArrayList<>();
+        greenByTerrain = new List[byTerrain.length];
+        for (int i = 0; i < byTerrain.length; i++) greenByTerrain[i] = new ArrayList<>();
         caves = new ArrayList<>();
         List<BiomeTable.Entry> all = new ArrayList<>();
         for (Map.Entry<ResourceLocation, Holder<Biome>> e : hs.entrySet()) {
@@ -72,7 +76,12 @@ public final class BiomePicker {
             if (entry.weight() <= 0) continue;
             Candidate c = new Candidate(entry, e.getValue());
             if (entry.role() == BiomeTable.Role.CAVE) { caves.add(c); continue; }
-            for (int t = 0; t < byTerrain.length; t++) if (entry.allows(t)) byTerrain[t].add(c);
+            String id = e.getKey().getPath();
+            boolean autumn = id.contains("golden") || id.contains("maple") || id.contains("aspen") || id.contains("autumn");
+            for (int t = 0; t < byTerrain.length; t++) if (entry.allows(t)) {
+                byTerrain[t].add(c);
+                if (!autumn) greenByTerrain[t].add(c);
+            }
         }
         allEntries = Collections.unmodifiableList(all);
         fallback = hs.getOrDefault(Biomes.PLAINS.location(), hs.isEmpty() ? null : hs.values().iterator().next());
@@ -104,7 +113,7 @@ public final class BiomePicker {
     }
 
     public Holder<Biome> pick(BiomeClassifier.Result r) {
-        List<Candidate> list = byTerrain[r.terrain];
+        List<Candidate> list = r.green && !greenByTerrain[r.terrain].isEmpty() ? greenByTerrain[r.terrain] : byTerrain[r.terrain];
         if (list.isEmpty()) {
             // sensible fallbacks between classes
             int alt = switch (r.terrain) {
@@ -258,9 +267,9 @@ public final class BiomePicker {
 
     /**
      * Cave biome at a block position (game coords), or null to keep the surface biome. Underground space is split
-     * into 3D regions (jittered cells ~300 blocks wide, ~140 tall); each region gets one cave biome, chosen by a
-     * climate-weighted draw among the cave candidates (vanilla lush/dripstone/deep dark, YUNG's, other mods). Near the
-     * surface many regions keep the surface biome; deeper down every region is a cave biome and deep dark grows common.
+     * into 3D regions (jittered cells ~300 blocks wide, ~140 tall). Most are plain stone caves (the surface biome) near the
+     * surface, a third of them deep down. Deep dark grows from nothing 40 blocks down to a third of the regions at 300. A quarter
+     * to a third get another cave biome (lush, dripstone, other mods), by a climate-weighted draw.
      * @param depthBelowDatum blocks below the local datum
      */
     public Holder<Biome> cave(long seed, int gx, int y, int gz, double depthBelowDatum, double temp, double hum) {
@@ -301,18 +310,17 @@ public final class BiomePicker {
                     px[q] = ix + dx + Hash.unit(hh); py[q] = iy + dy + Hash.unit(Hash.mix(hh)); pz[q] = iz + dz + Hash.unit(Hash.mix(hh ^ 7));
                 }
             }
-            long best = 0; double bd = Double.MAX_VALUE;
+            long best = 0; double bd = Double.MAX_VALUE, centre = 0;
             for (int q = 0; q < 27; q++) {
                 double d = (cx - px[q]) * (cx - px[q]) + (cy - py[q]) * (cy - py[q]) * 1.5 + (cz - pz[q]) * (cz - pz[q]);
-                if (d < bd) { bd = d; best = h[q]; }
+                if (d < bd) { bd = d; best = h[q]; centre = py[q] * 140; }
             }
             double r = Hash.unit(Hash.mix(best ^ 0x51L));
-            // share of regions that stay "surface biome" shrinks with depth
-            double keepSurface = 0.55 * (1 - Noise.smoothstep(40, 220, depthBelowDatum));
-            if (r < keepSurface) return null;
-            double ddChance = deepDark == null ? 0 : 0.05 + 0.3 * Noise.smoothstep(150, 600, depthBelowDatum);
-            double r2 = Hash.unit(Hash.mix(best ^ 0x52L));
-            if (r2 < ddChance || caves.isEmpty()) return deepDark;
+            // by the depth of the region's middle, so that a region is one biome from top to bottom
+            double depth = y + depthBelowDatum - centre;
+            double dark = deepDark == null ? 0 : 0.33 * Math.max(0, Math.min(1, (depth - 40) / 260));
+            if (r < dark) return deepDark;
+            if (caves.isEmpty() || r >= dark + 0.25 + 0.08 * Noise.smoothstep(40, 220, depth)) return null;
             if (drawn == null || drawnFor != best) { drawn = draw(best, temp, hum); drawnFor = best; }
             return drawn;
         }

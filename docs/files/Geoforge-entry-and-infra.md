@@ -15,6 +15,11 @@
   ~1 GB per 30 s and looked like a leak. With ticks it holds ~1.8 GB at 40 blocks/s (track with `jcmd <pid> GC.class_histogram`).
 - Biomes: `core/model/BiomeClassifier` (pure inputs: terrain class, climate, warped-Voronoi biome patches) ->
   `biome/BiomePicker` (maps to holders via the compat table, thread-safe) + `BiomeTable` (data `geoforge/biomes/*.json`).
+  Patches in a named country are pulled towards its climate (`country`: desert ranges, red desert, dales, glens, alp). Around the desert ranges that is a true desert, or dry savanna is drawn there and the dunes vanish. Gotcha: dunes need
+  a sandy biome in game (`WorldModel.sandMask`), while core tools without a mask guess from the climate and show too many.
+- Cave biomes (`BiomePicker.CaveSearch`, v23): each ~300 x 140 block region is plain stone, deep dark or a draw among the cave biomes, by the depth of its
+  middle. A new cave biome from a mod joins the draw only, so it takes from lush and dripstone, not from the plain caves. The self-test logs the
+  shares by depth over the planet (`SELFTEST cave biomes`).
 - **`api/GeoClimate`**: read-only climate for other mods (Equilibrium). `at(ServerLevel, x, y, z)` gives temperature, yearly mean, humidity and the
   magma and lava levels, or null outside a Geoforge planet. Reads the model only, never a chunk. `temperature` equals `yearlyMean` until
   seasons exist: seasons change that field only.

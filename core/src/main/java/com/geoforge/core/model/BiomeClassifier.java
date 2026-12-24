@@ -24,6 +24,8 @@ public final class BiomeClassifier {
         /** Shade of the slope (+1 pole-facing .. -1 sun-facing) and closeness to a river corridor (0..1). */
         public double aspect, riparian;
         public double patchRand;
+        /** In the dales, glens or alpine meadows: green country, no biome in autumn colours. */
+        public boolean green;
         public boolean border;
         public long borderPair;
         public double borderRand;
@@ -56,6 +58,7 @@ public final class BiomeClassifier {
 
     private final WorldModel m;
     private final MacroL0 l0;
+    private final Geology geo;
     private final double patch, invWs;
     private final long sPatch, sWarpX, sWarpZ, sSwamp, sLush, sForest, sClear, sAge;
 
@@ -64,6 +67,7 @@ public final class BiomeClassifier {
     public BiomeClassifier(WorldModel m) {
         this.m = m;
         this.l0 = m.l0;
+        this.geo = new Geology(m.l0);
         // biome size is meant in game blocks at compression 2 (the original default): convert to map units
         this.patch = Math.max(1000, m.settings.biomeSize()) * m.hScale() / 2.0;
         this.invWs = 1.0 / m.settings.worldScale();
@@ -151,6 +155,7 @@ public final class BiomeClassifier {
             }
         }
         r.patchId = id1;
+        r.green = false;
         r.patchRand = Hash.unit(Hash.hash(id1, 0x77L));
         double bw = Math.min(450, 0.05 * patch);
         r.border = (d2 - d1) * 0.5 < bw;
@@ -196,6 +201,12 @@ public final class BiomeClassifier {
             r.hum = hCol;
         } else {
             r.temp = tSite - refE * MacroL0.LAPSE_PER_BLOCK;
+            if (t == LOWLAND || t == UPLAND || t == PLATEAU || t == MOUNTAIN) {
+                double[] c = country(siteX, siteZ);
+                r.temp = Noise.lerp(r.temp, c[1], c[0]);
+                hSite = Noise.lerp(hSite, c[2], c[0]);
+                r.green = green(c);
+            }
             r.hum = (t == RIVER || t == COAST || t <= SHELF) ? hCol : hSite;
             if (t <= SHELF || t == COAST || t == RIVER) r.temp = tCol - refE * MacroL0.LAPSE_PER_BLOCK;
         }
@@ -273,11 +284,38 @@ public final class BiomeClassifier {
             if (d < d1) { d2 = d1; d1 = d; id1 = hsh; s1x = sx; s1z = sz; } else if (d < d2) d2 = d;
         }
         r.patchId = id1;
+        r.green = false;
         patchX = s1x; patchZ = s1z;
         return (Math.sqrt(d2) - Math.sqrt(d1)) * 0.5;
     }
 
     private double patchX, patchZ;
+
+    /** Climate given to patches around the desert ranges: drier than any biome's niche, so only true deserts are near enough to be drawn (dry savannas are not). */
+    private static final double DESERT_T = 26, DESERT_H = -0.12;
+    private final long[] cKey = new long[64];
+    private final double[][] cVal = new double[64][];
+    private final double[] cGeo = new double[Geology.NF];
+
+    /**
+     * {weight 0..1, temperature, humidity} a patch (centre at map x, z) is pulled towards by the country it lies in, so that its biomes fit the
+     * land: sand deserts at the desert ranges, badlands at the buttes, meadows and light woods in the Dales, heather in the glens, alpine meadows.
+     */
+    private double[] country(double x, double z) {
+        long key = Double.doubleToLongBits(x) * 31 + Double.doubleToLongBits(z);
+        int s = (int) (Hash.mix(key) & 63);
+        if (cVal[s] != null && cKey[s] == key) return cVal[s];
+        geo.sample(x, z, cGeo, 0);
+        double[][] c = {{cGeo[Geology.F_HAJAR], DESERT_T, DESERT_H}, {cGeo[Geology.F_RED], 22.5, 0.08}, {cGeo[Geology.F_DALE], 12.5, 0.52, 1},
+                {cGeo[Geology.F_GLEN], 7.5, 0.54, 1}, {cGeo[Geology.F_ALP], 5.5, 0.53, 1}};
+        double[] best = c[0];
+        for (double[] v : c) if (v[0] > best[0]) best = v;
+        best[0] = Noise.smoothstep(0.25, 0.5, best[0]);
+        cKey[s] = key; cVal[s] = best;
+        return best;
+    }
+
+    private static boolean green(double[] c) { return c.length > 3 && c[0] > 0.5; }
 
     /** The second half: what the patch {@link #border} just found is like. */
     public void lowland(Result r) {
@@ -285,8 +323,11 @@ public final class BiomeClassifier {
         r.border = false; r.zone = ZONE_NONE; r.forestN = 0; r.clearN = 0;
         r.terrain = LOWLAND;
         double siteX = Noise.clamp(patchX, 0, m.settings.mapWidth()), siteZ = Noise.clamp(patchZ, 0, m.settings.mapHeight());
-        r.temp = l0.seaTemperature(siteX, siteZ) - 50 * MacroL0.LAPSE_PER_BLOCK;
-        r.hum = l0.humidity(siteX, siteZ);
+        double t = l0.seaTemperature(siteX, siteZ), h = l0.humidity(siteX, siteZ);
+        double[] c = country(siteX, siteZ);
+        r.temp = Noise.lerp(t - 50 * MacroL0.LAPSE_PER_BLOCK, c[1], c[0]);
+        r.green = green(c);
+        r.hum = Noise.lerp(h, c[2], c[0]);
     }
 
     /** Large-scale relief (dimensionless slope) from the L0 elevation over ~1 km. */

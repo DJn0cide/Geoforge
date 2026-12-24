@@ -30,14 +30,17 @@ public record GeoSettings(
         /** Horizontal compression: map (planet) units per game block. Heights unchanged, so >1 = steeper, denser terrain. */
         double horizontalScale,
         /** World scale: the planet is shrunk by this factor in game distance (macro features only; local terrain keeps its size). */
-        double worldScale
+        double worldScale,
+        /** Real minutes a full day and night last (vanilla: 20). Only the clock's speed: in no hash, the terrain is the same. */
+        int dayMinutes
 ) {
     public static final double DEFAULT_HSCALE = 1.0;
     /** Structure spacing multiplier (x the per-category multipliers): a planet-sized world is far less crowded than vanilla. */
     public static final double DEFAULT_SPACING = 2.0;
     public static final double DEFAULT_WSCALE = 2.0;
+    public static final int MIN_DAY_MINUTES = 24, MAX_DAY_MINUTES = 60;
     /** Bump whenever ANY algorithm change would alter generated output. Never reuse. */
-    public static final int WORLDGEN_VERSION = 21;
+    public static final int WORLDGEN_VERSION = 23;
 
     public static final int DEFAULT_WIDTH = 5_000_000;
     public static final int DEFAULT_HEIGHT = 2_500_000;
@@ -46,37 +49,52 @@ public record GeoSettings(
 
     public static GeoSettings defaults(long seed) {
         return new GeoSettings(seed, DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.30, 7, 1.0, 1.0, 1.0, 1.0,
-                0.0, 0.0, 1.0, -1, 12_000, DEFAULT_SPACING, 1.0, 1.0, AUTO, AUTO, DEFAULT_HSCALE, DEFAULT_WSCALE);
+                0.0, 0.0, 1.0, -1, 12_000, DEFAULT_SPACING, 1.0, 1.0, AUTO, AUTO, DEFAULT_HSCALE, DEFAULT_WSCALE, MIN_DAY_MINUTES);
     }
 
     public GeoSettings withSeed(long s) {
         return new GeoSettings(s, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale);
+                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, dayMinutes);
     }
 
     public GeoSettings withSpawn(int x, int z) {
         return new GeoSettings(seed, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, x, z, horizontalScale, worldScale);
+                oreStrength, geothermalStrength, x, z, horizontalScale, worldScale, dayMinutes);
     }
 
     public GeoSettings withHorizontalScale(double hs) {
         return new GeoSettings(seed, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, spawnX, spawnZ, hs, worldScale);
+                oreStrength, geothermalStrength, spawnX, spawnZ, hs, worldScale, dayMinutes);
     }
 
     public GeoSettings withWorldScale(double ws) {
         return new GeoSettings(seed, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, ws);
+                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, ws, dayMinutes);
+    }
+
+    public GeoSettings withDayMinutes(int minutes) {
+        return new GeoSettings(seed, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
+                lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
+                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, minutes);
+    }
+
+    /**
+     * Whether the time of day moves on in this game tick. A day keeps its 24000 steps, so other mods see normal hours;
+     * they only come slower. Worked out from the game time alone: server and client agree and nothing is saved.
+     */
+    public static boolean dayTicks(long gameTime, int dayMinutes) {
+        if (dayMinutes <= 20) return true;
+        return Math.floorDiv(gameTime * 20, (long) dayMinutes) != Math.floorDiv((gameTime - 1) * 20, (long) dayMinutes);
     }
 
     public GeoSettings withMapSize(int w, int h) {
         return new GeoSettings(seed, w, h, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale);
+                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, dayMinutes);
     }
 
     /** Hash of everything that affects the macro simulation (spawn excluded: it only translates). */

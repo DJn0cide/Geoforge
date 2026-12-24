@@ -24,6 +24,14 @@ public final class WorldModel {
         return e;
     }
 
+    private volatile StreamField streamField;
+    /** Small mountain streams (lazy, cached). */
+    public StreamField streams() {
+        StreamField f = streamField;
+        if (f == null) synchronized (this) { if (streamField == null) streamField = new StreamField(this); f = streamField; }
+        return f;
+    }
+
     public WorldModel(GeoSettings settings, MacroL0 l0, HydroL1 hydro) {
         this.settings = settings;
         this.l0 = l0;

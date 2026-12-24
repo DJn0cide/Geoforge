@@ -13,12 +13,27 @@ model (no cross-chunk state). **Not thread-safe: one instance per thread.** Inpu
   3 player-scale undulation, 4 broad rolling + basins, 5 mountains (valley system first, massifs between),
   5b gullies, 5c horns, 5d limestone massifs, 6 mesa country, 6a karst (dolines/poljes), 6b sand seas,
   7 sea cliffs, 7b low sandy coasts.
+- 6' desert ranges (`hajar`, v20): the Hajar of Oman in about two thirds of the hot deserts (`Geology.F_HAJAR`, `hajarRange`). Pointed, straight-sided
+  mountains (`peaks`, three sizes) 130 to 280 blocks high between flat gravel wadis, a gravel fan at their foot, then `linearDunes`. `oBare` holds the
+  ordinary valleys and the erosion back there, else both round the ridges off. Surfaces SP_DESERT_ROCK / SP_FAN / SP_ORANGE_DUNE (SP_WADI on the floors).
+- 6'' countries (v22): dales, glens, alpine meadows under rock walls, red desert with buttes and canyons, lochs, tidal flats: `Countries.md`.
+- small streams (v20, `StreamField`): see below.
 - landforms (v10): inselbergs, granite tors, yardangs, pingos, landslide scars.
-- sea floor; coastal wetlands, peat bogs; wadis, desert pavement, patterned ground; fire, windthrow, avalanche tracks
+- sea floor: below `DEEP` (-360) it bends towards `DEEPEST`, 90 % of the way from sea level to the bottom of the world (v22; the deepest found is y -424);
+  coastal wetlands, peat bogs; wadis, desert pavement, patterned ground; fire, windthrow, avalanche tracks
   (these are surface-cover modifiers, not height).
 - `crease(v,w,uShape,karst)` — valley cross-section helper used by the valley passes.
 
 - `nz` (`Noise.Cells`): the 2D noises remember their last grid cell per call site. A new noise call needs free slot numbers, one per octave.
+
+## Small streams (`StreamField.java`)
+One spring at most per 320-block cell, where it is humid, hilly and not frozen (scaled by the river density setting). It runs downhill on an 8-block lattice to a river, lake or sea within 768
+blocks, over rims of up to 5 blocks; in a deeper closed hollow it ends in a tarn (most do: the noise terrain is full of them).
+- Two passes: `Course` on the land **before erosion** (cheap, decides that there is a stream), then `Stream` on the eroded ground, within 48 blocks of the
+  course, only for grids near it. Tracing with erosion everywhere made the first chunk take 4.6 s; keeping the first course cut trenches up to 20 deep.
+- `gatherStreams` fetches the streams near a grid (steps 1 to 4 only), `streams` cuts the channel and banks it.
+- Water lies on whole blocks; a bank is as high as the highest water it touches (`touch`), or a step leaks.
+- `-Dgeoforge.dev.noStreams=true` turns them off for comparison.
 
 ## Gotchas
 - **No method over 8000 bytes of bytecode**: Java never compiles one, it runs interpreted for good. `column` did until 2026-12-23
@@ -30,8 +45,6 @@ model (no cross-chunk state). **Not thread-safe: one instance per thread.** Inpu
 - Hot path (called per column, also by LOD/Halcyon providers): profile before and after.
 - Speed is measured with `core/.../cli/SamplerBench` (one hash per step: a change that must not alter terrain leaves them all). It asks the
   same grids in the same order, so it does not see what depends on order.
-- **Known fault: small lakes depend on what this sampler did before.** `pondSite` finds its water level with `detail` and `drainageCarve`, but
-  `gatherPonds` runs before `buildDrainage`: the valleys are still those of the grid before (none in a new sampler), at that grid's step, and the
-  site is kept. Found 2026-12-24: 1 to 5 % of LOD grids at 8 and 16 blocks have such columns, up to 112 blocks off; none in 180 chunk-sized
-  grids. Mending it moves lakes in new chunks, so it needs a new `WORLDGEN_VERSION`.
+- Small lakes ask a sampler of their own (`siteProbe`, `aim`) for their level. Until v19 they used the valleys of whatever grid came before: up to 71 blocks
+  off in 5 to 10 % of LOD grids at steps 8 and 16.
 - `hornCache` is a direct-mapped array cache (no boxed `Long` keys): far LOD grids look up ~20k cells per `prepare`.

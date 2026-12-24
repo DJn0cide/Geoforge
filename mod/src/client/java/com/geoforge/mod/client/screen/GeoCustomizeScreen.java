@@ -99,8 +99,8 @@ public final class GeoCustomizeScreen extends Screen {
 
     @Override
     protected void init() {
-        int rows = 16, rowH = 21; // 16 sliders
-        boolean twoCols = 24 + 22 + rows * rowH > this.height - 30;
+        int rows = 16, rowH = 21; // 16 sliders, and the day length next to or under the seed
+        boolean twoCols = 24 + 22 + (rows + 1) * rowH > this.height - 30;
         int left = 6, sw = twoCols ? 104 : 150;
         int colW = twoCols ? sw * 2 + 4 : sw;
         mapX = left + colW + 8;
@@ -112,9 +112,13 @@ public final class GeoCustomizeScreen extends Screen {
             settings = settings.withSeed(WorldOptions.randomSeed());
             b.setMessage(Component.literal("Seed: " + settings.seed()));
             changed();
-        }).bounds(left, 24, colW, 20).tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Click to reroll"))).build());
+        }).bounds(left, 24, sw, 20).tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Click to reroll"))).build());
+        Slider day = new Slider(twoCols ? left + sw + 4 : left, twoCols ? 24 : 46, sw, "Day", GeoSettings.MIN_DAY_MINUTES, GeoSettings.MAX_DAY_MINUTES, settings.dayMinutes(),
+                v -> Math.round(v) + " min", v -> settings = settings.withDayMinutes((int) Math.round(v))); // the map stays as it is
+        day.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("How long a full day and night last in real time (vanilla: 20 min)")));
+        addRenderableWidget(day);
         sliderIndex = 0;
-        sx0 = left; sy0 = 46; sliderW = sw; perCol = twoCols ? (rows + 1) / 2 : rows;
+        sx0 = left; sy0 = twoCols ? 46 : 46 + rowH; sliderW = sw; perCol = twoCols ? (rows + 1) / 2 : rows;
         slider("Land", 0.15, 0.75, settings.landFraction(), v -> pct(v), v -> set(s -> with(s, "land", v)));
         slider("Plates", 4, 20, settings.plateCount(), v -> String.valueOf((int) Math.round(v)), v -> set(s -> with(s, "plates", v)));
         slider("Mountains", 0.3, 2.0, settings.mountainHeight(), v -> String.format("%.2fx", v), v -> set(s -> with(s, "mountain", v)));
@@ -181,7 +185,7 @@ public final class GeoCustomizeScreen extends Screen {
         return new GeoSettings(s.seed(), s.mapWidth(), s.mapHeight(), s.landFraction(), s.plateCount(), s.mountainHeight(), s.erosion(),
                 s.riverDensity(), s.lakeDensity(), s.temperatureOffset(), s.humidityOffset(), s.polarExtent(),
                 layout == 0 ? GeoSettings.AUTO : layout - 1, s.biomeSize(), s.structureSpacing(), s.oreStrength(), s.geothermalStrength(),
-                s.spawnX(), s.spawnZ(), s.horizontalScale(), s.worldScale());
+                s.spawnX(), s.spawnZ(), s.horizontalScale(), s.worldScale(), s.dayMinutes());
     }
 
     private static String pct(double v) { return Math.round(v * 100) + "%"; }
@@ -207,7 +211,7 @@ public final class GeoCustomizeScreen extends Screen {
                 k.equals("spacing") ? v : s.structureSpacing(),
                 k.equals("ore") ? v : s.oreStrength(),
                 k.equals("geo") ? v : s.geothermalStrength(),
-                s.spawnX(), s.spawnZ(), k.equals("hscale") ? v : s.horizontalScale(), k.equals("wscale") ? v : s.worldScale());
+                s.spawnX(), s.spawnZ(), k.equals("hscale") ? v : s.horizontalScale(), k.equals("wscale") ? v : s.worldScale(), s.dayMinutes());
     }
 
     private void changed() {

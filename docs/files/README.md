@@ -9,6 +9,7 @@ change the code** (rule 1 in `CLAUDE.md`). Halcyon (the renderer) keeps its own 
 | GeoSettings.md | `core/GeoSettings` — settings, hashes, `WORLDGEN_VERSION` |
 | L0Sim-and-Hydrology.md | `core/sim/L0Sim`, `Hydrology` — macro planet model |
 | ColumnSampler.md | `core/model/ColumnSampler` — runtime terrain per column |
+| Countries.md | `core/model/Countries` — dales, glens, alpine meadows, red desert, lochs, estuaries |
 | GeoChunkGenerator.md | `mod/world/GeoChunkGenerator` — chunk generation |
 | SurfaceBuilder-and-FastFeatures.md | surface materials, fast decoration |
 | Structures.md | rarity, groups, variants, roads, jigsaw mixins |

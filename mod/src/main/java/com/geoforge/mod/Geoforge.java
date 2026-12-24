@@ -76,6 +76,9 @@ public final class Geoforge implements ModInitializer {
         LOG.info("Geoforge initialised (worldgen version {})", GeoSettings.WORLDGEN_VERSION);
     }
 
+    /** Real minutes per day of the running world; vanilla's 20 outside Geoforge worlds. */
+    public static volatile int dayMinutes = 20;
+
     public static GeoChunkGenerator overworldGenerator(MinecraftServer server) {
         LevelStem stem = server.registryAccess().registryOrThrow(Registries.LEVEL_STEM).get(LevelStem.OVERWORLD);
         if (stem == null) return null;
@@ -94,6 +97,7 @@ public final class Geoforge implements ModInitializer {
         com.geoforge.mod.compat.dh.LodRebuild.stop();
         GeoState.reset();
         GeoChunkGenerator gen = overworldGenerator(server);
+        dayMinutes = gen == null ? 20 : gen.settings().dayMinutes();
         if (gen == null) return;
         long seed = server.getWorldData().worldGenOptions().seed();
         gen.initSeed(seed);

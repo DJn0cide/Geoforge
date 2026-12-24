@@ -2,7 +2,7 @@
 - **GeoCustomizeScreen** (~700 lines): world-creation "Customize": sliders, live map preview (coarse P-1 while
   dragging, L0 when idle, "Refine" for L0+L1 hydrology), layer selection, click-to-pick spawn with zone view and
   validator. Sections: input (`mouseClicked`...), rendering (`uploadIfPending`). New `GeoSettings` field -> add a
-  control here only if the user wants it exposed. Hooked by `client/mixin/WorldCreationUiStateMixin`.
+  control here only if the user wants it exposed. The day-length slider sits beside the seed (under it in one column), as eight rows are all that fit at GUI height 240. Hooked by `client/mixin/WorldCreationUiStateMixin`.
 - **GeoMapScreen**: in-game map (key 0): drag pan, scroll zoom, click to pick, Teleport (operator). Far zoom draws
   the macro model; below 256 blocks/pixel it samples real columns with hillshading.
 - **StructuresScreen**: per-category structure rarity UI. **Slider**: shared widget.

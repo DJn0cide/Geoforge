@@ -62,15 +62,17 @@ Root build: Java 21 toolchain/compile settings shared by `core` and `mod`.
 All world-generation settings. Immutable; part of the world's identity (see #hash()). Coordinates: X = east-west, Z = north-south, map origin (0,0) = north-west corner, equator at mapHeight/2. Game coordinate = map coordinate - spawn.
 <!-- auto -->
 - L10 record `GeoSettings` — All world-generation settings.
-- L47 `defaults(seed)`
-- L52 `withSeed(s)`
-- L58 `withSpawn(x, z)`
-- L64 `withHorizontalScale(hs)`
-- L70 `withWorldScale(ws)`
-- L76 `withMapSize(w, h)`
-- L83 `macroHash()` — Hash of everything that affects the macro simulation (spawn excluded: it only translates).
-- L103 `hash()` — Hash of all settings (world identity).
-- L116 `effectivePolarLayout()` — Polar layout actually used: 0 = south continent + north ocean (Earth), 1 = mirrored, 2 = both oceans, 3 = b...
+- L50 `defaults(seed)`
+- L55 `withSeed(s)`
+- L61 `withSpawn(x, z)`
+- L67 `withHorizontalScale(hs)`
+- L73 `withWorldScale(ws)`
+- L79 `withDayMinutes(minutes)`
+- L89 `dayTicks(gameTime, dayMinutes)` — Whether the time of day moves on in this game tick.
+- L94 `withMapSize(w, h)`
+- L101 `macroHash()` — Hash of everything that affects the macro simulation (spawn excluded: it only translates).
+- L121 `hash()` — Hash of all settings (world identity).
+- L134 `effectivePolarLayout()` — Polar layout actually used: 0 = south continent + north ocean (Earth), 1 = mirrored, 2 = both oceans, 3 = b...
 <!-- /auto -->
 
 ## `core/src/main/java/com/geoforge/core/cli/` — Dev command-line tools (map PNGs, probes, censuses) run via `./gradlew :core:run` or the classes' mains.
@@ -132,6 +134,25 @@ Dev: walks from river-mouth cells to the sea and counts dry gaps along the way. 
 <!-- auto -->
 - L11 class `MouthCheck` — Dev: walks from river-mouth cells to the sea and counts dry gaps along the way.
 - L12 `main(a)`
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/cli/PerchedRivers.java`
+Dev tool: `PerchedRivers seed [cells]` looks for river water standing above the lake or sea beside it.
+<!-- auto -->
+- L10 class `PerchedRivers` — Dev: where a river meets a lake, counts river water standing above the lake water beside it.
+- L12 `main(a)`
+- L58 `dist(k, w, si, sj)`
+- L59 `hasRiver(cs, n)`
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/cli/PlanetStats.java`
+Dev tool: `PlanetStats seed... | mask.png` measures how Earth-like the continents are (masses, shares, islands, coast).
+<!-- auto -->
+- L14 class `PlanetStats` — Dev: how Earth-like the continents of a planet are.
+- L17 `main(a)`
+- L33 `mask(arg)`
+- L49 `measure(land)` — land share, masses of 3 %+ of the land, share of the largest and second, islands (4 to 400 cells) and their...
+- L94 `nb(k, o)`
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/cli/SamplerBench.java`
@@ -271,155 +292,207 @@ Pure biome inputs for a surface column: terrain class, climate and the biome pat
 <!-- auto -->
 - L11 class `BiomeClassifier` — Pure biome inputs for a surface column: terrain class, climate and the biome patch it lies in.
 - L18 class `Result` — Mutable result (reuse per thread).
-- L43 `standAge(worldSeed, gx, gz)` — Forest stand age at a game position, 0 (young) ..
-- L50 `special(sp, r)` — Wetland landforms of the sampler (bogs, salt marsh, mangroves) take wetland biomes whatever the class.
-- L64 `BiomeClassifier(m)`
-- L86 `sites(ci, cj)`
-- L97 `classOf(name)`
-- L111 `warpX(mx, mz)` — @param gx,gz    game coordinates @param surfaceY game y of the surface block @param kind     ColumnSampler ...
-- L117 `warpZ(mx, mz)`
-- L123 `classify(gx, gz, surfaceY, kind, r)`
-- L209 `riparian(gx, gz, surfaceY, riverDist, riverRis...)` — River corridors: low flat ground next to rivers turns to wetland (swamp) along roughly a quarter of their l...
-- L232 `landscape(gx, gz, topo, slope, r)` — Local landscape structure inside a biome patch: hill/ridge tops, slopes, valley floors (from the sampler's ...
-- L257 `lowlandPatch(mx, mz, r)` — The biome patch at a map point as if its ground were ordinary lowland: fills patchId/patchRand and the lowl...
-- L264 `border(mx, mz, r)` — The first half of #lowlandPatch: patchId and the distance to the border.
-- L283 `lowland(r)` — The second half: what the patch #border just found is like.
-- L293 `relief(mx, mz)` — Large-scale relief (dimensionless slope) from the L0 elevation over ~1 km.
+- L45 `standAge(worldSeed, gx, gz)` — Forest stand age at a game position, 0 (young) ..
+- L52 `special(sp, r)` — Wetland landforms of the sampler (bogs, salt marsh, mangroves) take wetland biomes whatever the class.
+- L67 `BiomeClassifier(m)`
+- L90 `sites(ci, cj)`
+- L101 `classOf(name)`
+- L115 `warpX(mx, mz)` — @param gx,gz    game coordinates @param surfaceY game y of the surface block @param kind     ColumnSampler ...
+- L121 `warpZ(mx, mz)`
+- L127 `classify(gx, gz, surfaceY, kind, r)`
+- L220 `riparian(gx, gz, surfaceY, riverDist, riverRis...)` — River corridors: low flat ground next to rivers turns to wetland (swamp) along roughly a quarter of their l...
+- L243 `landscape(gx, gz, topo, slope, r)` — Local landscape structure inside a biome patch: hill/ridge tops, slopes, valley floors (from the sampler's ...
+- L268 `lowlandPatch(mx, mz, r)` — The biome patch at a map point as if its ground were ordinary lowland: fills patchId/patchRand and the lowl...
+- L275 `border(mx, mz, r)` — The first half of #lowlandPatch: patchId and the distance to the border.
+- L304 `country(x, z)` — {weight 0..1, temperature, humidity} a patch (centre at map x, z) is pulled towards by the country it lies ...
+- L318 `green(c)`
+- L321 `lowland(r)` — The second half: what the patch #border just found is like.
+- L334 `relief(mx, mz)` — Large-scale relief (dimensionless slope) from the L0 elevation over ~1 km.
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/ColumnSampler.java`
 L2 runtime terrain: per-column surface height, water level and water kind, computed on demand from the macro model (no cross-chunk state). NOT thread-safe: use one instance per thread. All inputs/outputs in GAME coordinates (the spawn offset is applied internally).
 <!-- auto -->
 - L13 class `ColumnSampler` — L2 runtime terrain: per-column surface height, water level and water kind, computed on demand from the macr...
-- L119 `ColumnSampler(model, minY, maxY)`
-- L160 `model()`
-- L163 `prepare(gx, gz, size, step)` — Sample a size x size grid of columns starting at game (gx, gz) with the given block step.
-- L198 `boundSegments(mx0, mz0, mx1, mz1, ms)` — Which pieces of each river reach can be the nearest one anywhere on this grid: the columns only search those.
-- L238 `standingWater(k, w)`
-- L248 `containLakes(mx0, mz0, ms)` — No lake water may stand next to lower dry ground (it would hang as a wall): lake levels come from the smoot...
-- L334 `ringIndex(x, z, n)`
-- L342 class `Snapshot` — Per-column results of one grid, to hand them from one generation step of a chunk to the next.
-- L351 `hash()` — Of every output, for tests that nothing changed.
-- L369 `heights()` — Surface heights of the grid of the last prepare() with a border of RIM columns, (size + 2 RIM)^2: the slope...
-- L405 `at(side, t, d, n, w)` — Index of the column t along a side, d outside the grid (d = -1 is the first ring).
-- L410 `intOut()`
-- L411 `byteOut()`
-- L412 `floatOut()`
-- L416 `save()`
-- L427 `restore(s)` — Put a saved grid back into the output arrays (volcano lists and other working state are not restored).
-- L435 `sampleColumn(gx, gz)` — Convenience single-column sample; returns surface y (results in index 0).
-- L441 `datumY(gx, gz)` — Datum (game y) for a position, quantised to 4 blocks.
-- L448 — geology lattice
-- L449 `buildLattice(mx0, mz0, span)` — ------------------------------------------------------------------ geology lattice
-- L470 `shapeAt(x, z)`
-- L475 `geology(mx, mz, out, o)`
-- L477 `geoAt(mx, mz)`
-- L499 — L1 nodes
-- L500 `cacheNodes(mx0, mz0, mx1, mz1)` — ------------------------------------------------------------------ L1 nodes
-- L515 `l1Node(i, j)` — L1 node elevation including the drainage incision computed by the hydrology.
-- L529 `node(i, j)`
-- L536 `l1BicubicLake(mx, mz, id, floor)` — L1 surface with nodes outside lake id raised to at least floor.
-- L550 `lakeNode(i, j, id, floor)`
-- L555 `l1Bicubic(mx, mz)`
-- L577 — rivers
-- L586 `gatherRivers(mx0, mz0, mx1, mz1)`
-- L628 `nodeX(i, j)` — River node position: cell centre jittered (deterministic), so channels don't follow the 512-block grid.
-- L629 `nodeZ(i, j)`
-- L632 `upstream(i, j)` — Main upstream cell (widest river cell draining into (i,j)), or null.
-- L647 `segment(i, j, ri, rj, la, lb, wa, wb, endLake...)` — Geometry and valley shape of the river reach that starts in cell (i, j): {bbox culling box, points, paramet...
-- L742 `branch(r, i, j)` — A side channel that leaves the river and joins it again further down (an anabranch around a big island), or...
-- L772 `turn(base0, q)` — Turning of the course at vertex q of a reach (sine of the angle between the pieces meeting there).
-- L779 `levelAt(s, t)` — Water level of reach s at t (before incision): straight between the nodes, or in steps where it has waterfa...
-- L797 `addSegment(i, j, ri, rj, la, lb, wa, wb, endLake...)`
-- L810 `pushSeg(r)`
-- L831 — dendritic drainage (sub-L1 valleys)
-- L853 `drainBase(bx, bz)` — Routing height at a block position: macro surface minus the L1 drainage incision (bilinear).
-- L864 `buildDrainage(mx0, mz0, mx1, mz1)`
-- L944 `carveLevel(L, bx, bz)` — 0..1 valley profile of level L at a block position (1 on the channel line).
-- L994 `hypot(x, z)` — Plain sqrt(x^2 + z^2): no overflow care needed at map scale, many times faster than Math.hypot.
-- L996 `segDist2(px, pz, ax, az, bx, bz)`
-- L1009 `drainageCarve(bx, bz, base)` — Depth (blocks) of the dendritic valleys at a block position.
-- L1022 — small lakes
-- L1036 `gatherPonds(mx0, mz0, mx1, mz1)`
-- L1061 `pondSite(i, j, cell, dens)`
-- L1138 — volcanoes
-- L1147 `volcanoCount()` — Volcanoes found by the last prepare(): count, and per volcano game-x/z of the vent, radius (blocks), type, ...
-- L1148 `volcanoGameX(v)`
-- L1149 `volcanoGameZ(v)`
-- L1150 `volcanoRadius(v)`
-- L1151 `volcanoType(v)`
-- L1152 `volcanoSeed(v)`
-- L1155 `gatherVolcanoes(mx0, mz0, mx1, mz1)` — Volcanoes near the block being sampled: volcanic arcs (stratovolcanoes), hotspots (shields), rifts (cinder ...
-- L1200 `nearLake(i, j)`
-- L1206 `sideSlope(c, width)` — Side slope of a valley wall (vertical per horizontal block) for canyon-ness c.
-- L1220 `upland(i, j, level)` — River incision at a node: {depth below the hydrological water level, canyon-ness 0..1, floodplain half-width}.
-- L1230 `valley(mx, mz, level, width, lake, cut, above)`
-- L1299 `karst(mx, mz)`
-- L1303 `ardeche(mx, mz, above)` — Ardeche country 0..1: limestone plateaus whose rivers cut deep, entrenched meanders (and sometimes an arch).
-- L1318 `foreland(mx, mz)` — Foreland basin 0..1: low ground within ~100 km of a high range (sediment shed by the mountains fills it: th...
-- L1333 `subdivide(base, a, b, sin, hsh, depth)`
-- L1345 `growSegs()`
-- L1367 — column
-- L1368 `column(idx, mx, mz)` — ------------------------------------------------------------------ column
-- L1544 `lakes(idx, mx, mz, base, e)` — L1 lakes, then small lakes and springs.
-- L1655 `volcanoes(idx, mx, mz, base, e)` — Volcanic cones, lava flows and craters.
-- L1729 `rivers(idx, mx, mz, base, e)` — River channels, valleys and gorges (geometry in game blocks: map distances are divided by hs).
-- L1973 `riverForms(mx, mz, qx, qz, base, e, bestS, bestT...)` — What the nearest river builds along its course: braided reaches, islands, oxbow lakes, boulders.
-- L2102 `detail(mx, mz, base)`
-- L2110 — 5b. slope-aligned erosion: gullies and spurs running straight downhill
-- L2127 — 5c. horns: lone peaks on green shoulders
-- L2132 — 5d. limestone massifs: forested slopes crowned by a band of cliffs, a tilted table on top (Vercors,
-- L2140 — 6. mesa country (only in distinct arid provinces, like the Colorado Plateau or the Moroccan hamada):
-- L2146 — 6a. karst: dolines (sinkhole funnels pitting the limestone plateau) and poljes (large flat-floored
-- L2181 — 6b. sand seas: dunes from ripples to big ridges in hot, dry, flat country
-- L2190 — 7. sea cliffs: the land rises abruptly within a few blocks of the shoreline
-- L2217 — 7b. low sandy coasts: barrier islands with tidal inlets, shallow lagoons behind them (Landes, Venice,
-- L2241 — limestone massifs (v15)
-- L2245 `massif(qx, qz, base, e, f)`
-- L2263 — horns (v15)
-- L2276 `gatherHorns(mx0, mz0, mx1, mz1)`
-- L2294 `hornSite(i, j, cell)` — {map x, map z, radius in blocks, seed, summits, then per summit: dx, dz, height, shoulder height, radius, f...
-- L2369 `nearRiver(mx, mz, blocks)`
-- L2377 `horns(mx, mz, qx, qz)` — Height of the peaks above the country around them (blocks); adds their slope to the column's gradient.
-- L2431 `crags(qx, qz, base, e, f)` — Crags of horn country: low cliff bands that start and die out along the slopes (streams fall over them in t...
-- L2480 `islands(mx, mz)` — Stretches where a lowland river splits around islands, 0..1.
-- L2485 `island(qx, qz, ux, uz, cellB, sd)` — Signed distance-like value of the river islands at a column (> 0 inside one): lenses drawn out along the cu...
-- L2499 — landforms (v10)
-- L2509 `shapeForms(mx, mz, qx, qz, base, e, sandy, mesa)` — Small landforms shaped into the terrain, each where its climate and rock allow it: granite tors on old upla...
-- L2517 — inselbergs: steep-sided rock domes standing alone above old, dry shield plains (Uluru, Spitzkoppe)
-- L2544 — granite tors: stacks of rounded blocks crowning old crystalline uplands (Dartmoor, Bohemia)
-- L2569 — yardangs: streamlined ridges carved by the wind in soft rock, blunt upwind, tapering downwind
-- L2597 — pingos: ice-cored mounds on flat permafrost plains, some with a collapsed crater
-- L2617 — landslide scars: a bare scarp torn out of a steep wet slope and the debris lobe below it
-- L2643 — the sea floor
-- L2721 `seamountFloor(id, mx, mz)` — Depth of the smooth sea floor under a seamount's centre (cached per seamount).
-- L2738 `iceSheet(idx, mx, mz, base, e)` — Ice sheets (Antarctica, Greenland): where even the warmest month stays below freezing, snow never melts awa...
-- L2756 `surfaceForms(idx, mx, mz, base, e)`
-- L2769 — coastal wetlands: salt marsh (temperate) and mangroves (tropics) on sheltered low shores
-- L2788 — peat bogs: cool, wet, flat lowland hollows - moss, sedge, pools, a few stunted trees
-- L2803 — wadis: the floors of desert valleys are dry sand and gravel beds
-- L2805 — desert pavement (reg/serir): wind-swept gravel plains between the sand seas
-- L2808 — patterned ground: frost-sorted polygons on flat tundra
-- L2810 — fire: burned stands in forests with dry summers (Mediterranean, interior west, boreal)
-- L2834 — windthrow: storm-felled patches in wet temperate and boreal forest, on exposed ground
-- L2850 — avalanche tracks: treeless strips down the couloirs of snowy forested mountain slopes
-- L2878 `mesaFactor(arid, fMesa, mtn)`
-- L2886 `mesaShape(qx, qz, base, e, f)` — Mesa landscape: a flattened pediment plain, cap-rock tables and buttes (cliff + concave talus apron), and o...
-- L2909 `dunes(qx, qz)` — Dune field height (blocks) at detail coords: transverse ridges across a slowly turning wind, asymmetric (ge...
-- L2935 `crescents(u, v, L, H, dens, seed)` — Field of crescent dunes on a jittered grid (L = dune length along the wind, H = height): gentle windward ba...
-- L2962 `coastBase(mx, mz)` — Macro elevation with rough coastlines: near the shoreline the macro surface is sampled through a domain war...
-- L2991 `l1Grad(mx, mz)` — Analytic gradient of the bicubic L1 surface (no extra nodes needed beyond l1Bicubic's).
-- L3010 `l0Grad(mx, mz)` — Gradient of the macro (L0) surface, central differences over +-128 blocks (smooth, any distance).
-- L3020 `cubicDD(p0, p1, p2, p3, t)`
-- L3027 `cubicD(p0, p1, p2, p3, t)`
-- L3032 `shapeDetail(mx, mz, base, micro)` — Large-scale terrain shape (hills, valleys, mountains) above the L1 base; uses the geology in gf.
-- L3048 — 1. eroded hills
-- L3069 — 2. valley network (dry valleys / gullies / karst canyons), three scales
-- L3089 — 3. player-scale undulation: smooth, a few blocks
-- L3093 — 4. broad rolling + basins
-- L3101 — 5. mountains: a valley system first, then the massifs between the valleys
-- L3173 `gully(slot, mx, mz, ux, uz, L, seed, hard)` — Phasor stripe noise aligned with the downhill direction (u): stripes run downhill, so the result reads as g...
-- L3215 `crease(v, w, uShape, karst)` — Valley cross-section from |noise|: 1 at the valley axis, 0 outside.
+- L123 `ColumnSampler(model, minY, maxY)`
+- L165 `model()`
+- L168 `prepare(gx, gz, size, step)` — Sample a size x size grid of columns starting at game (gx, gz) with the given block step.
+- L205 `boundSegments(mx0, mz0, mx1, mz1, ms)` — Which pieces of each river reach can be the nearest one anywhere on this grid: the columns only search those.
+- L245 `standingWater(k, w)`
+- L255 `containLakes(mx0, mz0, ms)` — No lake water may stand next to lower dry ground (it would hang as a wall): lake levels come from the smoot...
+- L341 `ringIndex(x, z, n)`
+- L349 class `Snapshot` — Per-column results of one grid, to hand them from one generation step of a chunk to the next.
+- L358 `hash()` — Of every output, for tests that nothing changed.
+- L376 `heights()` — Surface heights of the grid of the last prepare() with a border of RIM columns, (size + 2 RIM)^2: the slope...
+- L412 `at(side, t, d, n, w)` — Index of the column t along a side, d outside the grid (d = -1 is the first ring).
+- L417 `intOut()`
+- L418 `byteOut()`
+- L419 `floatOut()`
+- L423 `save()`
+- L434 `restore(s)` — Put a saved grid back into the output arrays (volcano lists and other working state are not restored).
+- L442 `sampleColumn(gx, gz)` — Convenience single-column sample; returns surface y (results in index 0).
+- L448 `datumY(gx, gz)` — Datum (game y) for a position, quantised to 4 blocks.
+- L455 — geology lattice
+- L456 `buildLattice(mx0, mz0, span)` — ------------------------------------------------------------------ geology lattice
+- L477 `shapeAt(x, z)`
+- L482 `geology(mx, mz, out, o)`
+- L484 `geoAt(mx, mz)`
+- L506 — L1 nodes
+- L507 `cacheNodes(mx0, mz0, mx1, mz1)` — ------------------------------------------------------------------ L1 nodes
+- L522 `l1Node(i, j)` — L1 node elevation including the drainage incision computed by the hydrology.
+- L536 `node(i, j)`
+- L543 `l1BicubicLake(mx, mz, id, floor)` — L1 surface with nodes outside lake id raised to at least floor.
+- L557 `lakeNode(i, j, id, floor)`
+- L562 `l1Bicubic(mx, mz)`
+- L584 — rivers
+- L593 `gatherRivers(mx0, mz0, mx1, mz1)`
+- L635 `nodeX(i, j)` — River node position: cell centre jittered (deterministic), so channels don't follow the 512-block grid.
+- L636 `nodeZ(i, j)`
+- L639 `upstream(i, j)` — Main upstream cell (widest river cell draining into (i,j)), or null.
+- L654 `segment(i, j, ri, rj, la, lb, wa, wb, endLake...)` — Geometry and valley shape of the river reach that starts in cell (i, j): {bbox culling box, points, paramet...
+- L749 `branch(r, i, j)` — A side channel that leaves the river and joins it again further down (an anabranch around a big island), or...
+- L779 `turn(base0, q)` — Turning of the course at vertex q of a reach (sine of the angle between the pieces meeting there).
+- L786 `levelAt(s, t)` — Water level of reach s at t (before incision): straight between the nodes, or in steps where it has waterfa...
+- L804 `addSegment(i, j, ri, rj, la, lb, wa, wb, endLake...)`
+- L817 `pushSeg(r)`
+- L838 — dendritic drainage (sub-L1 valleys)
+- L860 `drainBase(bx, bz)` — Routing height at a block position: macro surface minus the L1 drainage incision (bilinear).
+- L871 `buildDrainage(mx0, mz0, mx1, mz1)`
+- L951 `carveLevel(L, bx, bz)` — 0..1 valley profile of level L at a block position (1 on the channel line).
+- L1001 `hypot(x, z)` — Plain sqrt(x^2 + z^2): no overflow care needed at map scale, many times faster than Math.hypot.
+- L1003 `segDist2(px, pz, ax, az, bx, bz)`
+- L1016 `drainageCarve(bx, bz, base)` — Depth (blocks) of the dendritic valleys at a block position.
+- L1029 — small lakes
+- L1043 `gatherPonds(mx0, mz0, mx1, mz1)`
+- L1068 `probe()`
+- L1074 `aim(mx0, mz0, mx1, mz1)` — Ready for single points of the land (coastBase, detail, drainageCarve) in this square, as blocks see it.
+- L1083 `pondSite(i, j, cell, dens)`
+- L1158 — volcanoes
+- L1167 `volcanoCount()` — Volcanoes found by the last prepare(): count, and per volcano game-x/z of the vent, radius (blocks), type, ...
+- L1168 `volcanoGameX(v)`
+- L1169 `volcanoGameZ(v)`
+- L1170 `volcanoRadius(v)`
+- L1171 `volcanoType(v)`
+- L1172 `volcanoSeed(v)`
+- L1175 `gatherVolcanoes(mx0, mz0, mx1, mz1)` — Volcanoes near the block being sampled: volcanic arcs (stratovolcanoes), hotspots (shields), rifts (cinder ...
+- L1220 `nearLake(i, j)`
+- L1226 `sideSlope(c, width)` — Side slope of a valley wall (vertical per horizontal block) for canyon-ness c.
+- L1240 `upland(i, j, level)` — River incision at a node: {depth below the hydrological water level, canyon-ness 0..1, floodplain half-width}.
+- L1252 `valley(mx, mz, level, width, lake, cut, above)`
+- L1321 `karst(mx, mz)`
+- L1325 `ardeche(mx, mz, above)` — Ardeche country 0..1: limestone plateaus whose rivers cut deep, entrenched meanders (and sometimes an arch).
+- L1341 `foreland(mx, mz)` — Foreland basin 0..1: low ground within ~100 km of a high range (sediment shed by the mountains fills it: th...
+- L1356 `subdivide(base, a, b, sin, hsh, depth)`
+- L1368 `growSegs()`
+- L1390 — small streams (StreamField)
+- L1397 `forStreams()` — This sampler is the one StreamField traces on: the land without its streams and without erosion.
+- L1399 `gatherStreams(gx, gz, size, step)`
+- L1428 `streams(idx, x, z, e)` — A narrow channel a block or two deep, cut into the ground or banked where the ground dips, with steps and s...
+- L1463 — column
+- L1464 `column(idx, mx, mz)` — ------------------------------------------------------------------ column
+- L1650 `lakes(idx, mx, mz, base, e)` — L1 lakes, then small lakes and springs.
+- L1761 `volcanoes(idx, mx, mz, base, e)` — Volcanic cones, lava flows and craters.
+- L1835 `rivers(idx, mx, mz, base, e)` — River channels, valleys and gorges (geometry in game blocks: map distances are divided by hs).
+- L2081 `riverForms(mx, mz, qx, qz, base, e, bestS, bestT...)` — What the nearest river builds along its course: braided reaches, islands, oxbow lakes, boulders.
+- L2210 `detail(mx, mz, base)`
+- L2218 — 5b. slope-aligned erosion: gullies and spurs running straight downhill
+- L2235 — 5c. horns: lone peaks on green shoulders
+- L2240 — 5d. limestone massifs: forested slopes crowned by a band of cliffs, a tilted table on top (Vercors,
+- L2250 — 6. mesa country (only in distinct arid provinces, like the Colorado Plateau or the Moroccan hamada):
+- L2256 — 6'. desert ranges (Hajar): bare, sharply cut mountains, flat gravel wadis, fans at their foot
+- L2260 — 6''. countries after real places: dales, glens, meadows under rock walls, buttes and canyon plateaus
+- L2264 — 6a. karst: dolines (sinkhole funnels pitting the limestone plateau) and poljes (large flat-floored
+- L2299 — 6b. sand seas: dunes from ripples to big ridges in hot, dry, flat country
+- L2312 — 7. sea cliffs: the land rises abruptly within a few blocks of the shoreline
+- L2339 — 7b. low sandy coasts: barrier islands with tidal inlets, shallow lagoons behind them (Landes, Venice,
+- L2366 — countries (v22, shapes in Countries)
+- L2371 `countries(mx, mz, qx, qz, base, e, mesa)` — Blends the country the column lies in over the ordinary land; they share borders only where both are weak.
+- L2405 `canyonRise(mx, mz, base, f)` — How far a canyon plateau was lifted: its rivers stayed where they were (#valley cuts the gorge).
+- L2415 `tidalFlats(qx, qz, base, e, f)` — Estuaries and sheltered bays: sand that falls dry between winding channels.
+- L2424 — lochs: long narrow lakes on the floors of the side glens (those with a river keep their river)
+- L2429 `gatherLochs(mx0, mz0, mx1, mz1)`
+- L2447 `lochSite(i, j, cell, dens)` — {map x, map z, half-length, half-width, cos, sin, level, depth, seed}, or empty.
+- L2488 `dryGround(px, pz)` — Ground at a point after #aim, side valleys cut, without water.
+- L2496 `lochs(mx, mz, e)` — In and out: fw, fk, fKeep.
+- L2516 — desert ranges (v20)
+- L2523 `hajar(mx, mz, qx, qz, base, e, f)` — The Hajar of Oman and the Emirates: a range rises straight out of the plain as a maze of knife-edged ridges...
+- L2562 `peaks(x, z, seed)` — Pointed hills on a jittered grid of cell 1: how much nearer the closest point is than the next; 0 along the...
+- L2574 `linearDunes(qx, qz)` — The long parallel dune ridges of the Wahiba and the Empty Quarter: along the wind, 10 to 26 blocks high, jo...
+- L2582 — limestone massifs (v15)
+- L2586 `massif(qx, qz, base, e, f)`
+- L2604 — horns (v15)
+- L2617 `gatherHorns(mx0, mz0, mx1, mz1)`
+- L2635 `hornSite(i, j, cell)` — {map x, map z, radius in blocks, seed, summits, then per summit: dx, dz, height, shoulder height, radius, f...
+- L2710 `nearRiver(mx, mz, blocks)`
+- L2718 `horns(mx, mz, qx, qz)` — Height of the peaks above the country around them (blocks); adds their slope to the column's gradient.
+- L2772 `crags(qx, qz, base, e, f)` — Crags of horn country: low cliff bands that start and die out along the slopes (streams fall over them in t...
+- L2821 `islands(mx, mz)` — Stretches where a lowland river splits around islands, 0..1.
+- L2826 `island(qx, qz, ux, uz, cellB, sd)` — Signed distance-like value of the river islands at a column (> 0 inside one): lenses drawn out along the cu...
+- L2840 — landforms (v10)
+- L2850 `shapeForms(mx, mz, qx, qz, base, e, sandy, mesa)` — Small landforms shaped into the terrain, each where its climate and rock allow it: granite tors on old upla...
+- L2858 — inselbergs: steep-sided rock domes standing alone above old, dry shield plains (Uluru, Spitzkoppe)
+- L2885 — granite tors: stacks of rounded blocks crowning old crystalline uplands (Dartmoor, Bohemia)
+- L2910 — yardangs: streamlined ridges carved by the wind in soft rock, blunt upwind, tapering downwind
+- L2938 — pingos: ice-cored mounds on flat permafrost plains, some with a collapsed crater
+- L2958 — landslide scars: a bare scarp torn out of a steep wet slope and the debris lobe below it
+- L2984 — the sea floor
+- L3062 `seamountFloor(id, mx, mz)` — Depth of the smooth sea floor under a seamount's centre (cached per seamount).
+- L3079 `iceSheet(idx, mx, mz, base, e)` — Ice sheets (Antarctica, Greenland): where even the warmest month stays below freezing, snow never melts awa...
+- L3097 `surfaceForms(idx, mx, mz, base, e)`
+- L3110 — coastal wetlands: salt marsh (temperate) and mangroves (tropics) on sheltered low shores
+- L3130 — peat bogs: cool, wet, flat lowland hollows - moss, sedge, pools, a few stunted trees
+- L3145 — desert ranges: bare rock, gravel in the wadis and on the fans, orange sand around them
+- L3153 — countries: fields, moor, red sand; the woods between them keep the surface of their biome
+- L3156 — wadis: the floors of desert valleys are dry sand and gravel beds
+- L3158 — desert pavement (reg/serir): wind-swept gravel plains between the sand seas
+- L3161 — patterned ground: frost-sorted polygons on flat tundra
+- L3163 — fire: burned stands in forests with dry summers (Mediterranean, interior west, boreal)
+- L3187 — windthrow: storm-felled patches in wet temperate and boreal forest, on exposed ground
+- L3203 — avalanche tracks: treeless strips down the couloirs of snowy forested mountain slopes
+- L3232 `mesaFactor(arid, fMesa, mtn)`
+- L3240 `mesaShape(qx, qz, base, e, f)` — Mesa landscape: a flattened pediment plain, cap-rock tables and buttes (cliff + concave talus apron), and o...
+- L3263 `dunes(qx, qz)` — Dune field height (blocks) at detail coords: transverse ridges across a slowly turning wind, asymmetric (ge...
+- L3289 `crescents(u, v, L, H, dens, seed)` — Field of crescent dunes on a jittered grid (L = dune length along the wind, H = height): gentle windward ba...
+- L3316 `coastBase(mx, mz)` — Macro elevation with rough coastlines: near the shoreline the macro surface is sampled through a domain war...
+- L3345 `l1Grad(mx, mz)` — Analytic gradient of the bicubic L1 surface (no extra nodes needed beyond l1Bicubic's).
+- L3364 `l0Grad(mx, mz)` — Gradient of the macro (L0) surface, central differences over +-128 blocks (smooth, any distance).
+- L3374 `cubicDD(p0, p1, p2, p3, t)`
+- L3381 `cubicD(p0, p1, p2, p3, t)`
+- L3386 `shapeDetail(mx, mz, base, micro)` — Large-scale terrain shape (hills, valleys, mountains) above the L1 base; uses the geology in gf.
+- L3402 — 1. eroded hills
+- L3423 — 2. valley network (dry valleys / gullies / karst canyons), three scales
+- L3443 — 3. player-scale undulation: smooth, a few blocks
+- L3447 — 4. broad rolling + basins
+- L3455 — 5. mountains: a valley system first, then the massifs between the valleys
+- L3527 `gully(slot, mx, mz, ux, uz, L, seed, hard)` — Phasor stripe noise aligned with the downhill direction (u): stripes run downhill, so the result reads as g...
+- L3569 `crease(v, w, uShape, karst)` — Valley cross-section from |noise|: 1 at the valley axis, 0 outside.
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/model/Countries.java`
+Shapes of the countries after real places: dales, glens, alpine meadows, red desert buttes, tidal flats; distance to rivers.
+<!-- auto -->
+- L16 class `Countries` — Shapes of the countries modelled on real places (worldgen 22): the Yorkshire Dales and the coast of Wales, ...
+- L27 — what the last shape left for the surface pass
+- L35 `Countries(m, hy, cell, hs, sMeander)`
+- L41 — distance to the rivers
+- L47 `room(mx, mz)` — Blocks to the nearest river (as straight lines between its nodes) or L1 lake, at most #FAR.
+- L69 `nodeX(i, j)`
+- L70 `nodeZ(i, j)`
+- L72 `lines(ci, cj)`
+- L88 — the Dales
+- L90 `dales(x, z, base, e, room)` — ------------------------------------------------------------------ the Dales Broad, smooth green hills with...
+- L111 — the Highlands
+- L113 `glens(x, z, base, e, room)` — ------------------------------------------------------------------ the Highlands Deep U-shaped glens betwee...
+- L135 `glen(x, z, room)` — 0 on the floor of a glen, 1 on the tops.
+- L141 `side(x, z)` — The side glens run along the zero lines of this.
+- L146 — the Alpstein
+- L148 `alp(x, z, base, e, room)` — ------------------------------------------------------------------ the Alpstein Rolling meadows, then a woo...
+- L172 — Monument Valley
+- L174 `buttes(x, z, open)` — ------------------------------------------------------------------ Monument Valley What a butte adds to the...
+- L219 `cone(d, high, wide)` — Rubble at the foot of a wall: concave, a third as steep at its edge as at the top, with thin beds showing t...
+- L225 — tidal flats
+- L227 `flats(x, z)` — ------------------------------------------------------------------ tidal flats Height of the sand in a shel...
+- L233 `sheltered(x, z)` — Where bays are sheltered enough for #flats, 0..1.
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/ErosionField.java`
@@ -449,14 +522,17 @@ Fine-grid hydraulic erosion. The land is cut into 512-block tiles; each tile (pl
 Slowly varying geological / climatic fields shared by the terrain sampler and the map preview: tectonic setting (arc, craton age, rift), climate, hill regions, lithology (karst limestone), rock hardness, sea-cliff and mesa tendencies. Thread-safe (stateless apart from seeds).
 <!-- auto -->
 - L11 class `Geology` — Slowly varying geological / climatic fields shared by the terrain sampler and the map preview: tectonic set...
-- L23 `Geology(l0)`
-- L35 `sample(mx, mz, out, o)`
-- L54 `hornOf(mx, mz, seaT, hum, arc, rift)` — Horn country 0..1: cool, wet, once glaciated land where stocks of hard rock were left standing as lone peak...
-- L60 `horn(mx, mz)`
-- L65 `karstOf(lith, arc)` — Karst (limestone tables cut by gorges), 0..1.
-- L70 `mesaOf(arid, fMesa)` — Mesa (cap-rock table) province, 0..1: distinct arid regions only.
-- L74 `karst(mx, mz)`
-- L79 `landform(mx, mz, e, tmp)` — Dominant landform at a map point (macro elevation e above sea, blocks).
+- L24 `Geology(l0)`
+- L38 `sample(mx, mz, out, o)`
+- L64 `hajarOf(mx, mz, seaT, hum)` — Desert range country 0..1 (the Hajar mountains of Oman and the Emirates): about two thirds of the hot deser...
+- L74 `isles(mx, mz, out, o)` — Three countries of cool, wet land, side by side in regions of their own: the Dales where it is mild, the Hi...
+- L87 `hajarRange(mx, mz)` — The ranges inside that country: 1 on the line of a range, falling to 0 a few thousand blocks beside it.
+- L96 `hornOf(mx, mz, seaT, hum, arc, rift)` — Horn country 0..1: cool, wet, once glaciated land where stocks of hard rock were left standing as lone peak...
+- L102 `horn(mx, mz)`
+- L107 `karstOf(lith, arc)` — Karst (limestone tables cut by gorges), 0..1.
+- L112 `mesaOf(arid, fMesa)` — Mesa (cap-rock table) province, 0..1: distinct arid regions only.
+- L116 `karst(mx, mz)`
+- L121 `landform(mx, mz, e, tmp)` — Dominant landform at a map point (macro elevation e above sea, blocks).
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/HydroL1.java`
@@ -530,20 +606,52 @@ Picks a default spawn: temperate, moderately humid lowland, far from the coast, 
 - L7 `autoSpawn(m)`
 <!-- /auto -->
 
+### `core/src/main/java/com/geoforge/core/model/StreamField.java`
+Small mountain streams: springs, courses to the nearest river or lake or into a tarn (docs/files/ColumnSampler.md).
+<!-- auto -->
+- L16 class `StreamField` — Small mountain streams: springs in wet, hilly country whose water runs down the real terrain to the nearest...
+- L29 class `Course` — Where a stream goes, roughly: traced on the land before erosion, which is cheap.
+- L34 `Course(i, j)`
+- L39 `near(x0, z0, x1, z1)` — Whether the stream may come near these blocks.
+- L48 class `Stream` — From spring to mouth: points in game blocks, water level (blocks above the sea) and half-width at each.
+- L53 `Stream(n)`
+- L57 `stream(c)` — The stream of a course, on the eroded ground.
+- L62 `follow(c)`
+- L75 record `Path`
+- L77 class `Tile`
+- L85 `StreamField(model)`
+- L92 `key(a, b)`
+- L95 `course(ci, cj)` — The course from the spring of a cell, Course#NONE if it has none.
+- L105 `tile(ti, tj)`
+- L127 class `View` — the last tile looked at, per trace
+- L130 `look(i, j)`
+- L140 `closed(i, j)`
+- L141 `y(i, j)`
+- L142 `end(i, j)`
+- L143 `dist(i, j)`
+- L148 `trace(ci, cj)`
+- L177 `run(v, si, sj)` — Downhill from a spring to water or into a closed hollow; null if that is no mountain stream.
+- L206 record `Node`
+- L209 `spill(v, i0, j0, y0, pi, pj, len)` — Out of a hollow: the lowest way to lower ground or water.
+- L234 `shape(v, p)`
+- L278 `cut(a)` — Cuts the corners of a line (one coordinate of it), the ends stay.
+<!-- /auto -->
+
 ### `core/src/main/java/com/geoforge/core/model/WorldModel.java`
 The complete, immutable macro model of a world (L0 + L1 hydrology). Thread-safe.
 <!-- auto -->
 - L8 class `WorldModel` — The complete, immutable macro model of a world (L0 + L1 hydrology).
 - L16 interface `SandMask` — Where sand seas (dunes) may form: 0..1 at a map point.
 - L21 `erosion()` — Fine-grid hydraulic erosion (lazy, cached tiles).
-- L27 `WorldModel(settings, l0, hydro)`
-- L42 `build(s, p)`
-- L50 `toMapX(gameX)` — Game block -> map units (horizontal compression GeoSettings#horizontalScale(); spawn = game 0,0).
-- L51 `toMapZ(gameZ)`
-- L52 `toGameX(mapX)`
-- L53 `toGameZ(mapZ)`
-- L55 `hScale()` — Map units per game block = compression x world scale.
-- L57 `contentHash()`
+- L29 `streams()` — Small mountain streams (lazy, cached).
+- L35 `WorldModel(settings, l0, hydro)`
+- L50 `build(s, p)`
+- L58 `toMapX(gameX)` — Game block -> map units (horizontal compression GeoSettings#horizontalScale(); spawn = game 0,0).
+- L59 `toMapZ(gameZ)`
+- L60 `toGameX(mapX)`
+- L61 `toGameZ(mapZ)`
+- L63 `hScale()` — Map units per game block = compression x world scale.
+- L65 `contentHash()`
 <!-- /auto -->
 
 ## `core/src/main/java/com/geoforge/core/ore/` — Ore richness by geology.
@@ -562,6 +670,17 @@ Geological ore richness: multiplier on vanilla ore attempts for a column, by ore
 <!-- /auto -->
 
 ## `core/src/main/java/com/geoforge/core/sim/` — **Simulation that builds the model:** L0 plates/erosion/climate, L1 hydrology, priority flood.
+
+### `core/src/main/java/com/geoforge/core/sim/Continents.java`
+Lays out the 5 to 7 continents, their peninsulas and island groups (docs/files/L0Sim-and-Hydrology.md).
+<!-- auto -->
+- L11 class `Continents` — Where the continents are: 5 to 7 landmasses with Earth's spread of sizes, each a bent chain of lobes that t...
+- L24 `Continents(seed, width, height, landFraction, polar)`
+- L110 `lobe(n, c, x, z, r, angle, stretch)`
+- L116 `at(x, z, scale, tmp)` — About 1 in the heart of a continent, 0 at its coast, #DEEP in the open ocean.
+- L144 `count()`
+- L147 `join(a, b, k)` — The larger of the two, rounded over k where they are close.
+<!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/sim/Hydrology.java`
 L1 hydrology: priority-flood depression filling, lakes at spill level, flow accumulation x runoff, endorheic basins (evaporation > inflow -> salt lake / salt flat), rivers from a discharge threshold below the permanent snow line, width from discharge (hydraulic geometry).
@@ -595,49 +714,49 @@ L0 macro simulation: plates -> crust/uplift -> stream-power erosion -> sea level
 - L16 class `L0Sim` — L0 macro simulation: plates -> crust/uplift -> stream-power erosion -> sea level -> climate -> datum/provin...
 - L17 interface `Progress`
 - L37 class `Plate`
-- L45 `L0Sim(s, cellSize, progress)`
-- L56 `par(count, body)`
-- L60 `cx(i)`
-- L61 `cz(j)`
-- L63 `run()`
-- L80 — plates
-- L81 `plates()` — ------------------------------------------------------------------ plates
-- L130 `par(h, {)`
-- L193 — crust + boundary uplift
-- L194 `crustAndUplift()` — ------------------------------------------------------------------ crust + boundary uplift
-- L218 `par(h, {)`
-- L259 `par(h, {)`
-- L357 — hotspots, cratons, old ranges, detail
-- L358 `hotspotsAndOldRanges()` — ------------------------------------------------------------------ hotspots, cratons, old ranges, detail
-- L365 `par(h, {)`
-- L405 `plateBias(p)`
-- L410 `featureScale()`
-- L413 `superGauss(d, w)` — Flat-topped bell: ~1 across the core, then a steep front (exp(-|d/w|^3)).
-- L418 `stamp(bx, bz, radius, amp, geo)`
-- L435 — erosion
-- L436 `erode()` — ------------------------------------------------------------------ erosion
-- L515 `enclosedSeas(ocean, w, h, wet, deepCell, big)` — Cells at or below sea level connected (4-way) to the map border.
-- L535 `oceanMask(w, h, e)`
-- L539 `oceanMask(w, h, wet)`
-- L563 `seaLevel()` — Sea level: the land share is counted outside the polar ice caps (latitudes above ~70 degrees), so a world w...
-- L571 `percentileLevel(e, landFraction)` — Elevation t such that the fraction of cells with elev > t equals landFraction (1/8-block histogram).
-- L585 — climate
-- L586 `climate()` — ------------------------------------------------------------------ climate
-- L611 `par(h, {)`
-- L626 `par(h, {)`
-- L632 `par(w, {)` — meridional transport (fronts, monsoon surges): without it each row only sees its own coast and the climate ...
-- L640 `par(h, {)`
-- L644 `par(h, {)`
-- L666 `par(h, {)`
-- L678 `latPrecip(absLat)`
-- L691 `sweepLine(start, stride, len, out)` — One-directional moisture transport along a line of cells (start index, index stride, length); result = prec...
-- L719 `boxBlur(a, r)`
-- L721 `par(h, {)`
-- L731 `par(w, {)`
-- L743 — datum + pack
-- L744 `pack()` — ------------------------------------------------------------------ datum + pack
-- L757 `par(h, {)`
-- L779 `precipitation()` — Debug access to the raw precipitation layer.
+- L46 `L0Sim(s, cellSize, progress)`
+- L57 `par(count, body)`
+- L61 `cx(i)`
+- L62 `cz(j)`
+- L64 `run()`
+- L81 — plates
+- L82 `plates()` — ------------------------------------------------------------------ plates
+- L131 `par(h, {)`
+- L194 — crust + boundary uplift
+- L195 `crustAndUplift()` — ------------------------------------------------------------------ crust + boundary uplift
+- L219 `par(h, {)`
+- L271 `par(h, {)`
+- L368 — hotspots, cratons, old ranges, detail
+- L369 `hotspotsAndOldRanges()` — ------------------------------------------------------------------ hotspots, cratons, old ranges, detail
+- L376 `par(h, {)`
+- L416 `plateBias(p)`
+- L423 `featureScale()`
+- L426 `superGauss(d, w)` — Flat-topped bell: ~1 across the core, then a steep front (exp(-|d/w|^3)).
+- L431 `stamp(bx, bz, radius, amp, geo)`
+- L448 — erosion
+- L449 `erode()` — ------------------------------------------------------------------ erosion
+- L528 `enclosedSeas(ocean, w, h, wet, deepCell, big)` — Cells at or below sea level connected (4-way) to the map border.
+- L548 `oceanMask(w, h, e)`
+- L552 `oceanMask(w, h, wet)`
+- L576 `seaLevel()` — Sea level: the land share is counted outside the polar ice caps (latitudes above ~70 degrees), so a world w...
+- L584 `percentileLevel(e, landFraction)` — Elevation t such that the fraction of cells with elev > t equals landFraction (1/8-block histogram).
+- L598 — climate
+- L599 `climate()` — ------------------------------------------------------------------ climate
+- L624 `par(h, {)`
+- L639 `par(h, {)`
+- L645 `par(w, {)` — meridional transport (fronts, monsoon surges): without it each row only sees its own coast and the climate ...
+- L653 `par(h, {)`
+- L657 `par(h, {)`
+- L679 `par(h, {)`
+- L691 `latPrecip(absLat)`
+- L704 `sweepLine(start, stride, len, out)` — One-directional moisture transport along a line of cells (start index, index stride, length); result = prec...
+- L732 `boxBlur(a, r)`
+- L734 `par(h, {)`
+- L744 `par(w, {)`
+- L756 — datum + pack
+- L757 `pack()` — ------------------------------------------------------------------ datum + pack
+- L770 `par(h, {)`
+- L792 `precipitation()` — Debug access to the raw precipitation layer.
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/sim/PriorityFlood.java`
@@ -671,10 +790,11 @@ Golden-hash regression: the macro model and sampled terrain must be bit-identica
 - L23 `model()` — The small world, built once for all tests that only read it.
 - L25 `columnHash(m)`
 - L42 `repeatableAndGolden()`
-- L55 `bordersMatchNeighbours()` — The border heights a chunk uses for its slope, snow and scree rules are the ones its neighbour generates.
-- L92 `theSeaHasNoDryShafts()` — Big rivers run on under the sea; a cut-off loop there may not push the sea aside (dry shafts down to the se...
-- L109 `hornCountry()` — Horn country and its peaks (v15): present, the same on every run, and the same whatever grid samples them.
-- L135 `settingsHashStable()`
+- L55 `dayLength()` — A day of 24000 steps lasts exactly as many minutes as set, and its length changes nothing in the world.
+- L66 `bordersMatchNeighbours()` — The border heights a chunk uses for its slope, snow and scree rules are the ones its neighbour generates.
+- L103 `theSeaHasNoDryShafts()` — Big rivers run on under the sea; a cut-off loop there may not push the sea aside (dry shafts down to the se...
+- L120 `hornCountry()` — Horn country and its peaks (v15): present, the same on every run, and the same whatever grid samples them.
+- L146 `settingsHashStable()`
 <!-- /auto -->
 
 ### `core/src/test/java/com/geoforge/core/HugeMethodTest.java`
@@ -731,6 +851,13 @@ Feeds Halcyon's tier-1 far terrain (entrypoint `halcyon:terrain`): ground height
 
 ## `mod/src/client/java/com/geoforge/mod/client/mixin/` — Client mixins.
 
+### `mod/src/client/java/com/geoforge/mod/client/mixin/ClientDayLengthMixin.java`
+Skips the same day ticks as the server (world setting `dayMinutes`), from the settings the server sent on join.
+<!-- auto -->
+- L12 class `ClientDayLengthMixin` — The client's own clock between two time packets, or the sun would jump back every second.
+- L14 `geoforge$dayLength(level, time)`
+<!-- /auto -->
+
 ### `mod/src/client/java/com/geoforge/mod/client/mixin/WorldCreationUiStateMixin.java`
 Enables the vanilla "Customize" button for the Geoforge world preset.
 <!-- auto -->
@@ -749,37 +876,37 @@ Geoforge "Customize" screen: sliders, live map preview (coarse P-1 while draggin
 - L96 `parseSeed(str)`
 - L101 `init()`
 - L111 `addRenderableWidget(settings.seed()`
-- L133 `slider("Poles", 0, 4, (settings.polarLayout()`
-- L145 `addRenderableWidget(off")`
-- L151 `addRenderableWidget(spawn")`
-- L156 `addRenderableWidget(off")`
-- L162 `addRenderableWidget(Button.builder(Component.literal("Str...)`
-- L173 `slider(label, min, max, val)`
-- L180 `withPolar(s, layout)`
-- L187 `pct(v)`
-- L189 `set(f)`
-- L194 `with(s, k, v)`
-- L213 `changed()`
-- L221 `startPreview(cell, full)`
-- L237 `refine()`
-- L254 `rerender()`
-- L269 `overlayHydro(px, w, h, r)` — Rivers (large only) and lakes painted where they cover a meaningful share of the pixel.
-- L297 `spawnMap()`
-- L305 `validate()`
-- L333 — input
-- L335 `mouseClicked(mx, my, button)` — ------------------------------------------------------------------ input
-- L349 `buildZone()` — Zone view: real L2 terrain around the chosen spawn, 16 blocks/pixel over 4096 blocks.
-- L398 `prepareStructures()` — Registries of the world being created: structure pools, rarity and modded-biome matching, as the server wil...
-- L409 `previewGenerator()`
-- L419 `refreshSites()` — Surface structure sites in the zone view (same placement, pools and biome rules as the game; underground on...
-- L455 — rendering
-- L456 `uploadIfPending()` — ------------------------------------------------------------------ rendering
-- L484 `argbToAbgr(c)`
-- L489 `tick()`
-- L497 `render(g, mouseX, mouseY, delta)`
-- L553 `done()`
-- L573 `onClose()`
-- L578 `removed()`
+- L137 `slider("Poles", 0, 4, (settings.polarLayout()`
+- L149 `addRenderableWidget(off")`
+- L155 `addRenderableWidget(spawn")`
+- L160 `addRenderableWidget(off")`
+- L166 `addRenderableWidget(Button.builder(Component.literal("Str...)`
+- L177 `slider(label, min, max, val)`
+- L184 `withPolar(s, layout)`
+- L191 `pct(v)`
+- L193 `set(f)`
+- L198 `with(s, k, v)`
+- L217 `changed()`
+- L225 `startPreview(cell, full)`
+- L241 `refine()`
+- L258 `rerender()`
+- L273 `overlayHydro(px, w, h, r)` — Rivers (large only) and lakes painted where they cover a meaningful share of the pixel.
+- L301 `spawnMap()`
+- L309 `validate()`
+- L337 — input
+- L339 `mouseClicked(mx, my, button)` — ------------------------------------------------------------------ input
+- L353 `buildZone()` — Zone view: real L2 terrain around the chosen spawn, 16 blocks/pixel over 4096 blocks.
+- L402 `prepareStructures()` — Registries of the world being created: structure pools, rarity and modded-biome matching, as the server wil...
+- L413 `previewGenerator()`
+- L423 `refreshSites()` — Surface structure sites in the zone view (same placement, pools and biome rules as the game; underground on...
+- L459 — rendering
+- L460 `uploadIfPending()` — ------------------------------------------------------------------ rendering
+- L488 `argbToAbgr(c)`
+- L493 `tick()`
+- L501 `render(g, mouseX, mouseY, delta)`
+- L557 `done()`
+- L577 `onClose()`
+- L582 `removed()`
 <!-- /auto -->
 
 ### `mod/src/client/java/com/geoforge/mod/client/screen/GeoMapScreen.java`
@@ -877,8 +1004,8 @@ Mod entrypoint: registers chunk generator + biome source `geoforge:planet`, relo
 - L30 class `Geoforge`
 - L34 `id(path)`
 - L37 `onInitialize()`
-- L79 `overworldGenerator(server)`
-- L88 `onServerStarting(server)`
+- L82 `overworldGenerator(server)`
+- L91 `onServerStarting(server)`
 <!-- /auto -->
 
 ## `mod/src/main/java/com/geoforge/mod/api/`
@@ -907,29 +1034,29 @@ Auto-drafted table entries for biomes the table does not list (from the biome's 
 Maps classifier results to biome holders using the compat table (listed + auto-drafted entries). Immutable once built; rebuilt lazily when the table instance changes. Thread-safe.
 <!-- auto -->
 - L19 class `BiomePicker` — Maps classifier results to biome holders using the compat table (listed + auto-drafted entries).
-- L27 class `Candidate`
-- L35 `Candidate(entry, holder)`
-- L46 `has(c, trait)` — Asked per candidate and column, so without a map and without looking at names.
-- L59 `BiomePicker(table, candidates)`
-- L82 `table()`
-- L84 `holders()`
-- L86 `holder(key)`
-- L90 `entryFor(h)`
-- L97 `roleMult(r)`
-- L101 `dist2(e, t, h)`
-- L106 `pick(r)`
-- L130 — landscape zonation
-- L134 `isForest(h)` — Wooded biome (forest, taiga, jungle, groves...)?
-- L146 `isOpenGrass(h)`
-- L157 `zonate(h, list, r)` — Terrain-driven variety inside a patch: smooth hill/ridge tops of wooded patches become open summit biomes (...
-- L200 `closestOld(list, t, hum)`
-- L213 `closest(list, t, hum, wooded)` — Closest-climate core/variant candidate that is (or is not) wooded.
-- L224 `weighted(list, r, transition, rnd)`
-- L266 `cave(seed, gx, y, gz, depthBelowDatum, tem...)` — Cave biome at a block position (game coords), or null to keep the surface biome.
-- L271 class `CaveSearch` — #cave for many positions of one chunk: keeps the noise cells, the region centres and the last draw.
-- L282 `CaveSearch(seed, temp, hum)`
-- L288 `at(gx, y, gz, depthBelowDatum)`
-- L322 `draw(best, temp, hum)` — Climate-weighted draw (soft): local climate matters, but every cave biome stays possible.
+- L29 class `Candidate`
+- L37 `Candidate(entry, holder)`
+- L48 `has(c, trait)` — Asked per candidate and column, so without a map and without looking at names.
+- L61 `BiomePicker(table, candidates)`
+- L91 `table()`
+- L93 `holders()`
+- L95 `holder(key)`
+- L99 `entryFor(h)`
+- L106 `roleMult(r)`
+- L110 `dist2(e, t, h)`
+- L115 `pick(r)`
+- L139 — landscape zonation
+- L143 `isForest(h)` — Wooded biome (forest, taiga, jungle, groves...)?
+- L155 `isOpenGrass(h)`
+- L166 `zonate(h, list, r)` — Terrain-driven variety inside a patch: smooth hill/ridge tops of wooded patches become open summit biomes (...
+- L209 `closestOld(list, t, hum)`
+- L222 `closest(list, t, hum, wooded)` — Closest-climate core/variant candidate that is (or is not) wooded.
+- L233 `weighted(list, r, transition, rnd)`
+- L275 `cave(seed, gx, y, gz, depthBelowDatum, tem...)` — Cave biome at a block position (game coords), or null to keep the surface biome.
+- L280 class `CaveSearch` — #cave for many positions of one chunk: keeps the noise cells, the region centres and the last draw.
+- L291 `CaveSearch(seed, temp, hum)`
+- L297 `at(gx, y, gz, depthBelowDatum)`
+- L330 `draw(best, temp, hum)` — Climate-weighted draw (soft): local climate matters, but every cave biome stays possible.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/biome/BiomeTable.java`
@@ -1235,6 +1362,13 @@ Scales count placements by the running feature's try budget (Geoforge worlds onl
 <!-- auto -->
 - L14 class `CountPlacementMixin` — Scales count placements by the running feature's try budget (Geoforge worlds only; 1 = untouched).
 - L16 `geoforge$budget(random, pos, cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/DayLengthMixin.java`
+Slows the time of day to the world setting `dayMinutes`: `GeoSettings.dayTicks` says which game ticks count.
+<!-- auto -->
+- L12 class `DayLengthMixin` — The world's day length: the time of day skips ticks.
+- L14 `geoforge$dayLength(level, time)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/mixin/EveryLayerScanMixin.java`
@@ -1924,24 +2058,24 @@ Geoforge planet generator. Extends NoiseBasedChunkGenerator (made extendable via
 - L285 `fillFromNoise(blender, randomState, sm, chunk)`
 - L367 — surface
 - L369 `buildSurface(region, sm, randomState, chunk)` — ------------------------------------------------------------------ surface
-- L479 `alpineFlowersAndFalls(chunk, cs, m, seed, snow, province, c...)` — Alpine meadows get flowers just below and above the treeline; and where a rock wall drops into a humid vall...
-- L534 — carvers (datum per start chunk)
-- L536 `applyCarvers(region, seed, randomState, biomeManager)` — ------------------------------------------------------------------ carvers (datum per start chunk)
-- L631 `skipCarver(h)`
-- L641 `disableCarver(h, ex)`
-- L647 class `LavaLevel`
-- L655 class `GeoCarvingContext` — Carving context that answers top materials from our surface table instead of vanilla surface rules.
-- L656 `GeoCarvingContext(gen, ra, h, rs)`
-- L661 `topMaterial(Function<BlockPos, biome, chunk, pos,...)`
-- L668 — features & structures with datum
-- L670 `applyBiomeDecoration(level, chunk, sm)` — ------------------------------------------------------------------ features & structures with datum
-- L701 `createStructures(ra, state, sm, chunk, tm)`
-- L711 — heights
-- L713 `getBaseHeight(x, z, type, level, rs)` — ------------------------------------------------------------------ heights
-- L728 `groundAt(x, z)` — First free y over the solid ground / over ground or water (allocation free, no heightmap type).
-- L729 `topAt(x, z)`
-- L732 `getBaseColumn(x, z, level, rs)`
-- L746 `addDebugScreenInfo(list, rs, pos)`
+- L480 `alpineFlowersAndFalls(chunk, cs, m, seed, snow, province, c...)` — Alpine meadows get flowers just below and above the treeline; and where a rock wall drops into a humid vall...
+- L535 — carvers (datum per start chunk)
+- L537 `applyCarvers(region, seed, randomState, biomeManager)` — ------------------------------------------------------------------ carvers (datum per start chunk)
+- L632 `skipCarver(h)`
+- L642 `disableCarver(h, ex)`
+- L648 class `LavaLevel`
+- L656 class `GeoCarvingContext` — Carving context that answers top materials from our surface table instead of vanilla surface rules.
+- L657 `GeoCarvingContext(gen, ra, h, rs)`
+- L662 `topMaterial(Function<BlockPos, biome, chunk, pos,...)`
+- L669 — features & structures with datum
+- L671 `applyBiomeDecoration(level, chunk, sm)` — ------------------------------------------------------------------ features & structures with datum
+- L702 `createStructures(ra, state, sm, chunk, tm)`
+- L712 — heights
+- L714 `getBaseHeight(x, z, type, level, rs)` — ------------------------------------------------------------------ heights
+- L729 `groundAt(x, z)` — First free y over the solid ground / over ground or water (allocation free, no heightmap type).
+- L730 `topAt(x, z)`
+- L733 `getBaseColumn(x, z, level, rs)`
+- L747 `addDebugScreenInfo(list, rs, pos)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/world/GeoCodecs.java`
@@ -2057,6 +2191,8 @@ Walks a placed feature's modifiers with plain loops. Vanilla chains them as flat
 - L25 class `PlacementLoop` — Walks a placed feature's modifiers with plain loops.
 - L26 `PlacementLoop()`
 - L31 `run(ConfiguredFeature<?, feature, mods, i...)`
+- L70 `computeValue(c)`
+- L73 `nearOpenGround(ctx, p)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/world/Roads.java`
@@ -2107,29 +2243,30 @@ Fast exact replay of the "tens of thousands of darts" rock features.
 ### `mod/src/main/java/com/geoforge/mod/world/SelfTest.java`
 Dev self-test (-Dgeoforge.selftest=radiusChunks[,centerX,centerZ]): generates a square of chunks to FULL, reports timings, writes a top-down PNG and biome histogram, then stops the server.
 <!-- auto -->
-- L24 class `SelfTest` — Dev self-test (-Dgeoforge.selftest=radiusChunks[,centerX,centerZ]): generates a square of chunks to FULL, r...
-- L25 `SelfTest()`
-- L28 `oreReport(level, cx0, cz0, r)` — Counts ore blocks in the fully decorated inner chunks and logs them next to the province multipliers.
-- L65 `caveReport(level, cx0, cz0, r)` — Air fraction per 100-block depth band below the datum, and surface breaches, over the inner chunks.
-- L148 `lodGenerator(gen)` — The LOD generator, or null (said in the log) when Distant Horizons is not in this run.
-- L160 `groundReport(level, gen, cx0, cz0, r)` — Snow depth and ice, white ground in chunks vs LOD, rock over geodes, hot rock by depth.
-- L235 `oreDepthReport(level, cx, cz, r)` — Ores by height: blocks per 10 000 rock blocks, and how much of it is exposed in caves; plus what lines spec...
-- L315 `slice(level, cx, cz, r)` — Picture: a vertical cut through the world from the surface to bedrock, caves black, ores in bright colours.
-- L336 `mouthReport(level, gen, cx, cz, r)` — Cave mouths: ground that is missing where the terrain model has it, and whether water stands at the edge.
-- L362 `sideBySide(level, gen, cx, cz, r)` — Picture: real chunks (left) and the LOD generated for the same ground (right), from above.
-- L396 `lodEditTest(level, cx, cz)` — Distant Horizons chunk filter: which changes mark a chunk for conversion.
-- L416 `biomeCensus(level, cx0, cz0)` — Surface biome histogram over the whole map (land only) plus a local 250 km square.
-- L436 `structureReport(level, cx0, cz0, r)` — Counts structure starts (STRUCTURE_STARTS status only, cheap) in a (2r+1)^2 chunk square.
-- L468 `travel(server, speeds, radius)` — Travel benchmark (-Dgeoforge.selftest.travel=speeds): a simulated player flies in a straight line at each s...
-- L553 `treeReport(level, gen, cx0, cz0, r)` — Tree cover of the real (decorated) chunks against the LOD of the same ground, per biome: share of columns u...
-- L558 `treeSurvey(level, gen, n)` — Tree survey (-Dgeoforge.selftest.treeSites=n): the tree report over n random land sites, per biome.
-- L594 `lodStructureReport(level, cx0, cz0, r)` — LOD structures vs the real chunks: footprints found, build time, and how well the LOD column tops match.
-- L643 `treeReport(level, gen, cx0, cz0, r, Map<String, ...)`
-- L738 `dhBench(server)` — DH LOD benchmark (-Dgeoforge.selftest.dhbench=true): time the LOD computation per detail level.
-- L766 `loadAll(server, level, cx, cz, r)` — Request a square of chunks at once and wait for all of them.
-- L780 `fingerprint(level, cx0, cz0, r, file)` — One line per 16x16x16 section that is not all air: position, hash of its blocks, hash of its biomes.
-- L797 `cpuTime()`
-- L801 `run(server)`
+- L26 class `SelfTest` — Dev self-test (-Dgeoforge.selftest=radiusChunks[,centerX,centerZ]): generates a square of chunks to FULL, r...
+- L27 `SelfTest()`
+- L30 `oreReport(level, cx0, cz0, r)` — Counts ore blocks in the fully decorated inner chunks and logs them next to the province multipliers.
+- L67 `caveReport(level, cx0, cz0, r)` — Air fraction per 100-block depth band below the datum, and surface breaches, over the inner chunks.
+- L151 `caveCensus(level, gen)` — Share of each cave biome by depth, over land all over the planet: 300 places, 9 cave regions in each.
+- L185 `lodGenerator(gen)` — The LOD generator, or null (said in the log) when Distant Horizons is not in this run.
+- L197 `groundReport(level, gen, cx0, cz0, r)` — Snow depth and ice, white ground in chunks vs LOD, rock over geodes, hot rock by depth.
+- L272 `oreDepthReport(level, cx, cz, r)` — Ores by height: blocks per 10 000 rock blocks, and how much of it is exposed in caves; plus what lines spec...
+- L352 `slice(level, cx, cz, r)` — Picture: a vertical cut through the world from the surface to bedrock, caves black, ores in bright colours.
+- L373 `mouthReport(level, gen, cx, cz, r)` — Cave mouths: ground that is missing where the terrain model has it, and whether water stands at the edge.
+- L399 `sideBySide(level, gen, cx, cz, r)` — Picture: real chunks (left) and the LOD generated for the same ground (right), from above.
+- L433 `lodEditTest(level, cx, cz)` — Distant Horizons chunk filter: which changes mark a chunk for conversion.
+- L453 `biomeCensus(level, cx0, cz0)` — Surface biome histogram over the whole map (land only) plus a local 250 km square.
+- L473 `structureReport(level, cx0, cz0, r)` — Counts structure starts (STRUCTURE_STARTS status only, cheap) in a (2r+1)^2 chunk square.
+- L505 `travel(server, speeds, radius)` — Travel benchmark (-Dgeoforge.selftest.travel=speeds): a simulated player flies in a straight line at each s...
+- L590 `treeReport(level, gen, cx0, cz0, r)` — Tree cover of the real (decorated) chunks against the LOD of the same ground, per biome: share of columns u...
+- L595 `treeSurvey(level, gen, n)` — Tree survey (-Dgeoforge.selftest.treeSites=n): the tree report over n random land sites, per biome.
+- L631 `lodStructureReport(level, cx0, cz0, r)` — LOD structures vs the real chunks: footprints found, build time, and how well the LOD column tops match.
+- L680 `treeReport(level, gen, cx0, cz0, r, Map<String, ...)`
+- L775 `dhBench(server)` — DH LOD benchmark (-Dgeoforge.selftest.dhbench=true): time the LOD computation per detail level.
+- L803 `loadAll(server, level, cx, cz, r)` — Request a square of chunks at once and wait for all of them.
+- L817 `fingerprint(level, cx0, cz0, r, file)` — One line per 16x16x16 section that is not all air: position, hash of its blocks, hash of its biomes.
+- L834 `cpuTime()`
+- L838 `run(server)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/world/SnowModel.java`
@@ -2167,19 +2304,24 @@ Surface materials per biome (table override -> built-in defaults by biome id/tag
 - L53 `build(h, picker)`
 - L95 `column(m, spec, cs, idx, gx, gz, slope, out,...)` — Materials for one column.
 - L103 `column(m, spec, cs, idx, gx, gz, slope, out,...)` — As above, with terrain inputs for the snow model (see SnowModel); the snow score is written to snowOut[0] w...
-- L252 `iceLayer(d, thick, jitter)` — Block of an ice sheet d blocks below its surface: wind-packed snow, then glacier ice, old blue ice at depth.
-- L257 — rock exposures
-- L275 `peakRock(sp)`
-- L278 `hornProvince(gx, gz, seed)` — Palette of the peaks and towers around a place: one rock per group of peaks, with ragged contacts.
-- L288 `rockProvince(lith, hard, arc)` — Rock province of a chunk: 0 limestone, 1 crystalline, 2 schist, 3 volcanic (columnar basalt), 4 chalk.
-- L295 `outcrop(sp, gx, gz, m, hsh)` — Rock of granite tors and inselbergs (red arkose in deserts, grey granite elsewhere, lichen in wet country).
-- L304 `wallRock(province, sp, gx, y, gz, seed, m)` — Rock on an exposed wall: the landform's own rock where it has one, else the province's strata.
-- L315 `polygon(gx, gz, seed)` — Frost-sorted polygons (~5 blocks): 0 = stony trough on the cell border, 1/2 = moss or grass centre.
-- L334 `rock(province, gx, y, gz, seed)` — Bedrock exposed on a cliff or steep wall at (gx, y, gz): folded and tilted beds 2-9 blocks thick, each bed ...
-- L352 `scree(province, h)` — Talus/scree at the foot of rock walls.
-- L359 `band(y, seed)`
-- L365 `temperatureAt(m, gx, y, gz)` — Height-adjusted temperature helper for logging/debug.
-- L369 `lapse()`
+- L274 `iceLayer(d, thick, jitter)` — Block of an ice sheet d blocks below its surface: wind-packed snow, then glacier ice, old blue ice at depth.
+- L279 — rock exposures
+- L297 `peakRock(sp)`
+- L300 `hornProvince(gx, gz, seed)` — Palette of the peaks and towers around a place: one rock per group of peaks, with ragged contacts.
+- L310 `rockProvince(lith, hard, arc)` — Rock province of a chunk: 0 limestone, 1 crystalline, 2 schist, 3 volcanic (columnar basalt), 4 chalk.
+- L317 `outcrop(sp, gx, gz, m, hsh)` — Rock of granite tors and inselbergs (red arkose in deserts, grey granite elsewhere, lichen in wet country).
+- L326 `wallRock(province, sp, gx, y, gz, seed, m)` — Rock on an exposed wall: the landform's own rock where it has one, else the province's strata.
+- L344 `redRock(gx, y, gz, seed)` — Sandstone of the buttes and red canyons: one orange-red rock, dark streaks running down the faces, a thin p...
+- L356 `paleRock(gx, y, gz, seed)` — Pale grey limestone of the Alpstein and the scars of the Dales: massive, clean faces, faint beds.
+- L365 `scarRock(gx, y, gz, seed)` — Weathered grey limestone of the Dales' scars.
+- L372 `stony(gx, gz, seed)` — Patches of stones on desert floors, 5-25 blocks wide with ragged edges: about -1 to 1, high = gravel.
+- L382 `desertRock(gx, y, gz, seed)` — Weathered rock of the desert ranges: brown ophiolite in most, grey-buff limestone in the others; low contra...
+- L396 `polygon(gx, gz, seed)` — Frost-sorted polygons (~5 blocks): 0 = stony trough on the cell border, 1/2 = moss or grass centre.
+- L415 `rock(province, gx, y, gz, seed)` — Bedrock exposed on a cliff or steep wall at (gx, y, gz): folded and tilted beds 2-9 blocks thick, each bed ...
+- L433 `scree(province, h)` — Talus/scree at the foot of rock walls.
+- L440 `band(y, seed)`
+- L446 `temperatureAt(m, gx, y, gz)` — Height-adjusted temperature helper for logging/debug.
+- L450 `lapse()`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/world/SurfaceDetails.java`
@@ -2188,19 +2330,19 @@ Small things placed with the surface, inside the chunk only (no neighbours neede
 - L19 class `SurfaceDetails` — Small things placed with the surface, inside the chunk only (no neighbours needed): boulders on scree and s...
 - L20 `SurfaceDetails()`
 - L28 `apply(chunk, cs, m, seed, province, scree, ...)`
-- L66 `coldLog(m, gx, gz)`
-- L70 `air(c, p, x, y, z)`
-- L73 `boulder(c, p, gx, y, gz, province, m, h)` — A fallen rock: one block, or a 2-3 block cluster, of the local rock; mossy in wet country.
-- L86 `snag(c, p, gx, y, gz, h)` — A dead, charred trunk left standing after a fire.
-- L95 `log(c, p, x, z, bx, bz, cs, h, wood, root...)` — A fallen trunk lying on the ground (3-6 blocks), with an upturned root plate after a windthrow.
-- L117 `oasis(c, p, x, z, bx, bz, cs, h, u)` — Date palms around the spring, reeds at the water's edge.
-- L133 `palm(c, p, gx, y, gz, h)`
-- L152 `fumarole(c, p, gx, y, gz)` — Sulphur-crusted pit with glowing rock at the bottom.
-- L159 `geyser(c, p, gx, y, gz)` — Geyser vent: a sinter cone with a water-filled throat bubbling from below.
-- L170 `bubbles(c, p, gx, y, gz, wy)` — Hot spring vents: rising bubbles from the pool floor.
-- L179 `kelp(c, p, gx, y, gz, depth, h)`
-- L187 `seagrass(c, p, gx, y, gz, depth, h)`
-- L195 `causeway(c, p, gx, y, gz, seed)` — Polygonal basalt columns stepping down to the sea (Giant's Causeway, Staffa).
+- L67 `coldLog(m, gx, gz)`
+- L71 `air(c, p, x, y, z)`
+- L74 `boulder(c, p, gx, y, gz, province, m, h)` — A fallen rock: one block, or a 2-3 block cluster, of the local rock; mossy in wet country.
+- L87 `snag(c, p, gx, y, gz, h)` — A dead, charred trunk left standing after a fire.
+- L96 `log(c, p, x, z, bx, bz, cs, h, wood, root...)` — A fallen trunk lying on the ground (3-6 blocks), with an upturned root plate after a windthrow.
+- L118 `oasis(c, p, x, z, bx, bz, cs, h, u)` — Date palms around the spring, reeds at the water's edge.
+- L134 `palm(c, p, gx, y, gz, h)`
+- L153 `fumarole(c, p, gx, y, gz)` — Sulphur-crusted pit with glowing rock at the bottom.
+- L160 `geyser(c, p, gx, y, gz)` — Geyser vent: a sinter cone with a water-filled throat bubbling from below.
+- L171 `bubbles(c, p, gx, y, gz, wy)` — Hot spring vents: rising bubbles from the pool floor.
+- L180 `kelp(c, p, gx, y, gz, depth, h)`
+- L188 `seagrass(c, p, gx, y, gz, depth, h)`
+- L196 `causeway(c, p, gx, y, gz, seed)` — Polygonal basalt columns stepping down to the sea (Giant's Causeway, Staffa).
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/world/TravelGovernor.java`

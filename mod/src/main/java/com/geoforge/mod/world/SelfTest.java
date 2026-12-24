@@ -14,6 +14,8 @@ import net.minecraft.world.level.material.MapColor;
 
 import java.awt.image.BufferedImage;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -142,6 +144,41 @@ public final class SelfTest {
             cb.merge(id, 1, Integer::sum);
         }
         Geoforge.LOG.info("SELFTEST underground biomes (60-700 below datum): {}", cb);
+        caveCensus(level, gen);
+    }
+
+    /** Share of each cave biome by depth, over land all over the planet: 300 places, 9 cave regions in each. */
+    private static void caveCensus(ServerLevel level, GeoChunkGenerator gen) {
+        var src = gen.getBiomeSource();
+        var sampler = level.getChunkSource().randomState().sampler();
+        var m = gen.model();
+        java.util.Random rnd = new java.util.Random(5);
+        int[] depths = {40, 90, 150, 220, 300, 400, 520, 640};
+        List<Map<String, Integer>> at = new ArrayList<>();
+        for (int d : depths) at.add(new TreeMap<>());
+        int places = 0;
+        for (int tries = 0; tries < 20_000 && places < 300; tries++) {
+            int x0 = m.toGameX(rnd.nextDouble() * m.settings.mapWidth()), z0 = m.toGameZ((0.1 + 0.8 * rnd.nextDouble()) * m.settings.mapHeight());
+            if (gen.datumAt(x0, z0) < 66) continue;
+            places++;
+            for (int i = 0; i < 9; i++) {
+                int x = x0 + i % 3 * 400, z = z0 + i / 3 * 400, datum = gen.datumAt(x, z);
+                for (int k = 0; k < depths.length; k++) {
+                    int y = datum - depths[k];
+                    if (y < GeoChunkGenerator.MIN_Y + 8) continue;
+                    var h = src.getNoiseBiome(x >> 2, y >> 2, z >> 2, sampler);
+                    var e = gen.geoBiomes().picker().entryFor(h);
+                    boolean cave = h.is(net.minecraft.world.level.biome.Biomes.DEEP_DARK) || e != null && e.role() == com.geoforge.mod.biome.BiomeTable.Role.CAVE;
+                    at.get(k).merge(cave ? h.unwrapKey().map(b -> b.location().getPath()).orElse("?") : "plain", 1, Integer::sum);
+                }
+            }
+        }
+        for (int k = 0; k < depths.length; k++) {
+            int sum = Math.max(1, at.get(k).values().stream().mapToInt(Integer::intValue).sum());
+            StringBuilder b = new StringBuilder();
+            at.get(k).forEach((id, n) -> b.append(String.format("%s %.1f%%  ", id, 100.0 * n / sum)));
+            Geoforge.LOG.info("SELFTEST cave biomes {} below datum ({} samples): {}", depths[k], sum, b);
+        }
     }
 
     /** The LOD generator, or null (said in the log) when Distant Horizons is not in this run. */

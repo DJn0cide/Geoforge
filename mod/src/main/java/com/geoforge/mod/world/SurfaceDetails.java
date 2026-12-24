@@ -37,6 +37,7 @@ public final class SurfaceDetails {
             boolean dry = wy == ColumnSampler.NO_WATER;
             if (dry) {
                 if ((scree[k] && u < 0.05) || (sp == ColumnSampler.SP_SCAR && u < 0.03) || (sp == ColumnSampler.SP_AVALANCHE && u < 0.008)
+                        || (sp == ColumnSampler.SP_MOOR && u < 0.006) || (sp == ColumnSampler.SP_GLEN_ROCK && u < 0.012)
                         || (u < 0.025 && cs.riverWidth[k] > 0 && cs.riverWidth[k] < 12 && cs.riverDist[k] < 5 && cs.slope[k] > 0.12))      // hill streams
                     boulder(chunk, p, gx, y, gz, province, m, h);
                 else if (sp == ColumnSampler.SP_BURN && u < 0.012 && x > 0 && z > 0 && x < 15 && z < 15)

@@ -40,6 +40,7 @@ public final class L0Sim {
         int parent = -1;     // minor plates: index of the major plate they sit on
         double bias;         // additive distance bias (minor plates): smaller cells with hyperbolic, not circular, edges
         long area;
+        boolean odd;         // small plates: of the other type than what surrounds it (an ocean basin in a continent, a fragment in an ocean)
     }
 
     public L0Sim(GeoSettings s, int cellSize, Progress progress) {
@@ -164,29 +165,29 @@ public final class L0Sim {
             pl.vx = par.vx + StrictMath.cos(a) * sp; pl.vz = par.vz + StrictMath.sin(a) * sp;
         }
         for (int k = 0; k < n; k++) plates[plateId[k]].area++;
-        // assign continental type until target area is reached (deterministic order by hash)
-        Integer[] ord = new Integer[np];
-        for (int p = 0; p < np; p++) ord[p] = p;
-        for (int q = np; q < plates.length; q++) plates[plates[q].parent].area += plates[q].area; // minors count for parent
-        java.util.Arrays.sort(ord, (a, b) -> Long.compare(Hash.hash(seed ^ 0xC0L, a), Hash.hash(seed ^ 0xC0L, b)));
-        double target = Math.min(0.9, s.landFraction() * 1.05 + 0.03) * n;
-        long acc = 0;
-        for (int p : ord) {
-            if (acc >= target) break;
-            plates[p].continental = true;
-            acc += plates[p].area;
+        // a plate is continental when a continent covers a good part of it
+        continents = new Continents(seed, W, H, s.landFraction(), s.effectivePolarLayout());
+        double[] tmp = new double[continents.count()];
+        int[] seen = new int[plates.length], dry = new int[plates.length];
+        for (int j = 0; j < h; j += 4) for (int i = 0; i < w; i += 4) {
+            int p = plateId[j * w + i];
+            seen[p]++;
+            if (continents.at(cx(i), cz(j), featureScale(), tmp) > 0) dry[p]++;
         }
+        for (int p = 0; p < plates.length; p++) plates[p].continental = dry[p] > 0.3 * seen[p];
         // microplates are not just slices of their parent: some are continental fragments in an ocean (Madagascar, New
         // Zealand, the terranes accreted to North America), some oceanic basins inside a continent (back-arc and marginal seas)
         for (int q = np; q < plates.length; q++) {
-            boolean pc = plates[plates[q].parent].continental;
+            boolean pc = plates[q].continental;
             double u = Hash.unit(Hash.hash(seed ^ 0xC5L, q));
-            plates[q].continental = q < minors ? (pc ? u > 0.2 : u < 0.25) : (pc ? u > 0.3 : u < 0.3);
+            plates[q].continental = q < minors ? (pc ? u > 0.12 : u < 0.2) : (pc ? u > 0.3 : u < 0.3);
+            plates[q].odd = plates[q].continental != pc;
         }
         this.nb = nbId;
     }
 
     private int majors, minors;
+    private Continents continents;
 
     private short[] nb;
 
@@ -205,10 +206,10 @@ public final class L0Sim {
         final double polarN = (polar == 1 || polar == 3) ? 1 : -1; // north cap: +1 land, -1 ocean
         final double polarS = (polar == 0 || polar == 3) ? 1 : -1;
         final double mh = s.mountainHeight();
-        final long swid = Hash.hash(seed, 0xC4L), scw = Hash.hash(seed, 0xC6L), srag = Hash.hash(seed, 0xC9L), sfree = Hash.hash(seed, 0xC7L), sarc = Hash.hash(seed, 0xC8L);
+        final long swid = Hash.hash(seed, 0xC4L), scw = Hash.hash(seed, 0xC6L), srag = Hash.hash(seed, 0xC9L), sfree = Hash.hash(seed, 0xC7L), sarc = Hash.hash(seed, 0xC8L), spole = Hash.hash(seed, 0xCAL);
         // pass 1: the crust field; its threshold is set so that continental crust covers ~1.15x the land share - the
         // lowest platforms then lie under shallow seas, as about a quarter of Earth's continental crust does
-        final float[] rawA = new float[n], freeA = new float[n];
+        final float[] rawA = new float[n], freeA = new float[n], capA = new float[n];
         // the pull of each plate's type (continental up, oceanic down), blurred over a few hundred km so coasts never
         // follow a plate border
         final float[] pull = new float[n];
@@ -216,10 +217,10 @@ public final class L0Sim {
         int pr = Math.max(1, (int) Math.round(0.22 * spacing / cs));
         boxBlur(pull, pr); boxBlur(pull, pr);
         par(h, j -> {
-            Noise.Cells cells = new Noise.Cells(35);
+            Noise.Cells cells = new Noise.Cells(42);
+            double[] tmp = new double[continents.count()];
             double z = cz(j);
             double lat = 90.0 - 180.0 * z / s.mapHeight();
-            double capN = Noise.smoothstep(66, 80, lat), capS = Noise.smoothstep(66, 80, -lat);
             for (int i = 0; i < w; i++) {
                 double x = cx(i);
                 int k = j * w + i;
@@ -239,37 +240,47 @@ public final class L0Sim {
                 // which plates carry continents sets the big picture (a few large landmasses, open oceans); towards a border
                 // the pull blends with the neighbour's, so two continental plates join and a fragment's outline never shows
                 double bias = pull[k];
-                double raw = 0.5 + bias
-                        + 0.34 * cells.fbm(14, sc, xb / (1.1 * spacing), zb / (1.1 * spacing), 4)
-                        + (0.1 + 0.24 * rg) * cells.fbm(18, sc + 2, xb / (0.32 * spacing), zb / (0.32 * spacing), 4)
-                        + (0.04 + 0.08 * rg) * cells.fbm(22, sc + 1, xb / (0.09 * spacing), zb / (0.09 * spacing), 4)
+                double raw = 0.5 + bias + 0.9 * continents.at(xb, zb, spacing, tmp)
+                        + 0.2 * cells.fbm(14, sc, xb / (1.1 * spacing), zb / (1.1 * spacing), 4)
+                        + (0.14 + 0.28 * rg) * cells.fbm(18, sc + 2, xb / (0.32 * spacing), zb / (0.32 * spacing), 4)
+                        + (0.06 + 0.12 * rg) * cells.fbm(22, sc + 1, xb / (0.09 * spacing), zb / (0.09 * spacing), 4)
                         + (0.04 + 0.08 * rg) * (cells.ridged(26, sc + 3, xb / (0.2 * spacing), zb / (0.2 * spacing), 3) - 0.5);
                 // the map's east and west edges are open ocean: land tapers off into it instead of being cut by the edge
                 double ex = Math.min(x, s.mapWidth() - x) / s.mapWidth()
-                        + 0.05 * cells.fbm(29, scw ^ 0xED6EL, x / (0.35 * spacing), z / (0.35 * spacing), 3);   // a ragged, not straight, margin
+                        + 0.09 * cells.fbm(29, scw ^ 0xED6EL, x / (0.5 * spacing), z / (0.5 * spacing), 3);   // a ragged, not straight, margin
                 // a gentle pull over a wide band: the coast near the edge comes from the continents' own noise, not from a line
-                raw -= 0.55 * Noise.smoothstep(0.2, 0.0, ex);
+                raw -= 0.7 * Noise.smoothstep(0.09, 0.0, ex);
+                // the poles: a continent of its own behind a ring of sea (Antarctica), or open ocean; ragged, never along a parallel
+                double al = Math.abs(lat);
+                if (al > 45) {
+                    double pl = al + 16 * cells.fbm(35, spole, x / (1.1 * spacing), lat > 0 ? 0.5 : 9.5, 3)
+                            + 9 * cells.fbm(38, spole ^ 0x1L, xb / (0.3 * spacing), zb / (0.3 * spacing), 4);
+                    if ((lat > 0 ? polarN : polarS) > 0) {
+                        double cap = Noise.smoothstep(68, 75, pl);
+                        capA[k] = (float) cap;
+                        raw = Noise.lerp(raw - 0.6 * Noise.smoothstep(54, 68, pl), 0.95 + 0.35 * (raw - 0.5), cap);
+                    } else raw -= 0.7 * Noise.smoothstep(70, 82, pl);
+                }
                 rawA[k] = (float) raw;
                 // freeboard: continental crust does not all stand above the sea - low platforms are flooded as shallow seas
                 // (Hudson Bay, the Baltic, the North Sea, the Sunda shelf)
                 freeA[k] = (float) cells.fbm(32, sfree, xb / (0.45 * spacing), zb / (0.45 * spacing), 3);
             }
         });
-        final float crustT = percentileLevel(rawA, Math.min(0.95, s.landFraction() * 1.18));
+        final float crustT = percentileLevel(java.util.Arrays.copyOfRange(rawA, h / 8 * w, (h - h / 8) * w), Math.min(0.95, s.landFraction() * 1.18));
         par(h, j -> {
             Noise.Cells cells = new Noise.Cells(17);
             double z = cz(j);
             double lat = 90.0 - 180.0 * z / s.mapHeight();
-            double capN = Noise.smoothstep(66, 80, lat), capS = Noise.smoothstep(66, 80, -lat);
             for (int i = 0; i < w; i++) {
                 double x = cx(i);
                 int k = j * w + i;
                 Plate p1 = plates[plateId[k]], p2 = plates[nb[k]];
                 // continental crust field
-                double c = Noise.smoothstep(crustT - 0.05, crustT + 0.05, rawA[k] + (capN * (polarN > 0 ? 0.55 : 0.3 * Noise.smoothstep(74, 86, lat) / Math.max(1e-6, capN) * capN) * polarN + capS * (polarS > 0 ? 0.55 : 0.3 * Noise.smoothstep(74, 86, -lat) / Math.max(1e-6, capS) * capS) * polarS));
+                double c = Noise.smoothstep(crustT - 0.05, crustT + 0.05, rawA[k]);
                 // freeboard rises inland: the shelf seas lie along the margins (North Sea, Sunda shelf), inland seas are
                 // rarer (Hudson Bay, the Baltic) where the platform dips
-                double free = 18 + 120 * Noise.smoothstep(0.0, 0.12, rawA[k] - crustT) + 22 * freeA[k];
+                double free = 18 + 120 * Noise.smoothstep(0.0, 0.12, rawA[k] - crustT) + 22 * freeA[k] + 160 * capA[k];   // a polar continent carries its ice: high and closed
                 crustC[k] = (float) c;
                 double base = Noise.lerp(-560.0, free, c);
                 base += c * 70.0 * cells.fbm(0, srel, x / (0.18 * spacing), z / (0.18 * spacing), 5);
@@ -403,7 +414,9 @@ public final class L0Sim {
     }
 
     private double plateBias(int p) {
-        double b = p >= minors ? 0.15 : p >= majors ? 0.17 : 0.2;
+        // the continents are laid out already: a plate only leans its coasts towards its borders (mountains beside the sea), but a
+        // fragment in an ocean or a basin in a continent has to win against them
+        double b = plates[p].odd ? (plates[p].continental ? 0.5 : 0.35) : 0.05;
         return plates[p].continental ? b : -b;
     }
 

@@ -48,7 +48,8 @@
     "ArchitecturyInvokeMixin",
     "StructureInvoker",
     "StructureHeightMixin",
-    "BelowSeaLevelMixin"
+    "BelowSeaLevelMixin",
+    "DayLengthMixin"
   ],
   "injectors": {
     "defaultRequire": 1

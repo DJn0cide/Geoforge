@@ -5,11 +5,18 @@ climate and slope rules. `Spec.cover`: 0 open, 1 conifer, 2 broadleaf, 3 dry cou
 Section "rock exposures": cliff/outcrop material choice. Related: `SurfaceDetails`, `SnowModel`, `TreeMask`,
 `TreeCalibration`, `mixin/TreelineMixin`.
 
+Desert ranges: `desertRock` (brown ophiolite or grey-buff limestone by region, close shades in blotches, few thin steep beds) for the ground and the walls. Wadis, fans and desert pavement take gravel/soil/sand in patches from `stony`. Gotcha: beds that follow y in contrasting blocks look like a layer cake, and a random block per column looks like static from afar.
+
+Countries (v22): `redRock` (one red sandstone, streaks down the faces), `paleRock` (alpine wall), `scarRock` (Dales), moor and cobbled burns. See `Countries.md`.
+
 ## FastFeatures
 Direct one-pass replacements for the costliest decoration features (brute-force blobs/spheres/spread sims): lined
 caves, replaced rock layers, sculk patches. `Kind`/`Plan`/`Work` (per-chunk done-state + cave air of the chunk and
 one column around it). Sections: rock layers (`layer`), caves (`airColumns` reads whole sections as 16 bits per
 column; returns false on global palettes). Budgets: `FeatureBudget`, `PlacementLoop`, `Perf`.
+
+`PlacementLoop` skips Galosphere's cave decoration within 9 blocks of open ground (v22): cave biomes start 16 blocks under the surface, on a steep hill the
+pink salt came out of the slope and covered it.
 
 ## ScatterReplay (`ScatterReplay.java`)
 Exact replay of random-scatter features (Nature's Spirit cliffs, Meadow limestone boulders: tens of thousands of random tries each).
