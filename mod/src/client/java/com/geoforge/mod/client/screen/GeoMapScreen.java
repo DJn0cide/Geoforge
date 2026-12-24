@@ -260,6 +260,8 @@ public final class GeoMapScreen extends Screen {
             g.drawString(font, String.format("cursor: x %d  z %d", model.toGameX(X), model.toGameZ(Z)), mx0 + 130, ty, 0xFFFFA0);
         }
         if (targetX != null) g.drawString(font, targetInfo, mx0, ty + 11, 0x80FFFF);
+        String date = p == null ? null : com.geoforge.mod.api.GeoCalendar.text(p.level(), p.getZ());
+        if (date != null) g.drawString(font, date, mx0 + mw - font.width(date), ty + 11, 0xA0A0A0);
         if (showSites && !sitesNote.isEmpty()) g.drawString(font, sitesNote, mx0 + mw - font.width(sitesNote), ty, 0xC0C0C0);
     }
 

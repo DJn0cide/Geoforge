@@ -11,7 +11,7 @@ public final class GeoClimate {
     private GeoClimate() {}
 
     /**
-     * @param temperature degC now, corrected for altitude, without day and night; the yearly mean until there are seasons
+     * @param temperature degC today ({@link GeoCalendar}), corrected for altitude, without day and night; the yearly mean when seasons are off
      * @param yearlyMean  degC, corrected for altitude
      * @param humidity    0..1
      * @param magmaY      height where magma starts in the rock
@@ -28,6 +28,7 @@ public final class GeoClimate {
         int magma = Geothermal.magmaTop, lava = Geothermal.lavaLine;
         // geothermal strength 0 places no magma and has no usable levels: report the normal ones
         if (m.settings.geothermalStrength() > 0) { magma = Geothermal.magmaY(m, bx, bz); lava = Geothermal.lavaY(m, bx, bz); }
-        return new Sample(mean, mean, m.l0.humidity(mx, mz), magma, lava);
+        double now = GeoCalendar.seasonsOn(level) ? m.l0.temperature(mx, mz, y - ColumnSampler.SEA_Y, GeoCalendar.climateTime(level)) : mean;
+        return new Sample(now, mean, m.l0.humidity(mx, mz), magma, lava);
     }
 }

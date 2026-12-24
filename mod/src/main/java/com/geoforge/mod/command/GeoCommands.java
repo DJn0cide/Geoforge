@@ -2,7 +2,9 @@ package com.geoforge.mod.command;
 
 import com.geoforge.core.model.BiomeClassifier;
 import com.geoforge.core.model.WorldModel;
+import com.geoforge.core.model.Calendar;
 import com.geoforge.mod.Geoforge;
+import com.geoforge.mod.api.GeoCalendar;
 import com.geoforge.mod.biome.BiomePicker;
 import com.geoforge.mod.biome.BiomeTable;
 import com.geoforge.mod.world.GeoChunkGenerator;
@@ -11,6 +13,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.LongArgumentType;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -21,6 +24,14 @@ import java.nio.file.Path;
 
 public final class GeoCommands {
     private GeoCommands() {}
+
+    private static int date(CommandSourceStack src) {
+        var level = src.getServer().overworld();
+        String text = GeoCalendar.text(level, src.getPosition().z);
+        if (text == null) { src.sendFailure(Component.literal("Not a Geoforge world")); return 0; }
+        src.sendSuccess(() -> Component.literal(text + " (day " + GeoCalendar.day(level) + " of the world)"), false);
+        return 1;
+    }
 
     public static void register(CommandDispatcher<CommandSourceStack> d) {
         d.register(Commands.literal("geoforge").requires(s -> s.hasPermission(2))
@@ -41,6 +52,12 @@ public final class GeoCommands {
                             m.l0.geothermal(mx, mz), g.datumAt((int) p.x, (int) p.z), m.settings.seed())), false);
                     return 1;
                 }))
+                .then(Commands.literal("date").executes(c -> date(c.getSource()))
+                        .then(Commands.literal("set").then(Commands.argument("day", LongArgumentType.longArg(0, 1_000_000)).executes(c -> {
+                            var level = c.getSource().getServer().overworld();
+                            level.setDayTime(Calendar.withDay(level.getDayTime(), LongArgumentType.getLong(c, "day")));
+                            return date(c.getSource());
+                        }))))
                 .then(Commands.literal("dumpbiomes").executes(c -> {
                     GeoChunkGenerator g = Geoforge.overworldGenerator(c.getSource().getServer());
                     if (g == null) { c.getSource().sendFailure(Component.literal("Not a Geoforge world")); return 0; }
