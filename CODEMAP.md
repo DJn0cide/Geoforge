@@ -62,17 +62,18 @@ Root build: Java 21 toolchain/compile settings shared by `core` and `mod`.
 All world-generation settings. Immutable; part of the world's identity (see #hash()). Coordinates: X = east-west, Z = north-south, map origin (0,0) = north-west corner, equator at mapHeight/2. Game coordinate = map coordinate - spawn.
 <!-- auto -->
 - L10 record `GeoSettings` — All world-generation settings.
-- L50 `defaults(seed)`
-- L55 `withSeed(s)`
-- L61 `withSpawn(x, z)`
-- L67 `withHorizontalScale(hs)`
-- L73 `withWorldScale(ws)`
-- L79 `withDayMinutes(minutes)`
-- L89 `dayTicks(gameTime, dayMinutes)` — Whether the time of day moves on in this game tick.
-- L94 `withMapSize(w, h)`
-- L101 `macroHash()` — Hash of everything that affects the macro simulation (spawn excluded: it only translates).
-- L121 `hash()` — Hash of all settings (world identity).
-- L134 `effectivePolarLayout()` — Polar layout actually used: 0 = south continent + north ocean (Earth), 1 = mirrored, 2 = both oceans, 3 = b...
+- L52 `defaults(seed)`
+- L57 `withSeed(s)`
+- L63 `withSpawn(x, z)`
+- L69 `withHorizontalScale(hs)`
+- L75 `withWorldScale(ws)`
+- L81 `withDayMinutes(minutes)`
+- L87 `withSeasons(on)`
+- L97 `dayTicks(gameTime, dayMinutes)` — Whether the time of day moves on in this game tick.
+- L102 `withMapSize(w, h)`
+- L109 `macroHash()` — Hash of everything that affects the macro simulation (spawn excluded: it only translates).
+- L129 `hash()` — Hash of all settings (world identity).
+- L142 `effectivePolarLayout()` — Polar layout actually used: 0 = south continent + north ocean (Earth), 1 = mirrored, 2 = both oceans, 3 = b...
 <!-- /auto -->
 
 ## `core/src/main/java/com/geoforge/core/cli/` — Dev command-line tools (map PNGs, probes, censuses) run via `./gradlew :core:run` or the classes' mains.
@@ -308,6 +309,23 @@ Pure biome inputs for a surface column: terrain class, climate and the biome pat
 - L318 `green(c)`
 - L321 `lowland(r)` — The second half: what the patch #border just found is like.
 - L334 `relief(mx, mz)` — Large-scale relief (dimensionless slope) from the L0 elevation over ~1 km.
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/model/Calendar.java`
+TODO: summary.
+<!-- auto -->
+- L7 class `Calendar` — The planet's year: 60 days, 15 a season.
+- L8 `Calendar()`
+- L14 enum `Season`
+- L17 `day(dayTime)` — Days since the world's day 0.
+- L20 `dayOfYear(dayTime)` — 0 to 59.
+- L23 `year(dayTime)` — The first year is 1.
+- L26 `season(dayTime, latitude)` — @param latitude degrees, north positive; the equator goes with the north
+- L31 `dayOfSeason(dayTime)` — 1 to 15.
+- L34 `withDay(dayTime, day)` — The same hour on another day.
+- L37 `wave(dayTime)` — Where the year's warmth stands in the north: 1 on the warmest day, -1 on the coldest; moves on smoothly wit...
+- L40 `trend(dayTime)` — How fast it rises (above 0) or falls: 1 on day 5, -1 on day 35.
+- L42 `angle(dayTime)`
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/ColumnSampler.java`
@@ -591,11 +609,26 @@ Compact L0 macro layers (one value per cellSize x cellSize blocks), in MAP coord
 - L147 `continentality(x, z)` — Continentality 0 (open ocean, small islands, windward coasts) ..
 - L160 `buildCont()`
 - L189 `warmestMonth(x, z, t)` — Mean temperature of the warmest month (degC) for an annual mean t: half the annual swing grows with latitud...
-- L198 `treeline(x, z, t)` — Climatic tree cover factor 0..1 at annual mean temperature t: trees need a warmest month of about 10 degC (...
-- L203 `datum(x, z)` — Datum (blocks above sea level, unquantised).
-- L205 `contentHash()`
-- L213 `mixArr(hsh, a)`
-- L218 `mixArr(hsh, a)`
+- L198 `seasonalSwing(x, z)` — How far (degC) the seasons move the temperature from its yearly mean: up by this on the north's warmest day...
+- L203 `temperature(x, z, heightAboveSea, dayTime)` — Temperature (degC) at a height on a date, without day and night.
+- L211 `treeline(x, z, t)` — Climatic tree cover factor 0..1 at annual mean temperature t: trees need a warmest month of about 10 degC (...
+- L216 `datum(x, z)` — Datum (blocks above sea level, unquantised).
+- L218 `contentHash()`
+- L226 `mixArr(hsh, a)`
+- L231 `mixArr(hsh, a)`
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/model/PlantSeason.java`
+TODO: summary.
+<!-- auto -->
+- L9 record `PlantSeason` — What the season does to the colour of plants at one place, each 0 to 1: yellow of a hot summer, orange of a...
+- L13 enum `Kind` — AUTUMN: trees that turn.
+- L23 `of(mean, signedSwing, dayTime)` — @param mean        yearly mean temperature there (degC), with its height @param signedSwing MacroL0#seasona...
+- L26 `of(mean, signedSwing, wave, trend)` — For many places on one date: Calendar#wave and Calendar#trend worked out once.
+- L43 `mix(rgb, kind, autumn, s, vary)` — A plant's own tint, moved towards the season: it keeps its brightness and part of its hue, so kinds and bio...
+- L59 `light(c)`
+- L60 `light(r, g, b)`
+- L61 `code(v)`
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/SpawnFinder.java`
@@ -782,6 +815,16 @@ Pure functions shared by the L1 simulation and the runtime sampler (must stay id
 
 ## `core/src/test/java/com/geoforge/core/` — Determinism golden-hash test.
 
+### `core/src/test/java/com/geoforge/core/CalendarTest.java`
+TODO: summary.
+<!-- auto -->
+- L13 class `CalendarTest`
+- L15 `dates()`
+- L23 `seasons()`
+- L34 `theYearsWave()`
+- L43 `swingOnThePlanet()`
+<!-- /auto -->
+
 ### `core/src/test/java/com/geoforge/core/DeterminismTest.java`
 Golden-hash regression: the macro model and sampled terrain must be bit-identical across runs and machines. If an intentional algorithm change alters these hashes, bump GeoSettings.WORLDGEN_VERSION and update GOLDEN_*.
 <!-- auto -->
@@ -795,6 +838,7 @@ Golden-hash regression: the macro model and sampled terrain must be bit-identica
 - L103 `theSeaHasNoDryShafts()` — Big rivers run on under the sea; a cut-off loop there may not push the sea aside (dry shafts down to the se...
 - L120 `hornCountry()` — Horn country and its peaks (v15): present, the same on every run, and the same whatever grid samples them.
 - L146 `settingsHashStable()`
+- L153 `seasonsSetting()` — Seasons are on by default, change nothing in the terrain, and are passed on by every change of another sett...
 <!-- /auto -->
 
 ### `core/src/test/java/com/geoforge/core/HugeMethodTest.java`
@@ -802,6 +846,19 @@ Fails when a method of `core` is close to 8000 bytes of bytecode (Java would nev
 <!-- auto -->
 - L16 class `HugeMethodTest` — HotSpot never compiles a method of more than 8000 bytes of bytecode; ColumnSampler.column once ran in the i...
 - L18 `everyMethodCanBeCompiled()`
+<!-- /auto -->
+
+### `core/src/test/java/com/geoforge/core/PlantSeasonTest.java`
+TODO: summary.
+<!-- auto -->
+- L10 class `PlantSeasonTest`
+- L11 `at(mean, swing, day)`
+- L12 `near(a, b, by)`
+- L15 `check(mean, swing, day, yellow, orange, grey)`
+- L20 `climates()`
+- L31 `noJumps()`
+- L37 `mixing()`
+- L54 `light(c)`
 <!-- /auto -->
 
 ## `mod/`
@@ -851,11 +908,25 @@ Feeds Halcyon's tier-1 far terrain (entrypoint `halcyon:terrain`): ground height
 
 ## `mod/src/client/java/com/geoforge/mod/client/mixin/` — Client mixins.
 
+### `mod/src/client/java/com/geoforge/mod/client/mixin/BlockColorsMixin.java`
+TODO: summary.
+<!-- auto -->
+- L15 class `BlockColorsMixin` — Every block colour, the game's and the mods', comes in through here; renderers with tables of their own cop...
+- L17 `geoforge$season(base)`
+<!-- /auto -->
+
 ### `mod/src/client/java/com/geoforge/mod/client/mixin/ClientDayLengthMixin.java`
 Skips the same day ticks as the server (world setting `dayMinutes`), from the settings the server sent on join.
 <!-- auto -->
 - L12 class `ClientDayLengthMixin` — The client's own clock between two time packets, or the sun would jump back every second.
 - L14 `geoforge$dayLength(level, time)`
+<!-- /auto -->
+
+### `mod/src/client/java/com/geoforge/mod/client/mixin/SodiumColorsMixin.java`
+TODO: summary.
+<!-- auto -->
+- L15 class `SodiumColorsMixin` — Sodium puts its own colours in the place of the game's for grass, oak-like leaves and vines; without that i...
+- L17 `geoforge$keepRegistered(provider, blocks, ci)`
 <!-- /auto -->
 
 ### `mod/src/client/java/com/geoforge/mod/client/mixin/WorldCreationUiStateMixin.java`
@@ -879,34 +950,35 @@ Geoforge "Customize" screen: sliders, live map preview (coarse P-1 while draggin
 - L137 `slider("Poles", 0, 4, (settings.polarLayout()`
 - L149 `addRenderableWidget(off")`
 - L155 `addRenderableWidget(spawn")`
-- L160 `addRenderableWidget(off")`
-- L166 `addRenderableWidget(Button.builder(Component.literal("Str...)`
-- L177 `slider(label, min, max, val)`
-- L184 `withPolar(s, layout)`
-- L191 `pct(v)`
-- L193 `set(f)`
-- L198 `with(s, k, v)`
-- L217 `changed()`
-- L225 `startPreview(cell, full)`
-- L241 `refine()`
-- L258 `rerender()`
-- L273 `overlayHydro(px, w, h, r)` — Rivers (large only) and lakes painted where they cover a meaningful share of the pixel.
-- L301 `spawnMap()`
-- L309 `validate()`
-- L337 — input
-- L339 `mouseClicked(mx, my, button)` — ------------------------------------------------------------------ input
-- L353 `buildZone()` — Zone view: real L2 terrain around the chosen spawn, 16 blocks/pixel over 4096 blocks.
-- L402 `prepareStructures()` — Registries of the world being created: structure pools, rarity and modded-biome matching, as the server wil...
-- L413 `previewGenerator()`
-- L423 `refreshSites()` — Surface structure sites in the zone view (same placement, pools and biome rules as the game; underground on...
-- L459 — rendering
-- L460 `uploadIfPending()` — ------------------------------------------------------------------ rendering
-- L488 `argbToAbgr(c)`
-- L493 `tick()`
-- L501 `render(g, mouseX, mouseY, delta)`
-- L557 `done()`
-- L577 `onClose()`
-- L582 `removed()`
+- L160 `addRenderableWidget(Button.builder(Component.literal(sett...)`
+- L165 `addRenderableWidget(off")`
+- L171 `addRenderableWidget(Button.builder(Component.literal("Str...)`
+- L182 `slider(label, min, max, val)`
+- L189 `withPolar(s, layout)`
+- L196 `pct(v)`
+- L198 `set(f)`
+- L203 `with(s, k, v)`
+- L222 `changed()`
+- L230 `startPreview(cell, full)`
+- L246 `refine()`
+- L263 `rerender()`
+- L278 `overlayHydro(px, w, h, r)` — Rivers (large only) and lakes painted where they cover a meaningful share of the pixel.
+- L306 `spawnMap()`
+- L314 `validate()`
+- L342 — input
+- L344 `mouseClicked(mx, my, button)` — ------------------------------------------------------------------ input
+- L358 `buildZone()` — Zone view: real L2 terrain around the chosen spawn, 16 blocks/pixel over 4096 blocks.
+- L407 `prepareStructures()` — Registries of the world being created: structure pools, rarity and modded-biome matching, as the server wil...
+- L418 `previewGenerator()`
+- L428 `refreshSites()` — Surface structure sites in the zone view (same placement, pools and biome rules as the game; underground on...
+- L464 — rendering
+- L465 `uploadIfPending()` — ------------------------------------------------------------------ rendering
+- L493 `argbToAbgr(c)`
+- L498 `tick()`
+- L506 `render(g, mouseX, mouseY, delta)`
+- L562 `done()`
+- L582 `onClose()`
+- L587 `removed()`
 <!-- /auto -->
 
 ### `mod/src/client/java/com/geoforge/mod/client/screen/GeoMapScreen.java`
@@ -927,21 +999,21 @@ In-game world map (default key 0): drag to pan, scroll to zoom, click to pick a 
 - L203 `upload()`
 - L222 `tick()`
 - L228 `render(g, mouseX, mouseY, delta)`
-- L266 — structure sites (singleplayer preview)
-- L267 `drawSites(g, mouseX, mouseY)` — ------------------------------------------------------------------ structure sites (singleplayer preview)
-- L297 `marker(g, X, Z, col)`
-- L303 `toMapX(sx)`
-- L304 `toMapZ(sy)`
-- L306 — input
-- L308 `mouseClicked(x, y, button)` — ------------------------------------------------------------------ input
-- L314 `mouseDragged(x, y, button, dx, dy)`
-- L324 `mouseReleased(x, y, button)`
-- L331 `mouseScrolled(x, y, sx, sy)`
-- L343 `inMap(x, y)`
-- L345 `select(X, Z)`
-- L364 `teleport()`
-- L371 `isPauseScreen()`
-- L374 `removed()`
+- L268 — structure sites (singleplayer preview)
+- L269 `drawSites(g, mouseX, mouseY)` — ------------------------------------------------------------------ structure sites (singleplayer preview)
+- L299 `marker(g, X, Z, col)`
+- L305 `toMapX(sx)`
+- L306 `toMapZ(sy)`
+- L308 — input
+- L310 `mouseClicked(x, y, button)` — ------------------------------------------------------------------ input
+- L316 `mouseDragged(x, y, button, dx, dy)`
+- L326 `mouseReleased(x, y, button)`
+- L333 `mouseScrolled(x, y, sx, sy)`
+- L345 `inMap(x, y)`
+- L347 `select(X, Z)`
+- L366 `teleport()`
+- L373 `isPauseScreen()`
+- L376 `removed()`
 <!-- /auto -->
 
 ### `mod/src/client/java/com/geoforge/mod/client/screen/Slider.java`
@@ -964,6 +1036,39 @@ Structure rarity editor: spacing multiplier per structure category (on top of th
 - L41 `rarity(spacing)`
 - L47 `render(g, mouseX, mouseY, delta)`
 - L58 `onClose()`
+<!-- /auto -->
+
+## `mod/src/client/java/com/geoforge/mod/client/season/`
+
+### `mod/src/client/java/com/geoforge/mod/client/season/SeasonRefresh.java`
+TODO: summary.
+<!-- auto -->
+- L25 class `SeasonRefresh` — Plant colours are part of the built chunks, so chunks are built again as the season moves on: eight steps a...
+- L26 `SeasonRefresh()`
+- L41 `tick(mc)`
+- L53 `wanted(level)`
+- L63 `queue(mc)`
+- L73 `work(mc)`
+- L84 `column(mc, c, budget)`
+- L102 `hasPlants(s)`
+- L104 `code(d, p, sy)`
+- L110 `differs(a, b)`
+- L115 `unload(l, c)`
+<!-- /auto -->
+
+### `mod/src/client/java/com/geoforge/mod/client/season/SeasonTint.java`
+TODO: summary.
+<!-- auto -->
+- L20 class `SeasonTint` — The colour of the season on leaves and grass, put on top of the colour the game (or the plant's mod) gives ...
+- L21 `SeasonTint()`
+- L24 record `Date` — One date on one planet.
+- L25 `Date(model, time)`
+- L26 `at(x, y, z)`
+- L35 `wrap(base)`
+- L43 `tint(d, c, state, getter, pos)`
+- L55 class `Cache` — Yearly mean at sea level and swing at the corners of 16 x 16 columns, and the answer given last: a block's ...
+- L65 `corner(l0, i, j)`
+- L78 `mix(d, c, plant, pos)`
 <!-- /auto -->
 
 ## `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/` — Compile-only copy of Halcyon's terrain LOD API (keep identical to Halcyon `src/main/java/net/vulkanmod/halcyon/api/`; not shipped).
@@ -1004,18 +1109,35 @@ Mod entrypoint: registers chunk generator + biome source `geoforge:planet`, relo
 - L30 class `Geoforge`
 - L34 `id(path)`
 - L37 `onInitialize()`
-- L82 `overworldGenerator(server)`
-- L91 `onServerStarting(server)`
+- L83 `overworldGenerator(server)`
+- L92 `onServerStarting(server)`
 <!-- /auto -->
 
 ## `mod/src/main/java/com/geoforge/mod/api/`
+
+### `mod/src/main/java/com/geoforge/mod/api/GeoCalendar.java`
+TODO: summary.
+<!-- auto -->
+- L12 class `GeoCalendar` — The date of a Geoforge world, for other mods.
+- L13 `GeoCalendar()`
+- L21 `settings(level)`
+- L24 `seasonsOn(level)` — Whether the seasons move this level's temperature: a Geoforge overworld with seasons on.
+- L30 `seasonsOn()` — Whether a Geoforge world with seasons is being played here, by either side.
+- L36 `worldHasSeasons(level)` — Whether this level's world has seasons, in any of its dimensions: the date is the same in all of them.
+- L42 `day(level)` — Days since the world's day 0, the first day of spring in the north.
+- L44 `dayOfYear(level)` — 0 to 59.
+- L46 `year(level)` — The first year is 1.
+- L49 `climateTime(level)` — The day time the climate goes by.
+- L52 `season(level, z)` — The season at a block's z; null outside Geoforge worlds, and on a client whose planet model is not there ye...
+- L66 `text(level, z)` — As "Year 1, summer, day 3 of 15"; null when there is no season.
+<!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/api/GeoClimate.java`
 Read-only climate for other mods (Equilibrium): temperature, yearly mean, humidity, magma and lava levels.
 <!-- auto -->
 - L10 class `GeoClimate` — Read-only climate for other mods.
 - L11 `GeoClimate()`
-- L20 record `Sample` — @param temperature degC now, corrected for altitude, without day and night; the yearly mean until there are...
+- L20 record `Sample` — @param temperature degC today (GeoCalendar), corrected for altitude, without day and night; the yearly mean...
 - L23 `at(level, x, y, z)` — The climate at a position, or null when the level is not a Geoforge planet.
 <!-- /auto -->
 
@@ -1101,9 +1223,10 @@ Biome source driven by the macro model. The world model is attached by the chunk
 ### `mod/src/main/java/com/geoforge/mod/command/GeoCommands.java`
 `/geoforge` (op 2): `perf`, `perfreset` (Perf counters), `info` (world settings at your position), `dumpbiomes` (writes listed + auto-drafted biome table entries).
 <!-- auto -->
-- L22 class `GeoCommands`
-- L23 `GeoCommands()`
-- L25 `register(d)`
+- L25 class `GeoCommands`
+- L26 `GeoCommands()`
+- L28 `date(src)`
+- L36 `register(d)`
 <!-- /auto -->
 
 ## `mod/src/main/java/com/geoforge/mod/compat/dh/` — Distant Horizons: LOD generator straight from the model, LOD trees/settlements, rebuild tracking.
@@ -1670,6 +1793,47 @@ Distant Horizons: don't convert server chunks that look like their generated LOD
 - L21 `geoforge$onlyChanged(chunk, level, ci)`
 <!-- /auto -->
 
+## `mod/src/main/java/com/geoforge/mod/mixin/vinery/`
+
+### `mod/src/main/java/com/geoforge/mod/mixin/vinery/VineryMixinPlugin.java`
+TODO: summary.
+<!-- auto -->
+- L12 class `VineryMixinPlugin` — The Vinery mixins apply only when Vinery is installed.
+- L14 `shouldApplyMixin(target, mixin)`
+- L15 `onLoad(pkg)`
+- L16 `getRefMapperConfig()`
+- L17 `acceptTargets(mine, others)`
+- L18 `getMixins()`
+- L19 `preApply(t, n, m, i)`
+- L20 `postApply(t, n, m, i)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/vinery/VineryPlatformMixin.java`
+TODO: summary.
+<!-- auto -->
+- L15 class `VineryPlatformMixin` — Vinery's config as new bottles take it, so that they are equal to old ones (WineYearComponentMixin) and sta...
+- L20 `geoforge$daysPerYear(cir)`
+- L23 `geoforge$yearsPerLevel(cir)`
+- L30 `geoforge$durationPerYear(cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/vinery/WineYearComponentMixin.java`
+TODO: summary.
+<!-- auto -->
+- L19 class `WineYearComponentMixin` — Every bottle carries the year it was made with (24 days, 6 years a level).
+- L24 `geoforge$daysPerYear(cir)`
+- L27 `geoforge$yearsPerLevel(cir)`
+- L30 `geoforge$durationPerYear(cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/vinery/WineYearsMixin.java`
+TODO: summary.
+<!-- auto -->
+- L14 class `WineYearsMixin` — Vinery counts 20-minute days of game time; in worlds with seasons its wine goes by their date.
+- L16 `geoforge$days(level, cir)`
+- L21 `geoforge$year(level, daysPerYear, cir)`
+<!-- /auto -->
+
 ## `mod/src/main/java/com/geoforge/mod/net/` — Client/server packets.
 
 ### `mod/src/main/java/com/geoforge/mod/net/GeoNetwork.java`
@@ -1685,6 +1849,18 @@ Client/server messages: S2C geoforge:world_info: the Geoforge settings of the ov
 - L49 `teleport(player, x, z)`
 - L61 `writeSettings(b, s)`
 - L69 `readSettings(b)`
+<!-- /auto -->
+
+## `mod/src/main/java/com/geoforge/mod/season/`
+
+### `mod/src/main/java/com/geoforge/mod/season/PlantKinds.java`
+TODO: summary.
+<!-- auto -->
+- L24 class `PlantKinds` — Which plants take which colours of the season: geoforge_plant_kinds.json, one line a tree.
+- L25 `PlantKinds()`
+- L28 record `Plant` — @param autumn 0xRRGGBB, for Kind#AUTUMN
+- L48 `of(state)` — Null: not a plant that takes the season's colour.
+- L53 `look(b)`
 <!-- /auto -->
 
 ## `mod/src/main/java/com/geoforge/mod/structure/` — Structure placement: rarity, groups, variants, biome matching, jigsaw heights, LOD structures.
@@ -2240,6 +2416,22 @@ Fast exact replay of the "tens of thousands of darts" rock features.
 - L375 `update(w, x, y, z)` — Tests the positions again that look at (x,y,z); returns the change in open positions.
 <!-- /auto -->
 
+### `mod/src/main/java/com/geoforge/mod/world/SeasonCheck.java`
+TODO: summary.
+<!-- auto -->
+- L17 class `SeasonCheck` — Debug (-Pselftest=1,0,0 -Pseasons): the date, the temperature through the year and Vinery's wine, against w...
+- L18 `SeasonCheck()`
+- L20 `run(server)`
+- L35 `check(ok, what)`
+- L36 `near(want, got, by, what)`
+- L38 `date(server, day)`
+- L43 `climate(server, level)`
+- L79 `wine(server, level)` — Vinery by reflection: it is not there when this is compiled.
+- L110 `date(server, 0)`
+- L114 `component(s, type)`
+- L119 `call(c, name, args)`
+<!-- /auto -->
+
 ### `mod/src/main/java/com/geoforge/mod/world/SelfTest.java`
 Dev self-test (-Dgeoforge.selftest=radiusChunks[,centerX,centerZ]): generates a square of chunks to FULL, reports timings, writes a top-down PNG and biome histogram, then stops the server.
 <!-- auto -->
@@ -2410,6 +2602,12 @@ Distant Horizons mixins (plugin `DhMixinPlugin` applies them only when DH is pre
 
 ### `mod/src/main/resources/geoforge.mixins.json`
 Common mixins (worldgen, structures, placements, anchors).
+
+### `mod/src/main/resources/geoforge.vinery.mixins.json`
+TODO: summary.
+
+### `mod/src/main/resources/geoforge_plant_kinds.json`
+TODO: summary.
 
 ## `mod/src/main/resources/data/geoforge/dimension_type/` — Overworld dimension type for the planet (taller build range).
 

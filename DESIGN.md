@@ -563,3 +563,9 @@ a horn.
 - **Countries** after real places: Yorkshire Dales, Scottish Highlands, the Alpstein over Appenzell, Monument Valley and Glen Canyon. `docs/files/Countries.md`.
 - **Oceans** end at 90 % of the depth of the world at most; before, the abyss lay flat on the bedrock.
 - **Lively dunes** are a rare variant of the sand deserts; plain desert is the rule.
+
+## Seasons, step 1 (no new worldgen version)
+
+A year of 60 days on the game's own clock; the temperature of a place swings with latitude and distance from the sea, half a year apart in the south. Only what asks for
+the temperature of now sees it (Equilibrium, plant colours); generation keeps the yearly mean. Vinery's wine ages by the same years. Details: `docs/files/Seasons.md`;
+what comes next (crops, weather, snow, clouds): `docs/superpowers/specs/2026-12-24-seasons-and-weather-design.md`.

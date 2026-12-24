@@ -21,5 +21,5 @@
   middle. A new cave biome from a mod joins the draw only, so it takes from lush and dripstone, not from the plain caves. The self-test logs the
   shares by depth over the planet (`SELFTEST cave biomes`).
 - **`api/GeoClimate`**: read-only climate for other mods (Equilibrium). `at(ServerLevel, x, y, z)` gives temperature, yearly mean, humidity and the
-  magma and lava levels, or null outside a Geoforge planet. Reads the model only, never a chunk. `temperature` equals `yearlyMean` until
-  seasons exist: seasons change that field only.
+  magma and lava levels, or null outside a Geoforge planet. Reads the model only, never a chunk. `temperature` follows the seasons, without day and
+  night; equal to `yearlyMean` when they are off. `api/GeoCalendar` gives the date: `Seasons.md`.

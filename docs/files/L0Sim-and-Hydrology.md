@@ -6,7 +6,7 @@ Pipeline in order, each a method: `plates()` (warped weighted Voronoi plates, bo
 `crustAndUplift()` -> `hotspotsAndOldRanges()` (hotspot chains, cratons, old ranges, detail) -> `erode()` (8
 iterations: priority-flood drainage + implicit stream power + diffusion + re-uplift; sea level by percentile) ->
 `climate()` (latitude temperature, continentality, lapse rate, moisture advection with orographic lift, ITCZ,
-aridity -> humidity) -> `pack()` (datum + provinces). Deterministic: per-cell work may run in parallel.
+aridity -> humidity; `MacroL0.seasonalSwing` adds the year at run time, see `Seasons.md`) -> `pack()` (datum + provinces). Deterministic: per-cell work may run in parallel.
 
 ## Continents (`sim/Continents.java`, v20)
 Decides where land goes; plates only add belts and small pieces. 5 to 7 continents with fixed shares of the land (33, 20, 17, 13, 7.5, 5, 3.5 %), the best of 60

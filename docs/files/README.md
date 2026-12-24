@@ -14,6 +14,7 @@ change the code** (rule 1 in `CLAUDE.md`). Halcyon (the renderer) keeps its own 
 | SurfaceBuilder-and-FastFeatures.md | surface materials, fast decoration |
 | Structures.md | rarity, groups, variants, roads, jigsaw mixins |
 | LodAndHalcyonBridge.md | far-terrain LOD, Halcyon providers, API copy |
+| Seasons.md | calendar, seasonal temperature, wine, plant colours |
 | Screens.md | Customize screen, world map, structures UI |
 | Geoforge-entry-and-infra.md | entrypoint, ModelCache, TravelGovernor, SelfTest, biomes |
 
