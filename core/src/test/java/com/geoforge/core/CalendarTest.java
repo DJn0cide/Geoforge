@@ -54,4 +54,15 @@ class CalendarTest {
             assertEquals(0, l0.seasonalSwing(x, h / 2 + 1), 0.001);
         }
     }
+
+    @Test
+    void lengthOfADay() {
+        assertEquals(24000, GeoSettings.dayLength(20));
+        assertEquals(28800, GeoSettings.dayLength(24));
+        assertEquals(72000, GeoSettings.dayLength(60));
+        // as long as the clock really takes
+        int ticks = 0, steps = 0;
+        while (steps < 24000) if (GeoSettings.dayTicks(++ticks, 60)) steps++;
+        assertEquals(72000, ticks, 3);
+    }
 }

@@ -69,11 +69,12 @@ All world-generation settings. Immutable; part of the world's identity (see #has
 - L75 `withWorldScale(ws)`
 - L81 `withDayMinutes(minutes)`
 - L87 `withSeasons(on)`
-- L97 `dayTicks(gameTime, dayMinutes)` — Whether the time of day moves on in this game tick.
-- L102 `withMapSize(w, h)`
-- L109 `macroHash()` — Hash of everything that affects the macro simulation (spawn excluded: it only translates).
-- L129 `hash()` — Hash of all settings (world identity).
-- L142 `effectivePolarLayout()` — Polar layout actually used: 0 = south continent + north ocean (Earth), 1 = mirrored, 2 = both oceans, 3 = b...
+- L94 `dayLength(dayMinutes)` — How many game ticks a day of that many minutes takes.
+- L100 `dayTicks(gameTime, dayMinutes)` — Whether the time of day moves on in this game tick.
+- L105 `withMapSize(w, h)`
+- L112 `macroHash()` — Hash of everything that affects the macro simulation (spawn excluded: it only translates).
+- L132 `hash()` — Hash of all settings (world identity).
+- L145 `effectivePolarLayout()` — Polar layout actually used: 0 = south continent + north ocean (Earth), 1 = mirrored, 2 = both oceans, 3 = b...
 <!-- /auto -->
 
 ## `core/src/main/java/com/geoforge/core/cli/` — Dev command-line tools (map PNGs, probes, censuses) run via `./gradlew :core:run` or the classes' mains.
@@ -836,6 +837,7 @@ Dates (negative ones too), the southern half year, the seasonal temperature and 
 - L23 `seasons()`
 - L34 `theYearsWave()`
 - L43 `swingOnThePlanet()`
+- L59 `lengthOfADay()`
 <!-- /auto -->
 
 ### `core/src/test/java/com/geoforge/core/DeterminismTest.java`
@@ -1155,9 +1157,11 @@ The date of a Geoforge world for the mod and other mods, on server and client.
 - L44 `dayOfYear(level)` — 0 to 59.
 - L46 `year(level)` — The first year is 1.
 - L49 `climateTime(level)` — The day time the climate goes by.
-- L52 `plantTime(level)` — The day time plant colours go by: eight steps a day, the same for loaded chunks and far land.
-- L56 `season(level, z)` — The season at a block's z; null outside Geoforge worlds, and on a client whose planet model is not there ye...
-- L70 `text(level, z)` — As "Year 1, summer, day 3 of 15"; null when there is no season.
+- L51 `climateTime(dayTime)`
+- L54 `dayLength(level)` — How many game ticks a day takes here: 24000, more where the world's days are longer.
+- L60 `plantTime(level)` — The day time plant colours go by: eight steps a day, the same for loaded chunks and far land.
+- L64 `season(level, z)` — The season at a block's z; null outside Geoforge worlds, and on a client whose planet model is not there ye...
+- L78 `text(level, z)` — As "Year 1, summer, day 3 of 15"; null when there is no season.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/api/GeoClimate.java`
@@ -1167,8 +1171,9 @@ Read-only climate for other mods (Equilibrium): temperature, yearly mean, humidi
 - L14 `GeoClimate()`
 - L23 record `Sample` — @param temperature degC today (GeoCalendar), corrected for altitude, without day and night; the yearly mean...
 - L26 `at(level, x, y, z)` — The climate at a position, or null when the level is not a Geoforge planet.
-- L42 `plants(level, x0, z0, step, across, y0, ySte...)` — What the season does to plant colours at across x across x high points, for far land (PlantSeason#grid).
-- L51 `plant(state)` — How a block takes the season's colour: 0 not at all, 1 autumn, 2 evergreen, 3 grass; its autumn colour from...
+- L29 `at(level, x, y, z, dayTime)` — The same at another day time, past or coming.
+- L45 `plants(level, x0, z0, step, across, y0, ySte...)` — What the season does to plant colours at across x across x high points, for far land (PlantSeason#grid).
+- L54 `plant(state)` — How a block takes the season's colour: 0 not at all, 1 autumn, 2 evergreen, 3 grass; its autumn colour from...
 <!-- /auto -->
 
 ## `mod/src/main/java/com/geoforge/mod/biome/` — Biome selection from the model and the data-driven biome table.

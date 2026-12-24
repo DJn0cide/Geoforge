@@ -46,7 +46,15 @@ public final class GeoCalendar {
     public static int year(Level level) { return Calendar.year(level.getDayTime()); }
 
     /** The day time the climate goes by. */
-    public static long climateTime(Level level) { return FIXED_DAY == null ? level.getDayTime() : FIXED_DAY * (long) Calendar.DAY_TICKS; }
+    public static long climateTime(Level level) { return climateTime(level.getDayTime()); }
+
+    static long climateTime(long dayTime) { return FIXED_DAY == null ? dayTime : FIXED_DAY * (long) Calendar.DAY_TICKS; }
+
+    /** How many game ticks a day takes here: 24000, more where the world's days are longer. */
+    public static int dayLength(Level level) {
+        GeoSettings s = settings(level);
+        return s == null ? Calendar.DAY_TICKS : GeoSettings.dayLength(s.dayMinutes());
+    }
 
     /** The day time plant colours go by: eight steps a day, the same for loaded chunks and far land. */
     public static long plantTime(Level level) { return Math.floorDiv(climateTime(level), PLANT_STEP) * PLANT_STEP; }

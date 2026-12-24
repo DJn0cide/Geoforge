@@ -90,6 +90,9 @@ public record GeoSettings(
                 oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, dayMinutes, on);
     }
 
+    /** How many game ticks a day of that many minutes takes. */
+    public static int dayLength(int dayMinutes) { return Math.max(20, dayMinutes) * 1200; }
+
     /**
      * Whether the time of day moves on in this game tick. A day keeps its 24000 steps, so other mods see normal hours;
      * they only come slower. Worked out from the game time alone: server and client agree and nothing is saved.

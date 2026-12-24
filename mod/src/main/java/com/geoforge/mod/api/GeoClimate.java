@@ -23,7 +23,10 @@ public final class GeoClimate {
     public record Sample(double temperature, double yearlyMean, double humidity, int magmaY, int lavaY) {}
 
     /** The climate at a position, or null when the level is not a Geoforge planet. */
-    public static Sample at(ServerLevel level, double x, double y, double z) {
+    public static Sample at(ServerLevel level, double x, double y, double z) { return at(level, x, y, z, level.getDayTime()); }
+
+    /** The same at another day time, past or coming. */
+    public static Sample at(ServerLevel level, double x, double y, double z, long dayTime) {
         if (!(level.getChunkSource().getGenerator() instanceof GeoChunkGenerator gen)) return null;
         WorldModel m = gen.model();
         double mx = m.toMapX(x), mz = m.toMapZ(z), mean = m.l0.temperature(mx, mz, y - ColumnSampler.SEA_Y);
@@ -31,7 +34,7 @@ public final class GeoClimate {
         int magma = Geothermal.magmaTop, lava = Geothermal.lavaLine;
         // geothermal strength 0 places no magma and has no usable levels: report the normal ones
         if (m.settings.geothermalStrength() > 0) { magma = Geothermal.magmaY(m, bx, bz); lava = Geothermal.lavaY(m, bx, bz); }
-        double now = GeoCalendar.seasonsOn(level) ? m.l0.temperature(mx, mz, y - ColumnSampler.SEA_Y, GeoCalendar.climateTime(level)) : mean;
+        double now = GeoCalendar.seasonsOn(level) ? m.l0.temperature(mx, mz, y - ColumnSampler.SEA_Y, GeoCalendar.climateTime(dayTime)) : mean;
         return new Sample(now, mean, m.l0.humidity(mx, mz), magma, lava);
     }
 

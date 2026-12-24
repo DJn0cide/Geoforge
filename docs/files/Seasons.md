@@ -5,6 +5,7 @@ Design: `docs/superpowers/specs/2026-12-24-seasons-and-weather-design.md` (five 
 - `Calendar`: pure functions of the level's day time. 60 days a year, 15 a season, day 0 = first day of spring in the north, the south half a year apart. Nothing is saved or sent.
 - `GeoCalendar`: the same for a `Level`, on server and client, plus `season(level, z)`, `text(level, z)`, `seasonsOn(level)` (temperature: overworld only), `worldHasSeasons(level)` (the date:
   every dimension). `GeoCalendar.server` / `client` are the settings each side knows, set by the entry points.
+- `GeoCalendar.dayLength(level)`: game ticks a day takes (minutes * 1200). `GeoClimate.at(..., dayTime)`: the climate on another date. Both for Equilibrium's crops.
 - `/geoforge date`, `/geoforge date set <day>` (days since day 0, keeps the hour). **Gotcha:** `/time set day` sends the world back to day 0; `/time add` is safe.
 - Halcyon2 has a year of 60 days of its own (`rt/Astronomy.YEAR`), from the same day 0. Change both or neither.
 
