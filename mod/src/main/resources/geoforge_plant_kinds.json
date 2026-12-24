@@ -1,0 +1,30 @@
+{
+  "_help": "How plants take the colour of the season. autumn: turns to its colour; evergreen: a little greyer in winter; grass: straw. Not listed: leaves are autumn/default_autumn, what takes the biome's grass colour is grass. Only plants with a tint in their model change at all.",
+  "default_autumn": "B5561E",
+  "autumn": {
+    "minecraft:birch_leaves": "D9A520",
+    "minecraft:dark_oak_leaves": "9C4A1E",
+    "natures_spirit:aspen_leaves": "E0B020",
+    "natures_spirit:larch_leaves": "D8A03A",
+    "natures_spirit:willow_leaves": "CDA83A",
+    "natures_spirit:willow_vines": "CDA83A",
+    "natures_spirit:willow_vines_plant": "CDA83A",
+    "natures_spirit:wisteria_leaves": "D0A93C",
+    "bloomingnature:aspen_leaves": "E0B020",
+    "bloomingnature:larch_leaves": "D8A03A",
+    "bloomingnature:chestnut_leaves": "C08A2A",
+    "bloomingnature:swamp_cypress_leaves": "A8521F",
+    "minecraft:vine": "A63A22"
+  },
+  "evergreen": [
+    "minecraft:spruce_leaves", "minecraft:jungle_leaves", "minecraft:acacia_leaves", "minecraft:mangrove_leaves", "minecraft:azalea_leaves", "minecraft:flowering_azalea_leaves",
+    "natures_spirit:cedar_leaves", "natures_spirit:cypress_leaves", "natures_spirit:fir_leaves", "natures_spirit:frosty_fir_leaves", "natures_spirit:redwood_leaves",
+    "natures_spirit:frosty_redwood_leaves", "natures_spirit:sugi_leaves", "natures_spirit:ghaf_leaves", "natures_spirit:mahogany_leaves", "natures_spirit:olive_leaves",
+    "natures_spirit:palo_verde_leaves", "natures_spirit:saxaul_leaves", "natures_spirit:coconut_leaves", "natures_spirit:joshua_leaves",
+    "bloomingnature:baobab_leaves", "bloomingnature:cypress_leaves", "bloomingnature:ebony_leaves", "bloomingnature:fan_palm_leaves", "bloomingnature:fir_leaves",
+    "bloomingnature:floating_leaves", "bloomingnature:orange_leaves", "beachparty:palm_leaves", "minecraft:lily_pad"
+  ],
+  "grass": [
+    "minecraft:grass_block", "minecraft:short_grass", "minecraft:tall_grass", "minecraft:fern", "minecraft:large_fern", "minecraft:potted_fern", "minecraft:sugar_cane"
+  ]
+}
