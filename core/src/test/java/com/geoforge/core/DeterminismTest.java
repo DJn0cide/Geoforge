@@ -147,4 +147,14 @@ class DeterminismTest {
         assertEquals(GeoSettings.defaults(1).hash(), GeoSettings.defaults(1).hash());
         org.junit.jupiter.api.Assertions.assertNotEquals(GeoSettings.defaults(1).hash(), GeoSettings.defaults(2).hash());
     }
+
+    /** Seasons are on by default, change nothing in the terrain, and are passed on by every change of another setting. */
+    @Test
+    void seasonsSetting() {
+        GeoSettings s = small(), off = s.withSeasons(false);
+        assertEquals(true, s.seasons());
+        assertEquals(s.hash(), off.hash());
+        for (GeoSettings o : new GeoSettings[]{off.withSeed(1), off.withSpawn(1, 2), off.withHorizontalScale(2), off.withWorldScale(3), off.withDayMinutes(60), off.withMapSize(600_000, 300_000)})
+            assertEquals(false, o.seasons());
+    }
 }

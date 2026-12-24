@@ -157,17 +157,22 @@ public final class GeoCustomizeScreen extends Screen {
             zoneVisible = false;
             validate();
         }).bounds(mapX + 3 * (bw + 4), by, bw, 20).build());
+        addRenderableWidget(Button.builder(Component.literal(settings.seasons() ? "Seasons: on" : "Seasons: off"), b -> {
+            settings = settings.withSeasons(!settings.seasons());   // the map stays as it is
+            b.setMessage(Component.literal(settings.seasons() ? "Seasons: on" : "Seasons: off"));
+        }).bounds(this.width - 400, this.height - 24, 84, 20)
+                .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Warm summers and cold winters in a year of 60 days. Wine ages by it"))).build());
         addRenderableWidget(Button.builder(Component.literal(showSites ? "Sites: on" : "Sites: off"), b -> {
             showSites = !showSites;
             b.setMessage(Component.literal(showSites ? "Sites: on" : "Sites: off"));
             refreshSites();
-        }).bounds(this.width - 370, this.height - 24, 98, 20)
+        }).bounds(this.width - 312, this.height - 24, 70, 20)
                 .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Show structure sites in the spawn zone view (Refine, then click the map)"))).build());
         addRenderableWidget(Button.builder(Component.literal("Structures..."), b -> minecraft.setScreen(new StructuresScreen(this, settings.structureSpacing())))
-                .bounds(this.width - 268, this.height - 24, 98, 20)
+                .bounds(this.width - 238, this.height - 24, 84, 20)
                 .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Structure rarity per category (settlements, ruins, underground, ocean, sky)"))).build());
-        addRenderableWidget(Button.builder(Component.literal("Done"), b -> done()).bounds(this.width - 166, this.height - 24, 80, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Cancel"), b -> onClose()).bounds(this.width - 84, this.height - 24, 78, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Done"), b -> done()).bounds(this.width - 150, this.height - 24, 70, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Cancel"), b -> onClose()).bounds(this.width - 76, this.height - 24, 70, 20).build());
         if (preview == null) { startPreview(4096, false); dirtyIdle = true; lastChange = System.currentTimeMillis(); }
         else if (zoneVisible) refreshSites();          // back from the rarity screen
     }
@@ -185,7 +190,7 @@ public final class GeoCustomizeScreen extends Screen {
         return new GeoSettings(s.seed(), s.mapWidth(), s.mapHeight(), s.landFraction(), s.plateCount(), s.mountainHeight(), s.erosion(),
                 s.riverDensity(), s.lakeDensity(), s.temperatureOffset(), s.humidityOffset(), s.polarExtent(),
                 layout == 0 ? GeoSettings.AUTO : layout - 1, s.biomeSize(), s.structureSpacing(), s.oreStrength(), s.geothermalStrength(),
-                s.spawnX(), s.spawnZ(), s.horizontalScale(), s.worldScale(), s.dayMinutes());
+                s.spawnX(), s.spawnZ(), s.horizontalScale(), s.worldScale(), s.dayMinutes(), s.seasons());
     }
 
     private static String pct(double v) { return Math.round(v * 100) + "%"; }
@@ -211,7 +216,7 @@ public final class GeoCustomizeScreen extends Screen {
                 k.equals("spacing") ? v : s.structureSpacing(),
                 k.equals("ore") ? v : s.oreStrength(),
                 k.equals("geo") ? v : s.geothermalStrength(),
-                s.spawnX(), s.spawnZ(), k.equals("hscale") ? v : s.horizontalScale(), k.equals("wscale") ? v : s.worldScale(), s.dayMinutes());
+                s.spawnX(), s.spawnZ(), k.equals("hscale") ? v : s.horizontalScale(), k.equals("wscale") ? v : s.worldScale(), s.dayMinutes(), s.seasons());
     }
 
     private void changed() {
