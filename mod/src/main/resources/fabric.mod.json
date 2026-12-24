@@ -15,6 +15,7 @@
   "mixins": [
     "geoforge.mixins.json",
     "geoforge.dh.mixins.json",
+    "geoforge.vinery.mixins.json",
     { "config": "geoforge.client.mixins.json", "environment": "client" }
   ],
   "accessWidener": "geoforge.accesswidener",
