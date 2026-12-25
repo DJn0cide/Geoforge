@@ -24,7 +24,8 @@ class WeatherTest {
         model = WorldModel.build(GeoSettings.defaults(424242L).withMapSize(1_600_000, 800_000), null);
         weather = new Weather(model);
         java.util.Arrays.fill(RANGE, 1);
-        RANGE[TEMPERATURE] = RANGE[DEW_POINT] = 60;
+        RANGE[TEMPERATURE] = RANGE[DEW_POINT] = RANGE[WATER_TEMPERATURE] = 60;
+        RANGE[CHILL] = 6;
         RANGE[RISING] = 2;
         RANGE[LID_HEIGHT] = 2000;
         for (int i = WIND_X; i <= CARRY_HIGH_Z; i++) RANGE[i] = 30;
@@ -129,6 +130,65 @@ class WeatherTest {
     }
     private static double step(double a, double b, double x) { double t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 
+    /** Halcyon makes fog where hollows are colder than the dew point and the ground is not dry, and steam where water is much warmer than the air (its FogModel). Not every morning, and never at noon. */
+    @Test
+    void foggyMornings() {
+        Hash.Rng r = new Hash.Rng(27);
+        double[] n = {1, 1, 1}, fog = new double[3], steam = new double[3];
+        for (int k = 0; k < 60_000; k++) {
+            double[] p = place(r, true);
+            double h = climateHumidity(p), day = 1440.0 * r.nextInt(5000);
+            int c = h < 0.2 ? 0 : h < 0.6 ? 1 : 2;
+            assertEquals(0f, at(p, day + 6 * 60)[CHILL], "chill at noon");
+            float[] v = at(p, day + 1430);                                    // ten minutes before sunrise
+            if (v[WATER_TEMPERATURE] < 3) continue;                          // frozen land hardly has any
+            n[c]++;
+            // as Halcyon's FogModel: change both
+            double calm = 1 - step(2, 7, Math.hypot(v[WIND_X], v[WIND_Z])), soil = Math.min(1, 3 * v[PLANTS] + v[WATER]);
+            if (step(1.5, 7, v[CHILL] - (v[TEMPERATURE] - v[DEW_POINT])) * soil > 0.3) fog[c]++;
+            if (step(3, 11, v[WATER_TEMPERATURE] - v[TEMPERATURE]) * calm > 0.3 && v[WATER_TEMPERATURE] > 0) steam[c]++;
+        }
+        for (int c = 0; c < 3; c++) System.out.printf("%-9s fog in hollows on %.2f of the mornings, steaming water on %.2f%n", new String[]{"dry", "temperate", "humid"}[c], fog[c] / n[c], steam[c] / n[c]);
+        assertTrue(fog[0] / n[0] < 0.1, "dry: " + fog[0] / n[0]);
+        assertTrue(fog[1] / n[1] > 0.08 && fog[1] / n[1] < 0.4, "temperate: " + fog[1] / n[1]);
+        assertTrue(fog[2] / n[2] > 0.05 && fog[2] / n[2] < 0.5, "humid: " + fog[2] / n[2]);
+    }
+
+    /** As Halcyon's FogModel: change both. */
+    private static double forest(float[] v) { return v[PLANTS] * (1 - step(-3, 0, v[TEMPERATURE] - v[DEW_POINT] - v[BREATH])); }
+
+    /** Between plants the air is dampest in the evening and before sunrise: a warm, wet forest is hardly ever without fog there, one in a mild land on many evenings and mornings and hardly ever at noon. */
+    @Test
+    void foggyForests() {
+        Hash.Rng r = new Hash.Rng(31);
+        int[] hours = {60, 360, 780, 900, 1080, 1400};           // 7, 12, 19, 21, 24, 5:20
+        double[] n = new double[3];
+        double[][] fog = new double[3][hours.length], mean = new double[3][hours.length];
+        for (int k = 0; k < 60_000; k++) {
+            double[] p = place(r, true);
+            double day = 1440.0 * r.nextInt(5000);
+            float[] v = at(p, day);
+            if (v[PLANTS] < 0.6 || v[WATER_TEMPERATURE] < 3) continue;
+            double h = climateHumidity(p);
+            int c = h > 0.6 && v[WATER_TEMPERATURE] > 20 ? 2 : h > 0.6 ? 1 : 0;
+            n[c]++;
+            for (int i = 0; i < hours.length; i++) {
+                v = at(p, day + hours[i]);
+                double much = forest(v);
+                if (much > 0.3) fog[c][i]++;
+                mean[c][i] += much;
+            }
+        }
+        for (int c = 0; c < 3; c++) {
+            StringBuilder b = new StringBuilder(String.format("%-14s %6.0f places, fog between trees at 7, 12, 19, 21, 24, 5 o'clock:", new String[]{"mild forest", "wet forest", "jungle"}[c], n[c]));
+            for (int i = 0; i < hours.length; i++) b.append(String.format(" %.2f (%.2f)", fog[c][i] / n[c], mean[c][i] / n[c]));
+            System.out.println(b);
+            assertTrue(fog[c][1] < 0.1 * n[c], "gone by noon");
+            assertTrue(fog[c][0] > 0.25 * n[c] && fog[c][5] > 0.5 * n[c], "mornings");
+            assertTrue(c == 0 || fog[c][3] / n[c] > 1.5 * fog[c - 1][3] / n[c - 1] || fog[c][3] > 0.6 * n[c], "damper and warmer: more evenings");
+        }
+    }
+
     @Test
     void stormsNeedHeatAndDamp() {
         Hash.Rng r = new Hash.Rng(9);
@@ -170,7 +230,7 @@ class WeatherTest {
             widest(at(p, t), at(new double[]{p[0], p[1] + 1}, t), block);
         }
         System.out.println("most over a block: " + java.util.Arrays.toString(block));
-        for (int i = 0; i < VALUES; i++) assertTrue(block[i] < 0.01, "value " + i + " over one block: " + block[i]);
+        for (int i = 0; i < VALUES; i++) assertTrue(block[i] < (i == BREATH ? 0.02 : 0.01), "value " + i + " over one block: " + block[i]);
     }
 
     private static void widest(float[] a, float[] b, float[] most) {

@@ -3,7 +3,7 @@ Design: `docs/superpowers/specs/2026-12-25-weather-and-atmosphere-design.md`, bu
 by it yet** (the game's own rain is untouched until W5).
 
 ## `Weather.at(x, z, seconds, out, from)`
-- 23 numbers for a place (game blocks) and a time: a pure function of the planet and the clock. Server and clients agree without a message; nothing is saved. Any thread, no allocation.
+- 26 numbers for a place (game blocks) and a time: a pure function of the planet and the clock. Server and clients agree without a message; nothing is saved. Any thread, no allocation.
 - **Clock:** `Weather.seconds(dayTime)`: real seconds at the world's normal pace. The hour and the date are worked back from it. `GeoWeather.seconds(weather, level)` for a `Level`.
 - **Air is regional:** it uses the mean height of nine places 1,000 blocks apart, not the block's own. `TEMPERATURE` is meant for the height `GROUND`; colder by 0.052 degC a block above it.
   With the block's own height rain changed from one side of a cliff to the other.
@@ -12,6 +12,12 @@ by it yet** (the game's own rain is untouched until W5).
 - **Two winds:** `CARRY_*` moves patterns and changes with the place only; `WIND_*` is what one feels (stronger in a low, sea breeze by day). Moving patterns with the second one tears them.
 - **Rain never falls from open sky:** the low deck is closed (`HUMIDITY_LOW` exactly 1) before `RAIN` leaves 0, and the air rises there by at least 0.2. `WeatherTest` holds this.
 - **Share of rain:** the wettest share p of the time, `0.02 + 0.45 h^1.5` by the climate's humidity h, more on the windward side. On land: dry climates 4 %, temperate 13 %, humid 41 %.
+- **What fog needs** (W4; Halcyon's `FogModel` makes it): `CHILL`, how much colder hollows get on a clear night (up to 6 degC at sunrise, 0 from 11 o'clock on), and `WATER_TEMPERATURE`, which hardly follows the day.
+  `WeatherTest.foggyMornings` copies Halcyon's rule, change both: on land that is not frozen fog in hollows on 23 % of temperate and 30 % of humid mornings, none in dry land; steam over 26 % of temperate waters.
+  Clear means `HUMIDITY_LOW` under 0.65: Halcyon's low clouds only begin above 0.6.
+- **What forests breathe out:** `BREATH`, degrees by which plants lift the dew point under them: up to 5, by plant cover and warmth, most around 6:30 and 20:00 (`AirPhysics.breathed`), less in wind.
+  `WeatherTest.foggyForests` prints how often Halcyon's rule then gives fog (share of days at 7 / 12 / 21 o'clock): mild forest 45 / 0 / 8 %, wet forest 83 / 1 / 53, jungle 98 / 1 / 70.
+- **Lava** for Halcyon's cave fog: `WeatherSource.lava`, from `Geothermal.lavaY`; not a value of the weather.
 - **Heaps belong to the day:** `RISING` follows the warmth of the land (up by day, down by night, nothing over water). `WeatherTest.skyByClimate` prints and bounds how much of the time the sky is clear, scattered, broken and closed: dry 72 / 14 / 6 / 8 %, temperate 43 / 22 / 13 / 22, humid 19 / 14 / 16 / 51. It copies the formula of Halcyon's `CloudModel`: change both.
 - Storms need a dew point of 8 degC or more, unstable air, and a cell within a low: 0.4 % of the time in temperate, 2 % in humid climates.
 

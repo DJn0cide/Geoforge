@@ -320,7 +320,10 @@ Formulas of moist air: dew point, relative humidity, the day's swing.
 - L18 `relative(t, dewPoint)` — Relative humidity of air of temperature t with this dew point.
 - L21 `daySwing(hour, humidity)` — What the hour (0 to 24, 6 = sunrise) adds to the day's mean temperature.
 - L25 `swing(humidity)` — How far that goes in air of this humidity, and how much of it at an hour: 1 when it is warmest, -1 when col...
-- L26 `dayWave(hour)`
+- L27 `cooled(hour)` — How far a clear night has cooled the ground, 0 to 1, by the hour (6 to 30): from sunset on, most at sunrise...
+- L32 `breathed(hour)` — How much of what plants breathe out stays between them, 0 to 1, by the hour: most when the evening calms th...
+- L35 `near(hour, at, wide)`
+- L39 `dayWave(hour)`
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/BiomeClassifier.java`
@@ -730,20 +733,20 @@ Small mountain streams: springs, courses to the nearest river or lake or into a 
 The state of the air (22 values) at any place and time, a pure function. Doc: `Weather.md`.
 <!-- auto -->
 - L10 class `Weather` — The state of the air at any place and time: a pure function of the planet (its seed) and the clock, so the ...
-- L37 `Weather(model)`
-- L44 `seconds(dayTime)` — The weather's clock: real seconds at the world's normal pace since its day 0.
-- L47 class `Line` — What all places on one line from west to east share at one time, and the river cells last looked up: neighb...
-- L54 `Line(gz, seconds)`
-- L83 `cell(hy, i, j)` — Share of lake and wide river in a cell of the grid of rivers.
-- L93 `fresh(x, z)` — The same at a place on the map, smooth between the cells.
-- L104 `at(gx, gz, seconds, out, from)` — Writes #VALUES numbers from out[from] on.
-- L107 `fill(seconds, x0, z0, step, across, out)` — The same for a square of across x across places, step blocks apart, row by row from (x0, z0) on: cheaper th...
-- L112 `row(seconds, x0, gz, step, across, out, from)` — One such row.
-- L117 `at(line, gx, out, from)`
-- L193 `aloft(line, climate, gx, gz, storm)`
-- L198 `clamp(x)`
-- L199 `clamp01(x)`
-- L200 `smoothstep(a, b, x)`
+- L45 `Weather(model)`
+- L52 `seconds(dayTime)` — The weather's clock: real seconds at the world's normal pace since its day 0.
+- L55 class `Line` — What all places on one line from west to east share at one time, and the river cells last looked up: neighb...
+- L62 `Line(gz, seconds)`
+- L93 `cell(hy, i, j)` — Share of lake and wide river in a cell of the grid of rivers.
+- L103 `fresh(x, z)` — The same at a place on the map, smooth between the cells.
+- L114 `at(gx, gz, seconds, out, from)` — Writes #VALUES numbers from out[from] on.
+- L117 `fill(seconds, x0, z0, step, across, out)` — The same for a square of across x across places, step blocks apart, row by row from (x0, z0) on: cheaper th...
+- L122 `row(seconds, x0, gz, step, across, out, from)` — One such row.
+- L127 `at(line, gx, out, from)`
+- L206 `aloft(line, climate, gx, gz, storm)`
+- L211 `clamp(x)`
+- L212 `clamp01(x)`
+- L213 `smoothstep(a, b, x)`
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/WeatherPattern.java`
@@ -1008,26 +1011,29 @@ Rain only under a closed deck, shares by climate, no jumps in time or place, spe
 <!-- auto -->
 - L16 class `WeatherTest` — The conditions follow the climate, never rain from open sky, and never jump.
 - L23 `build()`
-- L35 `place(r, land)` — A random place of the planet, in game blocks; land only when asked.
-- L41 `climateHumidity(p)`
-- L42 `at(p, seconds)`
-- L45 `rainOnlyUnderClosedDeck()`
-- L60 `mountainsStandAboveTheLowland()` — Clouds hang over the low land: of the highest hundredth of the land nearly all stands well above it, wide p...
-- L74 `sharesByClimate()`
-- L102 `skyByClimate()` — How much of the sky is covered, as Halcyon's CloudModel makes it of these numbers: layers by the humidity u...
-- L130 `step(a, b, x)`
-- L133 `stormsNeedHeatAndDamp()`
-- L146 `smoothInTime()`
-- L163 `smoothInPlace()`
-- L176 `widest(a, b, most)`
-- L182 `windwardIsWetter()` — The same climate humidity on both sides of the ridge line, so only the wind's side counts.
-- L205 `height(x, z)`
-- L208 `seaBreeze()`
-- L226 `nightsAreDamp()`
-- L241 `offTheMap()`
-- L251 `sameEverywhere()`
-- L262 `clock()` — One second of a day of 24 minutes is 16.7 steps of the day time; longer days take more seconds for the same...
-- L267 `speed()`
+- L36 `place(r, land)` — A random place of the planet, in game blocks; land only when asked.
+- L42 `climateHumidity(p)`
+- L43 `at(p, seconds)`
+- L46 `rainOnlyUnderClosedDeck()`
+- L61 `mountainsStandAboveTheLowland()` — Clouds hang over the low land: of the highest hundredth of the land nearly all stands well above it, wide p...
+- L75 `sharesByClimate()`
+- L103 `skyByClimate()` — How much of the sky is covered, as Halcyon's CloudModel makes it of these numbers: layers by the humidity u...
+- L131 `step(a, b, x)`
+- L135 `foggyMornings()` — Halcyon makes fog where hollows are colder than the dew point and the ground is not dry, and steam where wa...
+- L158 `forest(v)` — As Halcyon's FogModel: change both.
+- L162 `foggyForests()` — Between plants the air is dampest in the evening and before sunrise: a warm, wet forest is hardly ever with...
+- L193 `stormsNeedHeatAndDamp()`
+- L206 `smoothInTime()`
+- L223 `smoothInPlace()`
+- L236 `widest(a, b, most)`
+- L242 `windwardIsWetter()` — The same climate humidity on both sides of the ridge line, so only the wind's side counts.
+- L265 `height(x, z)`
+- L268 `seaBreeze()`
+- L286 `nightsAreDamp()`
+- L301 `offTheMap()`
+- L311 `sameEverywhere()`
+- L322 `clock()` — One second of a day of 24 minutes is 16.7 steps of the day time; longer days take more seconds for the same...
+- L327 `speed()`
 <!-- /auto -->
 
 ## `mod/`
@@ -1078,11 +1084,12 @@ Feeds Halcyon's tier-1 far terrain (entrypoint `halcyon:terrain`): ground height
 ### `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/GeoWeatherSource.java`
 Hands Halcyon the weather (entrypoint `halcyon:weather`).
 <!-- auto -->
-- L14 class `GeoWeatherSource` — The state of the air of a Geoforge overworld, for Halcyon (entrypoint "halcyon:weather"; only loaded when H...
-- L20 `same()`
-- L34 `ready()`
-- L42 `seconds()`
-- L45 `fill(seconds, x0, z0, step, across, out)`
+- L15 class `GeoWeatherSource` — The state of the air of a Geoforge overworld, for Halcyon (entrypoint "halcyon:weather"; only loaded when H...
+- L22 `same()`
+- L36 `ready()`
+- L45 `seconds()`
+- L48 `fill(seconds, x0, z0, step, across, out)`
+- L53 `lava(x, z)`
 <!-- /auto -->
 
 ## `mod/src/client/java/com/geoforge/mod/client/mixin/` — Client mixins.
@@ -1302,9 +1309,10 @@ Compile-only copy of Halcyon's far-terrain provider API.
 Copy of Halcyon's interface for the weather: keep identical.
 <!-- auto -->
 - L8 interface `WeatherSource` — The state of the air in the world the player is in, from whoever knows it: entry point "halcyon:weather".
-- L28 `ready()` — Can this world be asked now?
-- L31 `seconds()` — The world's clock in real seconds at its normal pace; jumps when the time is set.
-- L34 `fill(seconds, x0, z0, step, across, out)` — across x across points from x0, z0 on, x first, step blocks apart, VALUES numbers each.
+- L32 `ready()` — Can this world be asked now?
+- L35 `seconds()` — The world's clock in real seconds at its normal pace; jumps when the time is set.
+- L38 `fill(seconds, x0, z0, step, across, out)` — across x across points from x0, z0 on, x first, step blocks apart, VALUES numbers each.
+- L41 `lava(x, z)` — Below which height, y, caves hold lakes of lava at a place; NaN: nobody knows.
 <!-- /auto -->
 
 ## `mod/src/main/java/com/geoforge/mod/` — Mod side (Minecraft integration).

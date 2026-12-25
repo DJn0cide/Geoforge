@@ -5,6 +5,7 @@ import com.geoforge.core.model.WorldModel;
 import com.geoforge.mod.Geoforge;
 import com.geoforge.mod.api.GeoWeather;
 import com.geoforge.mod.client.GeoClientModel;
+import com.geoforge.mod.world.Geothermal;
 import net.minecraft.client.Minecraft;
 import net.vulkanmod.halcyon.api.WeatherSource;
 
@@ -16,6 +17,7 @@ public final class GeoWeatherSource implements WeatherSource {
     private static final boolean SAME = same();
 
     private volatile Weather weather;
+    private volatile WorldModel model;
 
     private static boolean same() {
         try {
@@ -35,6 +37,7 @@ public final class GeoWeatherSource implements WeatherSource {
         WorldModel m = SAME ? GeoClientModel.current() : null;      // null outside the overworld
         if (m == null) return false;
         weather = GeoWeather.of(m);
+        model = m;
         return true;
     }
 
@@ -44,5 +47,11 @@ public final class GeoWeatherSource implements WeatherSource {
     @Override
     public void fill(double seconds, double x0, double z0, double step, int across, float[] out) {
         weather.fill(seconds, x0, z0, step, across, out);
+    }
+
+    @Override
+    public double lava(double x, double z) {
+        int y = Geothermal.lavaY(model, (int) Math.floor(x), (int) Math.floor(z));
+        return y == Integer.MIN_VALUE ? Double.NaN : y;
     }
 }
