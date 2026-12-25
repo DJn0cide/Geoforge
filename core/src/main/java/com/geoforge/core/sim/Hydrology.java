@@ -108,15 +108,12 @@ public final class Hydrology {
             if (aEvap < cells.length) continue;                              // endorheic: shrunk by evaporation below
             if (cells.length <= cap) continue;
             // breach: target level = height of the cap-th lowest cell
-            int[] sorted = cells.clone();
             final int[] kk = key0;
-            Integer[] boxed = new Integer[sorted.length];
-            for (int q = 0; q < sorted.length; q++) boxed[q] = sorted[q];
-            java.util.Arrays.sort(boxed, (a, b) -> Integer.compare(kk[a], kk[b]));
+            int[] sorted = com.geoforge.core.math.Order.by(cells, c -> kk[c]);
             int keep = (int) Math.floor(cap);
-            int target = keep < 1 ? kk[boxed[0]] - 16 : Math.min(pf.fill[boxed[0]] - 16, kk[boxed[keep - 1]] + minDepthKey + 8);
+            int target = keep < 1 ? kk[sorted[0]] - 16 : Math.min(pf.fill[sorted[0]] - 16, kk[sorted[keep - 1]] + minDepthKey + 8);
             // carve along the drainage path from the lowest cell out through the spill until the terrain is lower
-            int c = boxed[0], cur = target, guard = 0, spillKey = pf.fill[boxed[0]];
+            int c = sorted[0], cur = target, guard = 0, spillKey = pf.fill[sorted[0]];
             while (c >= 0 && guard++ < 100000) {
                 if (key0[c] <= cur && pf.fill[c] < spillKey) break;      // past the spill, terrain already lower
                 key0[c] = Math.min(key0[c], cur);
@@ -167,10 +164,8 @@ public final class Hydrology {
             double hum = 0;
             for (int c : cells) hum += l0.humidity((c % w + 0.5) * cs, (c / w + 0.5) * cs);
             double cap = lakeCap(seed, cells, hum / cells.length, s.lakeDensity());
-            Integer[] boxed = new Integer[cells.length];
-            for (int q = 0; q < cells.length; q++) boxed[q] = cells[q];
             final short[] ee = e1;
-            java.util.Arrays.sort(boxed, (a, b) -> Integer.compare(ee[a], ee[b]));
+            int[] sorted = com.geoforge.core.math.Order.by(cells, c -> ee[c]);
             int wet;
             if (aEvap < 0.35 * cells.length) {
                 lakeFlags[l] = HydroL1.FLAG_SALT_FLAT;                      // playa: ephemeral water, salt crust
@@ -179,10 +174,10 @@ public final class Hydrology {
                 lakeFlags[l] = HydroL1.FLAG_SALT_LAKE;
                 wet = (int) Math.max(1, Math.min(2 * cap, Math.round(aEvap)));
             }
-            for (int q = wet; q < boxed.length; q++) dry.set(boxed[q]);
-            int lvl = ee[boxed[wet - 1]] + 1;
+            for (int q = wet; q < sorted.length; q++) dry.set(sorted[q]);
+            int lvl = ee[sorted[wet - 1]] + 1;
             lakeLevel[l] = Math.min(lakeLevel[l], lvl);
-            lakeDepth[l] = Math.max(1, lakeLevel[l] - ee[boxed[0]]);
+            lakeDepth[l] = Math.max(1, lakeLevel[l] - ee[sorted[0]]);
         }
         if (!dry.isEmpty()) {
             IntIntMap kept = new IntIntMap(Math.max(1024, n / 100));

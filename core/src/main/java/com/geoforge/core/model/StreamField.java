@@ -4,7 +4,6 @@ import com.geoforge.core.math.Hash;
 import com.geoforge.core.math.Noise;
 
 import java.util.Arrays;
-import java.util.PriorityQueue;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -203,29 +202,71 @@ public final class StreamField {
         return new Path(pi, pj, len, tarn);
     }
 
-    private record Node(double y, int order, int i, int j, Node from) { }
+    /** Places reached so far, by number in the order they were found; the open ones as a heap by height, then number. */
+    private static final class Front {
+        double[] y = new double[256];
+        int[] i = new int[256], j = new int[256], from = new int[256], heap = new int[256], seen = new int[1024];
+        int nodes, open;
+
+        /** False if it is known already. */
+        boolean see(int pi, int pj) {
+            int mask = seen.length - 1, at = slot(pi, pj, mask);
+            for (; seen[at] != 0; at = at + 1 & mask) if (i[seen[at] - 1] == pi && j[seen[at] - 1] == pj) return false;
+            if (nodes == y.length) {
+                int n = 2 * nodes;
+                y = Arrays.copyOf(y, n); i = Arrays.copyOf(i, n); j = Arrays.copyOf(j, n); from = Arrays.copyOf(from, n); heap = Arrays.copyOf(heap, n);
+                seen = new int[4 * n];
+                mask = seen.length - 1;
+                for (int q = 0; q < nodes; q++) { at = slot(i[q], j[q], mask); while (seen[at] != 0) at = at + 1 & mask; seen[at] = q + 1; }
+                at = slot(pi, pj, mask);
+                while (seen[at] != 0) at = at + 1 & mask;
+            }
+            i[nodes] = pi; j[nodes] = pj;
+            seen[at] = ++nodes;
+            return true;
+        }
+        private static int slot(int i, int j, int mask) { int h = i * 0x9E3779B9 + j * 0x85EBCA6B; return (h ^ h >>> 15) & mask; }
+
+        /** Opens the place seen last. */
+        void open(double height, int parent) {
+            int n = nodes - 1, at = open++;
+            y[n] = height; from[n] = parent;
+            for (int up; at > 0 && height < y[heap[up = at - 1 >> 1]]; at = up) heap[at] = heap[up];        // the newest number: never before an equal height
+            heap[at] = n;
+        }
+        int lowest() {
+            int top = heap[0], n = heap[--open], at = 0;
+            for (int c; (c = 2 * at + 1) < open; at = c) {
+                if (c + 1 < open && before(heap[c + 1], heap[c])) c++;
+                if (!before(heap[c], n)) break;
+                heap[at] = heap[c];
+            }
+            heap[at] = n;
+            return top;
+        }
+        private boolean before(int a, int b) { return y[a] != y[b] ? y[a] < y[b] : a < b; }
+    }
 
     /** Out of a hollow: the lowest way to lower ground or water. Depends on the hollow only. Number of points added, 0 if there is none. */
     private int spill(View v, int i0, int j0, double y0, int[] pi, int[] pj, int len) {
-        PriorityQueue<Node> open = new PriorityQueue<>((a, b) -> a.y != b.y ? Double.compare(a.y, b.y) : Integer.compare(a.order, b.order));
-        java.util.HashSet<Long> seen = new java.util.HashSet<>();
-        int order = 0;
-        open.add(new Node(y0, order++, i0, j0, null));
-        seen.add(key(i0, j0));
-        for (int pops = 0; pops < POPS && !open.isEmpty(); pops++) {
-            Node c = open.poll();
-            if (c.y > y0 + MAX_RIM) return 0;
-            if (c.from != null && (c.y < y0 || v.end(c.i, c.j) != DRY)) {
+        Front f = new Front();
+        f.see(i0, j0);
+        f.open(y0, -1);
+        for (int pops = 0; pops < POPS && f.open > 0; pops++) {
+            int c = f.lowest(), ci = f.i[c], cj = f.j[c];
+            double y = f.y[c];
+            if (y > y0 + MAX_RIM) return 0;
+            if (c != 0 && (y < y0 || v.end(ci, cj) != DRY)) {
                 int m = 0;
-                for (Node q = c; q.from != null; q = q.from) m++;
+                for (int q = c; q != 0; q = f.from[q]) m++;
                 if (len + m > 390) return 0;
                 int at = len + m;
-                for (Node q = c; q.from != null; q = q.from) { pi[--at] = q.i; pj[at] = q.j; }
+                for (int q = c; q != 0; q = f.from[q]) { pi[--at] = f.i[q]; pj[at] = f.j[q]; }
                 return m;
             }
             for (int o = 0; o < 8; o++) {
-                int i = c.i + DX[o], j = c.j + DZ[o];
-                if (!v.closed(i, j) && seen.add(key(i, j))) open.add(new Node(v.y(i, j), order++, i, j, c));
+                int i = ci + DX[o], j = cj + DZ[o];
+                if (!v.closed(i, j) && f.see(i, j)) f.open(v.y(i, j), c);
             }
         }
         return 0;

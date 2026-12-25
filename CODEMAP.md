@@ -287,6 +287,15 @@ Deterministic 2D gradient noise + helpers. Uses only +,-,*,/ and floor so result
 - L425 `cubic(p0, p1, p2, p3, t)` — Cubic (Catmull-Rom) interpolation.
 <!-- /auto -->
 
+### `core/src/main/java/com/geoforge/core/math/Order.java`
+Sorting whole numbers by a key without boxing them (`by`, `of`).
+<!-- auto -->
+- L7 class `Order` — Sorting whole numbers by a key without boxing them.
+- L8 `Order()`
+- L11 `by(ids, key)` — The entries of ids, by their key, smallest first.
+- L21 `of(v)` — The positions 0 to v.length - 1 by their value, smallest first.
+<!-- /auto -->
+
 ## `core/src/main/java/com/geoforge/core/model/` — **Runtime model:** L0 macro layers, L1 hydrology, L2 column sampler, biome classifier, geology.
 
 ### `core/src/main/java/com/geoforge/core/model/AirPhysics.java`
@@ -297,6 +306,8 @@ Formulas of moist air: dew point, relative humidity, the day's swing.
 - L12 `dewPoint(t, rh)` — The temperature at which air of this temperature and humidity begins to let its water go.
 - L18 `relative(t, dewPoint)` — Relative humidity of air of temperature t with this dew point.
 - L21 `daySwing(hour, humidity)` — What the hour (0 to 24, 6 = sunrise) adds to the day's mean temperature.
+- L25 `swing(humidity)` — How far that goes in air of this humidity, and how much of it at an hour: 1 when it is warmest, -1 when col...
+- L26 `dayWave(hour)`
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/BiomeClassifier.java`
@@ -666,32 +677,37 @@ Picks a default spawn: temperate, moderately humid lowland, far from the coast, 
 ### `core/src/main/java/com/geoforge/core/model/StreamField.java`
 Small mountain streams: springs, courses to the nearest river or lake or into a tarn (docs/files/ColumnSampler.md).
 <!-- auto -->
-- L16 class `StreamField` — Small mountain streams: springs in wet, hilly country whose water runs down the real terrain to the nearest...
-- L29 class `Course` — Where a stream goes, roughly: traced on the land before erosion, which is cheap.
-- L34 `Course(i, j)`
-- L39 `near(x0, z0, x1, z1)` — Whether the stream may come near these blocks.
-- L48 class `Stream` — From spring to mouth: points in game blocks, water level (blocks above the sea) and half-width at each.
-- L53 `Stream(n)`
-- L57 `stream(c)` — The stream of a course, on the eroded ground.
-- L62 `follow(c)`
-- L75 record `Path`
-- L77 class `Tile`
-- L85 `StreamField(model)`
-- L92 `key(a, b)`
-- L95 `course(ci, cj)` — The course from the spring of a cell, Course#NONE if it has none.
-- L105 `tile(ti, tj)`
-- L127 class `View` — the last tile looked at, per trace
-- L130 `look(i, j)`
-- L140 `closed(i, j)`
-- L141 `y(i, j)`
-- L142 `end(i, j)`
-- L143 `dist(i, j)`
-- L148 `trace(ci, cj)`
-- L177 `run(v, si, sj)` — Downhill from a spring to water or into a closed hollow; null if that is no mountain stream.
-- L206 record `Node`
-- L209 `spill(v, i0, j0, y0, pi, pj, len)` — Out of a hollow: the lowest way to lower ground or water.
-- L234 `shape(v, p)`
-- L278 `cut(a)` — Cuts the corners of a line (one coordinate of it), the ends stay.
+- L15 class `StreamField` — Small mountain streams: springs in wet, hilly country whose water runs down the real terrain to the nearest...
+- L28 class `Course` — Where a stream goes, roughly: traced on the land before erosion, which is cheap.
+- L33 `Course(i, j)`
+- L38 `near(x0, z0, x1, z1)` — Whether the stream may come near these blocks.
+- L47 class `Stream` — From spring to mouth: points in game blocks, water level (blocks above the sea) and half-width at each.
+- L52 `Stream(n)`
+- L56 `stream(c)` — The stream of a course, on the eroded ground.
+- L61 `follow(c)`
+- L74 record `Path`
+- L76 class `Tile`
+- L84 `StreamField(model)`
+- L91 `key(a, b)`
+- L94 `course(ci, cj)` — The course from the spring of a cell, Course#NONE if it has none.
+- L104 `tile(ti, tj)`
+- L126 class `View` — the last tile looked at, per trace
+- L129 `look(i, j)`
+- L139 `closed(i, j)`
+- L140 `y(i, j)`
+- L141 `end(i, j)`
+- L142 `dist(i, j)`
+- L147 `trace(ci, cj)`
+- L176 `run(v, si, sj)` — Downhill from a spring to water or into a closed hollow; null if that is no mountain stream.
+- L206 class `Front` — Places reached so far, by number in the order they were found; the open ones as a heap by height, then number.
+- L212 `see(pi, pj)` — False if it is known already.
+- L228 `slot(i, j, mask)`
+- L231 `open(height, parent)` — Opens the place seen last.
+- L237 `lowest()`
+- L247 `before(a, b)`
+- L251 `spill(v, i0, j0, y0, pi, pj, len)` — Out of a hollow: the lowest way to lower ground or water.
+- L275 `shape(v, p)`
+- L319 `cut(a)` — Cuts the corners of a line (one coordinate of it), the ends stay.
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/Weather.java`
@@ -700,13 +716,18 @@ The state of the air (22 values) at any place and time, a pure function. Doc: `W
 - L10 class `Weather` — The state of the air at any place and time: a pure function of the planet (its seed) and the clock, so the ...
 - L36 `Weather(model)`
 - L43 `seconds(dayTime)` — The weather's clock: real seconds at the world's normal pace since its day 0.
-- L46 `at(gx, gz, seconds, out, from)` — Writes #VALUES numbers from out[from] on.
-- L133 `aloft(climate, gx, gz, u, v, seconds, storm)`
-- L139 `fresh(x, z)` — Share of lake and wide river at a place on the map, from the grid of rivers, smooth between its cells.
-- L147 `cell(hy, i, j)`
-- L153 `clamp(x)`
-- L154 `clamp01(x)`
-- L155 `smoothstep(a, b, x)`
+- L46 class `Line` — What all places on one line from west to east share at one time, and the river cells last looked up: neighb...
+- L53 `Line(gz, seconds)`
+- L82 `cell(hy, i, j)` — Share of lake and wide river in a cell of the grid of rivers.
+- L92 `fresh(x, z)` — The same at a place on the map, smooth between the cells.
+- L103 `at(gx, gz, seconds, out, from)` — Writes #VALUES numbers from out[from] on.
+- L106 `fill(seconds, x0, z0, step, across, out)` — The same for a square of across x across places, step blocks apart, row by row from (x0, z0) on: cheaper th...
+- L111 `row(seconds, x0, gz, step, across, out, from)` — One such row.
+- L116 `at(line, gx, out, from)`
+- L191 `aloft(line, climate, gx, gz, storm)`
+- L196 `clamp(x)`
+- L197 `clamp01(x)`
+- L198 `smoothstep(a, b, x)`
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/WeatherPattern.java`
@@ -716,17 +737,21 @@ Drifting weather systems and cells from two noise maps; `rank` spreads them even
 - L20 `WeatherPattern(worldSeed)`
 - L35 `blend(systems, cells)`
 - L38 `systems(x, z, windX, windZ, seconds)` — Weather systems, 0 (settled) to 1 (the middle of a low).
-- L43 `cells(x, z, windX, windZ, seconds)` — Cells within them, 0 to 1; a little faster than the systems.
-- L49 `rank(systems, cells)` — Both together, evenly spread: a share p of all places and times lies below p.
-- L60 `stretch(sumOfTwo)` — The mean of two maps is flatter than one: contrast restored.
-- L63 class `Phase` — Per-time constants of the drifting layers (age, weight, offsets of both generations of the 4 layers).
-- L66 `Phase(seconds)`
-- L73 `phase(seconds)`
-- L100 `drifting(map, gx, gz, u, v, seconds, period, l...)` — A noise map drifting with the wind.
-- L114 `lookup(m, x, z)`
-- L129 `noiseMap(seed, baseCells)` — Tileable fractal value noise, N x N, with values spread evenly over 0..1 (rank-equalised), so a threshold o...
-- L155 `lattice(seed, oct, i, j)`
-- L159 `clamp01(x)`
+- L41 `cells(x, z, windX, windZ, seconds)` — Cells within them, 0 to 1; a little faster than the systems.
+- L44 `systems(windX, windZ, seconds)` — The same for many places with one wind at one time.
+- L45 `cells(windX, windZ, seconds)`
+- L48 `rank(systems, cells)` — Both together, evenly spread: a share p of all places and times lies below p.
+- L59 `stretch(sumOfTwo)` — The mean of two maps is flatter than one: contrast restored.
+- L62 class `Phase` — Per-time constants of the drifting layers (age, weight, offsets of both generations of the 4 layers).
+- L65 `Phase(seconds)`
+- L72 `phase(seconds)`
+- L99 class `Drift` — A noise map drifting with the wind, used twice.
+- L103 `Drift(map, u, v, p, period, layer)`
+- L116 `at(x, z)`
+- L127 `lookup(m, x, z)`
+- L142 `noiseMap(seed, baseCells)` — Tileable fractal value noise, N x N, with values spread evenly over 0..1 (rank-equalised), so a threshold o...
+- L165 `lattice(seed, oct, i, j)`
+- L169 `clamp01(x)`
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/WorldModel.java`
@@ -781,23 +806,23 @@ L1 hydrology: priority-flood depression filling, lakes at spill level, flow accu
 - L21 `run(l0, progress)`
 - L37 — drainage incision: route water over the raw surface, then cut each cell down in proportion to the area
 - L83 — lake budget. Real depressions are rarely brim-full: a lake only grows until evaporation from its surface
-- L275 `lakeCap(seed, cells, hum, density)`
-- L287 `evapRate(l0, x, z, elev)` — Evaporation from an open water surface per L1 cell, in the same units as #runoff.
-- L293 class `Lakes`
-- L297 `Lakes(n)`
-- L299 `cellsByLake(n)`
-- L312 `findLakes(l0, pf, e1, w, h, cs, minDepthKey)` — Connected depression cells deeper than the threshold, grouped into lakes at their spill level.
-- L355 `inflow(l0, pf, lk, acc, w, h, cs)` — Flow accumulation (runoff) and the inflow into each lake from outside it.
-- L372 `localMin(e, w, h, r)` — Minimum over a (2r+1)^2 window (separable, van Herk / Gil-Werman: O(n) per pass).
-- L382 `minLine(src, dst, off, stride, len, r, win)`
-- L400 `rangeMin(src, off, stride, lo, hi)`
-- L406 `runoff(l0, x, z)`
-- L410 `runoffRow(l0, rdir, acc, w, cs, j)`
-- L418 class `IntArr`
-- L421 `add(v)`
-- L422 `get(i)`
-- L423 `toArray()`
-- L427 `sea(key, w, h, cs)` — The sea on the L1 grid.
+- L270 `lakeCap(seed, cells, hum, density)`
+- L282 `evapRate(l0, x, z, elev)` — Evaporation from an open water surface per L1 cell, in the same units as #runoff.
+- L288 class `Lakes`
+- L292 `Lakes(n)`
+- L294 `cellsByLake(n)`
+- L307 `findLakes(l0, pf, e1, w, h, cs, minDepthKey)` — Connected depression cells deeper than the threshold, grouped into lakes at their spill level.
+- L350 `inflow(l0, pf, lk, acc, w, h, cs)` — Flow accumulation (runoff) and the inflow into each lake from outside it.
+- L367 `localMin(e, w, h, r)` — Minimum over a (2r+1)^2 window (separable, van Herk / Gil-Werman: O(n) per pass).
+- L377 `minLine(src, dst, off, stride, len, r, win)`
+- L395 `rangeMin(src, off, stride, lo, hi)`
+- L401 `runoff(l0, x, z)`
+- L405 `runoffRow(l0, rdir, acc, w, cs, j)`
+- L413 class `IntArr`
+- L416 `add(v)`
+- L417 `get(i)`
+- L418 `toArray()`
+- L422 `sea(key, w, h, cs)` — The sea on the L1 grid.
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/sim/L0Sim.java`
@@ -1180,10 +1205,10 @@ Weather as see-through colours over the world map.
 - L11 `OFF("off")`
 - L14 `WeatherLayer(title)`
 - L19 `render(m, weather, w, h, ccx, ccz, sc, seconds)` — w x h pixels around ccx, ccz (map coordinates), sc map blocks each.
-- L41 `color(v)`
-- L56 `arrow(px, w, h, x, y, wx, wz)`
-- L66 `dot(px, w, h, x, y)`
-- L71 `mix(a, b, t)`
+- L44 `color(v)`
+- L59 `arrow(px, w, h, x, y, wx, wz)`
+- L69 `dot(px, w, h, x, y)`
+- L74 `mix(a, b, t)`
 <!-- /auto -->
 
 ## `mod/src/client/java/com/geoforge/mod/client/season/`

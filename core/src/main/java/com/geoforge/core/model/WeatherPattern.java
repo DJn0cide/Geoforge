@@ -156,10 +156,7 @@ public final class WeatherPattern {
             }
         }
         // rank-equalise to a uniform 0..1 distribution
-        Integer[] idx = new Integer[N * N];
-        for (int i = 0; i < idx.length; i++) idx[i] = i;
-        final float[] src = out;
-        java.util.Arrays.sort(idx, (p, q) -> Float.compare(src[p], src[q]));
+        int[] idx = com.geoforge.core.math.Order.of(out);
         float[] eq = new float[N * N];
         for (int r = 0; r < idx.length; r++) eq[idx[r]] = (r + 0.5f) / idx.length;
         return eq;
