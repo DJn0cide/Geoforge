@@ -1,0 +1,230 @@
+package com.geoforge.core;
+
+import com.geoforge.core.math.Hash;
+import com.geoforge.core.model.AirPhysics;
+import com.geoforge.core.model.Weather;
+import com.geoforge.core.model.WorldModel;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import static com.geoforge.core.model.Weather.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The conditions follow the climate, never rain from open sky, and never jump. */
+class WeatherTest {
+    static WorldModel model;
+    static Weather weather;
+    /** From the least to the most a value can be: changes are measured against it. */
+    static final float[] RANGE = new float[VALUES];
+
+    @BeforeAll
+    static void build() {
+        model = WorldModel.build(GeoSettings.defaults(424242L).withMapSize(1_600_000, 800_000), null);
+        weather = new Weather(model);
+        java.util.Arrays.fill(RANGE, 1);
+        RANGE[TEMPERATURE] = RANGE[DEW_POINT] = 60;
+        RANGE[RISING] = 2;
+        RANGE[LID_HEIGHT] = 2000;
+        for (int i = WIND_X; i <= CARRY_HIGH_Z; i++) RANGE[i] = 30;
+        RANGE[GROUND] = 1000;
+    }
+
+    /** A random place of the planet, in game blocks; land only when asked. */
+    private static double[] place(Hash.Rng r, boolean land) {
+        while (true) {
+            double mx = r.range(0, model.settings.mapWidth()), mz = r.range(0.03, 0.97) * model.settings.mapHeight();
+            if (!land || model.l0.elevation(mx, mz) > 5) return new double[]{(mx - model.spawnX) / model.hScale(), (mz - model.spawnZ) / model.hScale()};
+        }
+    }
+    private static double climateHumidity(double[] p) { return model.l0.humidity(model.toMapX(p[0]), model.toMapZ(p[1])); }
+    private static float[] at(double[] p, double seconds) { float[] v = new float[VALUES]; weather.at(p[0], p[1], seconds, v, 0); return v; }
+
+    @Test
+    void rainOnlyUnderClosedDeck() {
+        Hash.Rng r = new Hash.Rng(3);
+        int wet = 0;
+        for (int k = 0; k < 200_000; k++) {
+            float[] v = at(place(r, false), r.range(0, 1e7));
+            if (v[RAIN] <= 0) continue;
+            wet++;
+            assertEquals(1f, v[HUMIDITY_LOW], "rain from open sky");
+            assertTrue(v[RISING] >= 0.2f - 1e-6f, "rain from sinking air: " + v[RISING]);
+        }
+        assertTrue(wet > 10_000);
+    }
+
+    @Test
+    void sharesByClimate() {
+        Hash.Rng r = new Hash.Rng(5);
+        int[] all = new int[3], wet = new int[3], storm = new int[3];
+        for (int k = 0; k < 120_000; k++) {
+            double[] p = place(r, true);
+            double h = climateHumidity(p);
+            int c = h < 0.2 ? 0 : h < 0.6 ? 1 : 2;
+            float[] v = at(p, r.range(0, 1e7));
+            all[c]++;
+            if (v[RAIN] > 0) wet[c]++;
+            if (v[STORM] > 0.5) storm[c]++;
+        }
+        String[] names = {"dry", "temperate", "humid"};
+        double[] s = new double[3];
+        for (int c = 0; c < 3; c++) {
+            s[c] = wet[c] / (double) all[c];
+            System.out.printf("%-9s %6d places, rain %.3f, storm %.4f%n", names[c], all[c], s[c], storm[c] / (double) all[c]);
+        }
+        assertTrue(s[0] < 0.06, "dry: " + s[0]);
+        assertTrue(s[1] > 0.08 && s[1] < 0.28, "temperate: " + s[1]);
+        assertTrue(s[2] > 0.25 && s[2] < 0.55, "humid: " + s[2]);
+    }
+
+    @Test
+    void stormsNeedHeatAndDamp() {
+        Hash.Rng r = new Hash.Rng(9);
+        int storms = 0;
+        for (int k = 0; k < 200_000; k++) {
+            float[] v = at(place(r, false), r.range(0, 1e7));
+            if (v[STORM] <= 0.5) continue;
+            storms++;
+            assertTrue(v[DEW_POINT] >= 8, "a storm at dew point " + v[DEW_POINT]);
+        }
+        assertTrue(storms > 200, "storms: " + storms);
+    }
+
+    @Test
+    void smoothInTime() {
+        Hash.Rng r = new Hash.Rng(11);
+        float[] second = new float[VALUES], hundredth = new float[VALUES];
+        for (int k = 0; k < 2000; k++) {
+            double[] p = place(r, false);
+            double t = r.range(0, 1e6);
+            widest(at(p, t), at(p, t + 1), second);
+            widest(at(p, t), at(p, t + 0.01), hundredth);
+        }
+        System.out.println("most in 1 s: " + java.util.Arrays.toString(second));
+        for (int i = 0; i < VALUES; i++) {
+            assertTrue(second[i] < 0.02, "value " + i + " in 1 s: " + second[i]);
+            assertTrue(hundredth[i] < Math.max(second[i] / 20, 1e-5), "value " + i + " jumps: " + hundredth[i] + " in 0.01 s, " + second[i] + " in 1 s");
+        }
+    }
+
+    @Test
+    void smoothInPlace() {
+        Hash.Rng r = new Hash.Rng(13);
+        float[] block = new float[VALUES];
+        for (int k = 0; k < 20_000; k++) {
+            double[] p = place(r, false);
+            double t = r.range(0, 1e6);
+            widest(at(p, t), at(new double[]{p[0] + 1, p[1]}, t), block);
+            widest(at(p, t), at(new double[]{p[0], p[1] + 1}, t), block);
+        }
+        System.out.println("most over a block: " + java.util.Arrays.toString(block));
+        for (int i = 0; i < VALUES; i++) assertTrue(block[i] < 0.01, "value " + i + " over one block: " + block[i]);
+    }
+
+    private static void widest(float[] a, float[] b, float[] most) {
+        for (int i = 0; i < VALUES; i++) most[i] = Math.max(most[i], Math.abs(a[i] - b[i]) / RANGE[i]);
+    }
+
+    /** The same climate humidity on both sides of the ridge line, so only the wind's side counts. */
+    @Test
+    void windwardIsWetter() {
+        Hash.Rng r = new Hash.Rng(17);
+        double[] rain = new double[2];
+        int[] n = new int[2];
+        for (int k = 0; k < 60_000; k++) {
+            double[] p = place(r, true);
+            double h = climateHumidity(p);
+            if (h < 0.3 || h > 0.6) continue;
+            double t = r.range(0, 1e7);
+            float[] v = at(p, t);
+            double w = Math.hypot(v[CARRY_X], v[CARRY_Z]);
+            if (w < 2) continue;
+            double ux = v[CARRY_X] / w * 3000, uz = v[CARRY_Z] / w * 3000;
+            double rise = height(p[0] + ux, p[1] + uz) - height(p[0] - ux, p[1] - uz);
+            if (Math.abs(rise) < 80) continue;
+            int side = rise > 0 ? 0 : 1;
+            n[side]++;
+            if (v[RAIN] > 0) rain[side]++;
+        }
+        assertTrue(n[0] > 200 && n[1] > 200, n[0] + " and " + n[1]);
+        double windward = rain[0] / n[0], lee = rain[1] / n[1];
+        assertTrue(windward > 1.3 * lee, "windward " + windward + ", lee " + lee);
+    }
+    private static double height(double x, double z) { return Math.max(0, model.l0.elevation(model.toMapX(x), model.toMapZ(z))); }
+
+    @Test
+    void seaBreeze() {
+        Hash.Rng r = new Hash.Rng(19);
+        int coasts = 0;
+        double day = 0, night = 0;
+        for (int k = 0; k < 200_000 && coasts < 300; k++) {
+            double[] p = place(r, false);
+            if (model.l0.elevation(model.toMapX(p[0] + 1500), model.toMapZ(p[1])) < 20 || model.l0.elevation(model.toMapX(p[0] - 1500), model.toMapZ(p[1])) > -20) continue;
+            coasts++;                       // land to the east
+            double t0 = 1440.0 * r.nextInt(5000);        // 6 o'clock; a day of 24 minutes has 1440 s
+            float[] a = at(p, t0 + 9 * 60), b = at(p, t0 + 21 * 60);
+            day += a[WIND_X] - a[CARRY_X];
+            night += b[WIND_X] - b[CARRY_X];
+        }
+        assertTrue(coasts >= 100, "coasts: " + coasts);
+        assertTrue(day / coasts > night / coasts + 3, "towards land by day " + day / coasts + ", at night " + night / coasts);
+    }
+
+    @Test
+    void nightsAreDamp() {
+        Hash.Rng r = new Hash.Rng(23);
+        int n = 0, damper = 0;
+        while (n < 3000) {
+            double[] p = place(r, true);
+            double t0 = 1440.0 * r.nextInt(5000);
+            float[] a = at(p, t0 + 9 * 60), b = at(p, t0 + 23 * 60);        // 15 and 5 o'clock
+            if (a[RAIN] > 0 || b[RAIN] > 0) continue;
+            n++;
+            if (AirPhysics.relative(b[TEMPERATURE], b[DEW_POINT]) > AirPhysics.relative(a[TEMPERATURE], a[DEW_POINT])) damper++;
+        }
+        assertTrue(damper > 0.95 * n, damper + " of " + n);
+    }
+
+    @Test
+    void offTheMap() {
+        double far = 10.0 * model.settings.mapWidth();
+        for (double x : new double[]{-far, 0, far}) for (double z : new double[]{-far, 0, far}) for (double t : new double[]{0, 1e5, 1e9, -5000}) {
+            float[] v = at(new double[]{x, z}, t);
+            for (int i = 0; i < VALUES; i++) assertTrue(Float.isFinite(v[i]), "value " + i + " at " + x + " " + z);
+            assertTrue(v[DEW_POINT] <= v[TEMPERATURE] + 1e-4);
+        }
+    }
+
+    @Test
+    void sameEverywhere() {
+        Weather other = new Weather(model);
+        for (int k = 0; k < 200; k++) {
+            float[] v = new float[VALUES + 3];
+            other.at(k * 977.0, -k * 431.0, k * 1234.5, v, 3);
+            assertEquals(java.util.Arrays.toString(at(new double[]{k * 977.0, -k * 431.0}, k * 1234.5)), java.util.Arrays.toString(java.util.Arrays.copyOfRange(v, 3, VALUES + 3)));
+        }
+    }
+
+    /** One second of a day of 24 minutes is 16.7 steps of the day time; longer days take more seconds for the same steps. */
+    @Test
+    void clock() {
+        assertEquals(1440, weather.seconds(24000), 1e-9);
+    }
+
+    @Test
+    void speed() {
+        int across = 64;
+        float[] out = new float[VALUES * across * across * 3];
+        double best = 1e9;
+        for (int run = 0; run < 40; run++) {
+            long t0 = System.nanoTime();
+            int at = 0;
+            for (double step : new double[]{256, 1024, 4096}) for (int z = 0; z < across; z++) for (int x = 0; x < across; x++, at += VALUES)
+                weather.at((x - 32) * step, (z - 32) * step, 1e5 + run * 10, out, at);
+            best = Math.min(best, (System.nanoTime() - t0) * 1e-3 / (3 * across * across));
+        }
+        System.out.printf("conditions: %.3f us a point%n", best);
+        assertTrue(best < 5, best + " us a point");
+    }
+}
