@@ -23,5 +23,10 @@ public final class AirPhysics {
     }
     /** How far that goes in air of this humidity, and how much of it at an hour: 1 when it is warmest, -1 when coldest. */
     static double swing(double humidity) { return SWING + SWING_DRY * (1 - humidity); }
+    /** How far a clear night has cooled the ground, 0 to 1, by the hour (6 to 30): from sunset on, most at sunrise, gone when the sun has warmed the land. */
+    static double cooled(double hour) {
+        double h = hour < 14 ? hour + 24 : hour, on = Math.clamp((h - 18) / 11, 0, 1), off = Math.clamp((h - 30.5) / 4.5, 0, 1);
+        return on * on * (3 - 2 * on) * (1 - off * off * (3 - 2 * off));
+    }
     static double dayWave(double hour) { return Math.cos(2 * Math.PI * (hour - WARMEST_HOUR) / 24); }
 }

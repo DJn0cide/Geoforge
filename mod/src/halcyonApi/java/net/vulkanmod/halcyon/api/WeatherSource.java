@@ -22,7 +22,9 @@ public interface WeatherSource {
     int RAIN = 18, GROUND = 19, WATER = 20, PLANTS = 21;
     /** Height of the low land for some kilometres around, y: clouds hang over it, so mountains reach through them. */
     int LOWLAND = 22;
-    int VALUES = 23;
+    /** Of open water, degC; by how many degC air that cooled at the ground and ran into hollows is colder than TEMPERATURE. */
+    int WATER_TEMPERATURE = 23, CHILL = 24;
+    int VALUES = 25;
 
     /** Can this world be asked now? Render thread. */
     boolean ready();

@@ -22,13 +22,18 @@ public final class Weather {
             /** height the temperature is meant for, y: the mean of the land around; 0.052 degC colder per block above it */ GROUND = 19,
             /** share of open water around, 0 to 1 */ WATER = 20,
             /** how much of the land plants cover, 0 to 1 */ PLANTS = 21,
-            /** height of the low land within 8,000 blocks, y: clouds hang over it, so mountains reach through them */ LOWLAND = 22;
-    public static final int VALUES = 23;
+            /** height of the low land within 8,000 blocks, y: clouds hang over it, so mountains reach through them */ LOWLAND = 22,
+            /** degC of open water: it hardly notices the day */ WATER_TEMPERATURE = 23,
+            /** degC by which air that cooled at the ground and ran into hollows is colder than TEMPERATURE: clear, calm nights until the sun has warmed the land */ CHILL = 24;
+    public static final int VALUES = 25;
 
     /** Half the way over which slopes and coasts are felt, blocks. */
     private static final double SLOPE = 3000, COAST = 1000;
     /** Damp air of a front arrives high up first: how far it leans forward, blocks. */
     private static final double LEAN_MID = 5000, LEAN_HIGH = 12_000;
+
+    /** degC between a hollow and the air above it at the end of a clear, still night. */
+    private static final double MOST_CHILL = 6;
 
     private final WorldModel model;
     private final WeatherPattern pattern;
@@ -45,7 +50,7 @@ public final class Weather {
 
     /** What all places on one line from west to east share at one time, and the river cells last looked up: neighbours need the same ones. Of one thread. */
     private final class Line {
-        final double gz, z, warm, a, u, v, high, ux, uz, tropics, polar, coast;
+        final double gz, z, warm, cooled, a, u, v, high, ux, uz, tropics, polar, coast;
         final long steps;
         final WeatherPattern.Drift systems, cells;
         final long[] at = new long[256];
@@ -58,6 +63,7 @@ public final class Weather {
             double t = seconds * stepsPerSecond, days = t / Calendar.DAY_TICKS;
             steps = (long) Math.floor(t);
             warm = AirPhysics.dayWave((days - Math.floor(days)) * 24 + 6);    // 1 at 15 o'clock, -1 at 3
+            cooled = AirPhysics.cooled((days - Math.floor(days)) * 24 + 6);
             double lat = model.l0.latitude(z), u, v;
             a = Math.abs(lat);
             // the steady wind of the latitude: trades, westerlies, polar easterlies, and the jet above them
@@ -188,6 +194,8 @@ public final class Weather {
         out[from + WATER] = (float) water;
         out[from + PLANTS] = (float) plants;
         out[from + LOWLAND] = (float) (ColumnSampler.SEA_Y + l0.lowland(x, z));
+        out[from + WATER_TEMPERATURE] = (float) (mean + 0.1 * AirPhysics.swing(climate) * warm);
+        out[from + CHILL] = (float) (MOST_CHILL * line.cooled * (1 - smoothstep(0.65, 1, low)) * (1 - smoothstep(6, 16, Math.sqrt(wx * wx + wz * wz))) * (1 - water));
     }
 
     private double aloft(Line line, double climate, double gx, double gz, double storm) {
