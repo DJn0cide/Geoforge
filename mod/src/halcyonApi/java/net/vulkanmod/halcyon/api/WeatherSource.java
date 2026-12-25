@@ -2,7 +2,7 @@ package net.vulkanmod.halcyon.api;
 
 /**
  * The state of the air in the world the player is in, from whoever knows it: entry point "halcyon:weather". It says how warm, damp and restless the air is; Halcyon decides what
- * that looks like. {@link #fill} is called on a worker thread and must give the same answer for the same question, always.
+ * that looks like. {@link #fill} is called on a worker thread, for a single point also on the render thread at the same time, and must give the same answer for the same question, always.
  * No Minecraft class here: other mods compile against a copy of this file.
  */
 public interface WeatherSource {
