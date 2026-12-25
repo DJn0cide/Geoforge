@@ -32,6 +32,7 @@ loom {
             if (project.hasProperty('structureChunks')) vmArg "-Dgeoforge.selftest.structureChunks=${project.property('structureChunks')}"
             if (project.hasProperty('noStructureGround')) vmArg '-Dgeoforge.structureGround=false'
             if (project.hasProperty('seasons')) vmArg '-Dgeoforge.selftest.seasons=true'
+            if (project.hasProperty('rain')) vmArg '-Dgeoforge.selftest.rain=true'
             if (project.hasProperty('seasonDay')) vmArg "-Dgeoforge.seasonDay=${project.property('seasonDay')}"
             if (project.hasProperty('survey')) vmArg "-Dgeoforge.selftest.survey=true"
             if (project.hasProperty('roads')) vmArg "-Dgeoforge.selftest.roads=true"

@@ -42,6 +42,28 @@ class WeatherTest {
     private static double climateHumidity(double[] p) { return model.l0.humidity(model.toMapX(p[0]), model.toMapZ(p[1])); }
     private static float[] at(double[] p, double seconds) { float[] v = new float[VALUES]; weather.at(p[0], p[1], seconds, v, 0); return v; }
 
+    /** The game asks by the block and often: a cell answers for all its blocks, for a while, with what the weather says at its middle. */
+    @Test
+    void rainCellsSayWhatTheWeatherSays() {
+        com.geoforge.core.model.RainCells cells = new com.geoforge.core.model.RainCells(weather);
+        Hash.Rng r = new Hash.Rng(9);
+        int wet = 0;
+        for (int i = 0; i < 400; i++) {
+            double[] p = place(r, true);
+            int x = (int) Math.floor(p[0]), z = (int) Math.floor(p[1]);
+            double s = r.range(0, 200_000), turn = Math.floor(s / 10) * 10;
+            int mx = Math.floorDiv(x, 64) * 64 + 32, mz = Math.floorDiv(z, 64) * 64 + 32;
+            float[] v = at(new double[]{mx, mz}, turn);
+            assertEquals(v[RAIN], cells.rain(x, z, s));
+            assertEquals(v[STORM], cells.storm(x, z, s));
+            assertEquals(v[RAIN], cells.rain(mx - 32, mz + 31, turn + 9.9), "the whole cell, the whole turn");
+            float later = at(new double[]{mx, mz}, turn + 1200)[RAIN];
+            assertEquals(later, cells.rain(x, z, turn + 1200), "asked anew when its turn is over");
+            if (v[RAIN] > 0.1) wet++;
+        }
+        assertTrue(wet > 8 && wet < 200, "rain at some places and not at most: " + wet);
+    }
+
     @Test
     void rainOnlyUnderClosedDeck() {
         Hash.Rng r = new Hash.Rng(3);

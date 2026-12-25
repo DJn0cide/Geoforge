@@ -49,11 +49,13 @@ public final class GeoCommands {
                 lid at %.0f m, strength %.2f
                 wind %.1f, %.1f; high up %.1f, %.1f blocks/s
                 carried by %.1f, %.1f; high up %.1f, %.1f blocks/s
-                water around %.0f %%, plants %.0f %%""", x, z, v[Weather.GROUND], v[Weather.TEMPERATURE], v[Weather.DEW_POINT],
+                water around %.0f %%, plants %.0f %%
+                raining here for the game: %s""", x, z, v[Weather.GROUND], v[Weather.TEMPERATURE], v[Weather.DEW_POINT],
                 100 * AirPhysics.relative(v[Weather.TEMPERATURE], v[Weather.DEW_POINT]), v[Weather.HUMIDITY_LOW], v[Weather.HUMIDITY_MID], v[Weather.HUMIDITY_HIGH],
                 v[Weather.RISING], v[Weather.INSTABILITY], v[Weather.STORM], v[Weather.RAIN], v[Weather.LID_HEIGHT], v[Weather.LID_STRENGTH],
                 v[Weather.WIND_X], v[Weather.WIND_Z], v[Weather.WIND_HIGH_X], v[Weather.WIND_HIGH_Z],
-                v[Weather.CARRY_X], v[Weather.CARRY_Z], v[Weather.CARRY_HIGH_X], v[Weather.CARRY_HIGH_Z], 100 * v[Weather.WATER], 100 * v[Weather.PLANTS]);
+                v[Weather.CARRY_X], v[Weather.CARRY_Z], v[Weather.CARRY_HIGH_X], v[Weather.CARRY_HIGH_Z], 100 * v[Weather.WATER], 100 * v[Weather.PLANTS],
+                level.isRainingAt(level.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, net.minecraft.core.BlockPos.containing(x, 0, z))) ? "yes" : "no");
     }
 
     public static void register(CommandDispatcher<CommandSourceStack> d) {

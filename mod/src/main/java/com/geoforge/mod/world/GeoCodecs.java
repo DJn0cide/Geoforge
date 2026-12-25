@@ -9,7 +9,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 public final class GeoCodecs {
     private GeoCodecs() {}
 
-    record MapSize(int width, int height, double horizontalScale, double worldScale, int dayMinutes, boolean seasons) {}
+    record MapSize(int width, int height, double horizontalScale, double worldScale, int dayMinutes, boolean seasons, boolean localWeather) {}
     record Spawn(int x, int z) {}
     record Resources(double ore, double geothermal) {}
 
@@ -20,7 +20,8 @@ public final class GeoCodecs {
             Codec.doubleRange(1, 20).optionalFieldOf("world_scale", GeoSettings.DEFAULT_WSCALE).forGetter(MapSize::worldScale),
             // here because the settings group below is at the codec's limit of 16 fields
             Codec.intRange(GeoSettings.MIN_DAY_MINUTES, GeoSettings.MAX_DAY_MINUTES).optionalFieldOf("day_minutes", GeoSettings.MIN_DAY_MINUTES).forGetter(MapSize::dayMinutes),
-            Codec.BOOL.optionalFieldOf("seasons", true).forGetter(MapSize::seasons)
+            Codec.BOOL.optionalFieldOf("seasons", true).forGetter(MapSize::seasons),
+            Codec.BOOL.optionalFieldOf("local_weather", true).forGetter(MapSize::localWeather)
     ).apply(i, MapSize::new));
 
     static final Codec<Spawn> SPAWN = RecordCodecBuilder.create(i -> i.group(
@@ -35,8 +36,8 @@ public final class GeoCodecs {
 
     public static final Codec<GeoSettings> SETTINGS = RecordCodecBuilder.create(i -> i.group(
             Codec.LONG.optionalFieldOf("seed", 0L).forGetter(GeoSettings::seed),
-            MAP_SIZE.optionalFieldOf("map", new MapSize(GeoSettings.DEFAULT_WIDTH, GeoSettings.DEFAULT_HEIGHT, GeoSettings.DEFAULT_HSCALE, GeoSettings.DEFAULT_WSCALE, GeoSettings.MIN_DAY_MINUTES, true))
-                    .forGetter(s -> new MapSize(s.mapWidth(), s.mapHeight(), s.horizontalScale(), s.worldScale(), s.dayMinutes(), s.seasons())),
+            MAP_SIZE.optionalFieldOf("map", new MapSize(GeoSettings.DEFAULT_WIDTH, GeoSettings.DEFAULT_HEIGHT, GeoSettings.DEFAULT_HSCALE, GeoSettings.DEFAULT_WSCALE, GeoSettings.MIN_DAY_MINUTES, true, true))
+                    .forGetter(s -> new MapSize(s.mapWidth(), s.mapHeight(), s.horizontalScale(), s.worldScale(), s.dayMinutes(), s.seasons(), s.localWeather())),
             Codec.doubleRange(0.05, 0.95).optionalFieldOf("land_fraction", 0.30).forGetter(GeoSettings::landFraction),
             Codec.intRange(4, 200).optionalFieldOf("plate_count", 7).forGetter(GeoSettings::plateCount),
             Codec.doubleRange(0.1, 3).optionalFieldOf("mountain_height", 1.0).forGetter(GeoSettings::mountainHeight),
@@ -55,7 +56,7 @@ public final class GeoCodecs {
     ).apply(i, (seed, map, land, plates, mh, ero, riv, lake, tOff, hOff, polar, layout, bsize, spacing, res, spawn) ->
             new GeoSettings(seed, map.width(), map.height(), land, plates, mh, ero, riv, lake, tOff, hOff, polar, layout,
                     bsize, spacing, res.ore(), res.geothermal(),
-                    spawn.map(Spawn::x).orElse(GeoSettings.AUTO), spawn.map(Spawn::z).orElse(GeoSettings.AUTO), map.horizontalScale(), map.worldScale(), map.dayMinutes(), map.seasons())));
+                    spawn.map(Spawn::x).orElse(GeoSettings.AUTO), spawn.map(Spawn::z).orElse(GeoSettings.AUTO), map.horizontalScale(), map.worldScale(), map.dayMinutes(), map.seasons(), map.localWeather())));
 
     public static final MapCodec<GeoSettings> SETTINGS_FIELD = SETTINGS.fieldOf("settings");
 }

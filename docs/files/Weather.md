@@ -1,6 +1,5 @@
 # Weather  (`core/model/Weather`, `WeatherPattern`, `AirPhysics`; `mod/api/GeoWeather`; client `screen/WeatherLayer`, `compat/halcyon/GeoWeatherSource`)
-Design: `docs/superpowers/specs/2026-12-25-weather-and-atmosphere-design.md`, built with Halcyon in steps W1 to W6. This is W1: the state of the air, shown and handed over. **It rains nowhere
-by it yet** (the game's own rain is untouched until W5).
+Design: `docs/superpowers/specs/2026-12-25-weather-and-atmosphere-design.md`, built with Halcyon in steps W1 to W6. Since W5 it rains by it (world setting "local weather", default on).
 
 ## `Weather.at(x, z, seconds, out, from)`
 - 26 numbers for a place (game blocks) and a time: a pure function of the planet and the clock. Server and clients agree without a message; nothing is saved. Any thread, no allocation.
@@ -20,6 +19,14 @@ by it yet** (the game's own rain is untouched until W5).
 - **Lava** for Halcyon's cave fog: `WeatherSource.lava`, from `Geothermal.lavaY`; not a value of the weather.
 - **Heaps belong to the day:** `RISING` follows the warmth of the land (up by day, down by night, nothing over water). `WeatherTest.skyByClimate` prints and bounds how much of the time the sky is clear, scattered, broken and closed: dry 72 / 14 / 6 / 8 %, temperate 43 / 22 / 13 / 22, humid 19 / 14 / 16 / 51. It copies the formula of Halcyon's `CloudModel`: change both.
 - Storms need a dew point of 8 degC or more, unstable air, and a cell within a low: 0.4 % of the time in temperate, 2 % in humid climates.
+
+## Rain in the game (W5): `core/model/RainCells`, `mod/world/LocalRain`, `client/LocalRainClient`
+- `RainCells`: rain and storm per cell of 64 x 64 blocks, asked once in 10 s. `LocalRain`: rain above 0.1 rains for the game, storm above 0.35 (and rain) thunders.
+- Mixins answer the game's questions place by place: `Level.isRainingAt`, snow and cauldrons (`tickPrecipitation`), lightning (`tickChunk`), fire, bees and hives.
+- The game never starts rain for the whole world (its delays are held at 12,000). `/weather rain|thunder|clear` still does: while it holds (also fading out), the game answers by itself; clients are told (`held_weather`), and `GeoWeatherSource` hands Halcyon the command's weather everywhere (`hold`: a closed wet deck and storms, or none).
+- Client: the game's rain and thunder level follows the air over the camera (sounds, splashes, dimming); Halcyon draws its own rain from the weather.
+- `/geoforge weather` says whether it rains there for the game.
+- Server check: `./gradlew :mod:runServer -Pselftest=1,0,0 -Prain` (`RainCheck`): farmland wet under rain, drying under a dry sky, thunder over a storm, a command takes over, cost per tick.
 
 ## `WeatherPattern`
 Two tileable noise maps from the seed (systems 160,000 blocks a repeat, cells 24,000), each used twice, carried by the wind; a pattern lives 40 minutes and fades into the next.

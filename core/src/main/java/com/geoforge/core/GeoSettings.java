@@ -34,7 +34,9 @@ public record GeoSettings(
         /** Real minutes a full day and night last (vanilla: 20). Only the clock's speed: in no hash, the terrain is the same. */
         int dayMinutes,
         /** Whether the temperature follows the year ({@link com.geoforge.core.model.Calendar}). In no hash: worldgen uses the yearly mean. */
-        boolean seasons
+        boolean seasons,
+        /** Whether it rains where the air is wet enough ({@link com.geoforge.core.model.Weather}), not everywhere at once. In no hash: nothing generated changes. */
+        boolean localWeather
 ) {
     public static final double DEFAULT_HSCALE = 1.0;
     /** Structure spacing multiplier (x the per-category multipliers): a planet-sized world is far less crowded than vanilla. */
@@ -51,43 +53,49 @@ public record GeoSettings(
 
     public static GeoSettings defaults(long seed) {
         return new GeoSettings(seed, DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.30, 7, 1.0, 1.0, 1.0, 1.0,
-                0.0, 0.0, 1.0, -1, 12_000, DEFAULT_SPACING, 1.0, 1.0, AUTO, AUTO, DEFAULT_HSCALE, DEFAULT_WSCALE, MIN_DAY_MINUTES, true);
+                0.0, 0.0, 1.0, -1, 12_000, DEFAULT_SPACING, 1.0, 1.0, AUTO, AUTO, DEFAULT_HSCALE, DEFAULT_WSCALE, MIN_DAY_MINUTES, true, true);
     }
 
     public GeoSettings withSeed(long s) {
         return new GeoSettings(s, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, dayMinutes, seasons);
+                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, dayMinutes, seasons, localWeather);
     }
 
     public GeoSettings withSpawn(int x, int z) {
         return new GeoSettings(seed, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, x, z, horizontalScale, worldScale, dayMinutes, seasons);
+                oreStrength, geothermalStrength, x, z, horizontalScale, worldScale, dayMinutes, seasons, localWeather);
     }
 
     public GeoSettings withHorizontalScale(double hs) {
         return new GeoSettings(seed, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, spawnX, spawnZ, hs, worldScale, dayMinutes, seasons);
+                oreStrength, geothermalStrength, spawnX, spawnZ, hs, worldScale, dayMinutes, seasons, localWeather);
     }
 
     public GeoSettings withWorldScale(double ws) {
         return new GeoSettings(seed, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, ws, dayMinutes, seasons);
+                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, ws, dayMinutes, seasons, localWeather);
     }
 
     public GeoSettings withDayMinutes(int minutes) {
         return new GeoSettings(seed, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, minutes, seasons);
+                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, minutes, seasons, localWeather);
     }
 
     public GeoSettings withSeasons(boolean on) {
         return new GeoSettings(seed, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, dayMinutes, on);
+                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, dayMinutes, on, localWeather);
+    }
+
+    public GeoSettings withLocalWeather(boolean on) {
+        return new GeoSettings(seed, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
+                lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
+                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, dayMinutes, seasons, on);
     }
 
     /** How many game ticks a day of that many minutes takes. */
@@ -105,7 +113,7 @@ public record GeoSettings(
     public GeoSettings withMapSize(int w, int h) {
         return new GeoSettings(seed, w, h, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, dayMinutes, seasons);
+                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, dayMinutes, seasons, localWeather);
     }
 
     /** Hash of everything that affects the macro simulation (spawn excluded: it only translates). */

@@ -4,6 +4,7 @@
   "package": "com.geoforge.mod.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "LocalRainMixin", "ServerRainMixin", "FireRainMixin", "BeeRainMixin", "HiveRainMixin",
     "AbsoluteAnchorMixin",
     "AboveBottomAnchorMixin",
     "BelowTopAnchorMixin",

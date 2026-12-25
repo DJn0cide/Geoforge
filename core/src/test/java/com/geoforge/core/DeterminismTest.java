@@ -150,6 +150,16 @@ class DeterminismTest {
 
     /** Seasons are on by default, change nothing in the terrain, and are passed on by every change of another setting. */
     @Test
+    void localWeatherSetting() {
+        GeoSettings s = GeoSettings.defaults(7);
+        GeoSettings o = s.withLocalWeather(false);
+        assertEquals(true, s.localWeather());
+        assertEquals(false, o.localWeather());
+        assertEquals(false, o.withSeed(8).withSeasons(false).withDayMinutes(30).localWeather());
+        assertEquals(s.macroHash(), o.macroHash());
+    }
+
+    @Test
     void seasonsSetting() {
         GeoSettings s = small(), off = s.withSeasons(false);
         assertEquals(true, s.seasons());

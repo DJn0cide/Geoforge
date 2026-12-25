@@ -838,6 +838,7 @@ public final class SelfTest {
     public static void run(MinecraftServer server) {
         if (Boolean.getBoolean("geoforge.selftest.dhbench")) { dhBench(server); server.halt(false); return; }
         if (Boolean.getBoolean("geoforge.selftest.seasons")) { SeasonCheck.run(server); server.halt(false); return; }
+        if (Boolean.getBoolean("geoforge.selftest.rain")) { RainCheck.run(server); server.halt(false); return; }
         String travelProp = System.getProperty("geoforge.selftest.travel");
         if (travelProp != null && !travelProp.isEmpty()) {
             travel(server, travelProp, Integer.getInteger("geoforge.selftest.radius", 8));

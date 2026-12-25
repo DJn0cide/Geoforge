@@ -3,6 +3,7 @@ package com.geoforge.mod.net;
 import com.geoforge.core.GeoSettings;
 import com.geoforge.mod.Geoforge;
 import com.geoforge.mod.world.GeoChunkGenerator;
+import com.geoforge.mod.world.LocalRain;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -28,6 +29,19 @@ public final class GeoNetwork {
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    /** Whether a command holds the weather in a world with local weather, and then what it says: the client stops asking the air. */
+    public record HeldWeather(boolean held, float rain, float thunder) implements CustomPacketPayload {
+        public static final Type<HeldWeather> TYPE = new Type<>(Geoforge.id("held_weather"));
+        public static final StreamCodec<FriendlyByteBuf, HeldWeather> CODEC = StreamCodec.of((buf, p) -> { buf.writeBoolean(p.held); buf.writeFloat(p.rain); buf.writeFloat(p.thunder); },
+                buf -> new HeldWeather(buf.readBoolean(), buf.readFloat(), buf.readFloat()));
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    public static void sendWeather(ServerPlayer player, ServerLevel level) {
+        if (ServerPlayNetworking.canSend(player, HeldWeather.TYPE))
+            ServerPlayNetworking.send(player, new HeldWeather(LocalRain.held(level), level.getRainLevel(1), level.getThunderLevel(1)));
+    }
+
     public record Teleport(int x, int z) implements CustomPacketPayload {
         public static final Type<Teleport> TYPE = new Type<>(Geoforge.id("teleport"));
         public static final StreamCodec<FriendlyByteBuf, Teleport> CODEC = StreamCodec.of((buf, p) -> { buf.writeVarInt(p.x); buf.writeVarInt(p.z); },
@@ -37,11 +51,13 @@ public final class GeoNetwork {
 
     public static void init() {
         PayloadTypeRegistry.playS2C().register(WorldInfo.TYPE, WorldInfo.CODEC);
+        PayloadTypeRegistry.playS2C().register(HeldWeather.TYPE, HeldWeather.CODEC);
         PayloadTypeRegistry.playC2S().register(Teleport.TYPE, Teleport.CODEC);
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             GeoChunkGenerator gen = Geoforge.overworldGenerator(server);
             if (gen != null && ServerPlayNetworking.canSend(handler.player, WorldInfo.TYPE))
                 ServerPlayNetworking.send(handler.player, new WorldInfo(gen.effectiveSettings()));
+            if (gen != null) sendWeather(handler.player, server.overworld());
         });
         ServerPlayNetworking.registerGlobalReceiver(Teleport.TYPE, (p, ctx) -> ctx.server().execute(() -> teleport(ctx.player(), p.x, p.z)));
     }
@@ -63,12 +79,12 @@ public final class GeoNetwork {
         b.writeDouble(s.landFraction()); b.writeVarInt(s.plateCount()); b.writeDouble(s.mountainHeight()); b.writeDouble(s.erosion());
         b.writeDouble(s.riverDensity()); b.writeDouble(s.lakeDensity()); b.writeDouble(s.temperatureOffset()); b.writeDouble(s.humidityOffset());
         b.writeDouble(s.polarExtent()); b.writeInt(s.polarLayout()); b.writeVarInt(s.biomeSize()); b.writeDouble(s.structureSpacing());
-        b.writeDouble(s.oreStrength()); b.writeDouble(s.geothermalStrength()); b.writeInt(s.spawnX()); b.writeInt(s.spawnZ()); b.writeDouble(s.horizontalScale()); b.writeDouble(s.worldScale()); b.writeVarInt(s.dayMinutes()); b.writeBoolean(s.seasons());
+        b.writeDouble(s.oreStrength()); b.writeDouble(s.geothermalStrength()); b.writeInt(s.spawnX()); b.writeInt(s.spawnZ()); b.writeDouble(s.horizontalScale()); b.writeDouble(s.worldScale()); b.writeVarInt(s.dayMinutes()); b.writeBoolean(s.seasons()); b.writeBoolean(s.localWeather());
     }
 
     static GeoSettings readSettings(FriendlyByteBuf b) {
         return new GeoSettings(b.readLong(), b.readVarInt(), b.readVarInt(), b.readDouble(), b.readVarInt(), b.readDouble(), b.readDouble(),
                 b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readInt(), b.readVarInt(), b.readDouble(),
-                b.readDouble(), b.readDouble(), b.readInt(), b.readInt(), b.readDouble(), b.readDouble(), b.readVarInt(), b.readBoolean());
+                b.readDouble(), b.readDouble(), b.readInt(), b.readInt(), b.readDouble(), b.readDouble(), b.readVarInt(), b.readBoolean(), b.readBoolean());
     }
 }

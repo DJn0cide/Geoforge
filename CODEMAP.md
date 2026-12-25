@@ -62,19 +62,20 @@ Root build: Java 21 toolchain/compile settings shared by `core` and `mod`.
 All world-generation settings. Immutable; part of the world's identity (see #hash()). Coordinates: X = east-west, Z = north-south, map origin (0,0) = north-west corner, equator at mapHeight/2. Game coordinate = map coordinate - spawn.
 <!-- auto -->
 - L10 record `GeoSettings` — All world-generation settings.
-- L52 `defaults(seed)`
-- L57 `withSeed(s)`
-- L63 `withSpawn(x, z)`
-- L69 `withHorizontalScale(hs)`
-- L75 `withWorldScale(ws)`
-- L81 `withDayMinutes(minutes)`
-- L87 `withSeasons(on)`
-- L94 `dayLength(dayMinutes)` — How many game ticks a day of that many minutes takes.
-- L100 `dayTicks(gameTime, dayMinutes)` — Whether the time of day moves on in this game tick.
-- L105 `withMapSize(w, h)`
-- L112 `macroHash()` — Hash of everything that affects the macro simulation (spawn excluded: it only translates).
-- L132 `hash()` — Hash of all settings (world identity).
-- L145 `effectivePolarLayout()` — Polar layout actually used: 0 = south continent + north ocean (Earth), 1 = mirrored, 2 = both oceans, 3 = b...
+- L54 `defaults(seed)`
+- L59 `withSeed(s)`
+- L65 `withSpawn(x, z)`
+- L71 `withHorizontalScale(hs)`
+- L77 `withWorldScale(ws)`
+- L83 `withDayMinutes(minutes)`
+- L89 `withSeasons(on)`
+- L95 `withLocalWeather(on)`
+- L102 `dayLength(dayMinutes)` — How many game ticks a day of that many minutes takes.
+- L108 `dayTicks(gameTime, dayMinutes)` — Whether the time of day moves on in this game tick.
+- L113 `withMapSize(w, h)`
+- L120 `macroHash()` — Hash of everything that affects the macro simulation (spawn excluded: it only translates).
+- L140 `hash()` — Hash of all settings (world identity).
+- L153 `effectivePolarLayout()` — Polar layout actually used: 0 = south continent + north ocean (Earth), 1 = mirrored, 2 = both oceans, 3 = b...
 <!-- /auto -->
 
 ## `core/src/main/java/com/geoforge/core/cli/` — Dev command-line tools (map PNGs, probes, censuses) run via `./gradlew :core:run` or the classes' mains.
@@ -672,6 +673,17 @@ Yellow, orange and grey of plants from the temperature of a place, and how they 
 - L81 `code(v)`
 <!-- /auto -->
 
+### `core/src/main/java/com/geoforge/core/model/RainCells.java`
+Rain and storm per cell of 64 x 64 blocks, asked of the weather once in 10 s; any thread.
+<!-- auto -->
+- L9 class `RainCells` — Rain and storm of each cell of 64 x 64 blocks as the weather says them for its middle, asked once in #RENEW...
+- L14 record `Cell`
+- L19 `RainCells(weather)`
+- L22 `rain(blockX, blockZ, seconds)` — How hard it rains or snows at a block, 0 to 1.
+- L25 `storm(blockX, blockZ, seconds)` — How much of a thunderstorm stands over a block, 0 to 1.
+- L27 `cell(blockX, blockZ, seconds)`
+<!-- /auto -->
+
 ### `core/src/main/java/com/geoforge/core/model/SectionColours.java`
 What each chunk section's plants were last built with, and which must be built again when the season moves on.
 <!-- auto -->
@@ -950,7 +962,8 @@ Golden-hash regression: the macro model and sampled terrain must be bit-identica
 - L103 `theSeaHasNoDryShafts()` — Big rivers run on under the sea; a cut-off loop there may not push the sea aside (dry shafts down to the se...
 - L120 `hornCountry()` — Horn country and its peaks (v15): present, the same on every run, and the same whatever grid samples them.
 - L146 `settingsHashStable()`
-- L153 `seasonsSetting()` — Seasons are on by default, change nothing in the terrain, and are passed on by every change of another sett...
+- L153 `localWeatherSetting()` — Seasons are on by default, change nothing in the terrain, and are passed on by every change of another sett...
+- L163 `seasonsSetting()`
 <!-- /auto -->
 
 ### `core/src/test/java/com/geoforge/core/HugeMethodTest.java`
@@ -1014,26 +1027,27 @@ Rain only under a closed deck, shares by climate, no jumps in time or place, spe
 - L36 `place(r, land)` — A random place of the planet, in game blocks; land only when asked.
 - L42 `climateHumidity(p)`
 - L43 `at(p, seconds)`
-- L46 `rainOnlyUnderClosedDeck()`
-- L61 `mountainsStandAboveTheLowland()` — Clouds hang over the low land: of the highest hundredth of the land nearly all stands well above it, wide p...
-- L75 `sharesByClimate()`
-- L103 `skyByClimate()` — How much of the sky is covered, as Halcyon's CloudModel makes it of these numbers: layers by the humidity u...
-- L131 `step(a, b, x)`
-- L135 `foggyMornings()` — Halcyon makes fog where hollows are colder than the dew point and the ground is not dry, and steam where wa...
-- L158 `forest(v)` — As Halcyon's FogModel: change both.
-- L162 `foggyForests()` — Between plants the air is dampest in the evening and before sunrise: a warm, wet forest is hardly ever with...
-- L193 `stormsNeedHeatAndDamp()`
-- L206 `smoothInTime()`
-- L223 `smoothInPlace()`
-- L236 `widest(a, b, most)`
-- L242 `windwardIsWetter()` — The same climate humidity on both sides of the ridge line, so only the wind's side counts.
-- L265 `height(x, z)`
-- L268 `seaBreeze()`
-- L286 `nightsAreDamp()`
-- L301 `offTheMap()`
-- L311 `sameEverywhere()`
-- L322 `clock()` — One second of a day of 24 minutes is 16.7 steps of the day time; longer days take more seconds for the same...
-- L327 `speed()`
+- L47 `rainCellsSayWhatTheWeatherSays()` — The game asks by the block and often: a cell answers for all its blocks, for a while, with what the weather...
+- L68 `rainOnlyUnderClosedDeck()`
+- L83 `mountainsStandAboveTheLowland()` — Clouds hang over the low land: of the highest hundredth of the land nearly all stands well above it, wide p...
+- L97 `sharesByClimate()`
+- L125 `skyByClimate()` — How much of the sky is covered, as Halcyon's CloudModel makes it of these numbers: layers by the humidity u...
+- L153 `step(a, b, x)`
+- L157 `foggyMornings()` — Halcyon makes fog where hollows are colder than the dew point and the ground is not dry, and steam where wa...
+- L180 `forest(v)` — As Halcyon's FogModel: change both.
+- L184 `foggyForests()` — Between plants the air is dampest in the evening and before sunrise: a warm, wet forest is hardly ever with...
+- L215 `stormsNeedHeatAndDamp()`
+- L228 `smoothInTime()`
+- L245 `smoothInPlace()`
+- L258 `widest(a, b, most)`
+- L264 `windwardIsWetter()` — The same climate humidity on both sides of the ridge line, so only the wind's side counts.
+- L287 `height(x, z)`
+- L290 `seaBreeze()`
+- L308 `nightsAreDamp()`
+- L323 `offTheMap()`
+- L333 `sameEverywhere()`
+- L344 `clock()` — One second of a day of 24 minutes is 16.7 steps of the day time; longer days take more seconds for the same...
+- L349 `speed()`
 <!-- /auto -->
 
 ## `mod/`
@@ -1057,6 +1071,16 @@ Client entrypoint: map key (default 0) and `/geoforgemap` `/gmap` open GeoMapScr
 - L17 class `GeoforgeClient`
 - L25 `openMap(mc)`
 - L40 `onInitializeClient()`
+<!-- /auto -->
+
+### `mod/src/client/java/com/geoforge/mod/client/LocalRainClient.java`
+Client rain and thunder levels follow the air over the camera; a command's weather is kept for the renderer's sky.
+<!-- auto -->
+- L17 class `LocalRainClient` — The game's rain level on the client follows the air over the camera, so its sounds, splashes and dimming do.
+- L23 `LocalRainClient()`
+- L26 `held()` — While a command holds the weather: the game's rain and thunder levels, 0 to 1, for the renderer's sky; else...
+- L28 `init()`
+- L40 `tick(mc)`
 <!-- /auto -->
 
 ## `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/` — Halcyon bridge (loaded only when Halcyon is installed).
@@ -1084,12 +1108,13 @@ Feeds Halcyon's tier-1 far terrain (entrypoint `halcyon:terrain`): ground height
 ### `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/GeoWeatherSource.java`
 Hands Halcyon the weather (entrypoint `halcyon:weather`).
 <!-- auto -->
-- L15 class `GeoWeatherSource` — The state of the air of a Geoforge overworld, for Halcyon (entrypoint "halcyon:weather"; only loaded when H...
-- L22 `same()`
-- L36 `ready()`
-- L45 `seconds()`
-- L48 `fill(seconds, x0, z0, step, across, out)`
-- L53 `lava(x, z)`
+- L16 class `GeoWeatherSource` — The state of the air of a Geoforge overworld, for Halcyon (entrypoint "halcyon:weather"; only loaded when H...
+- L23 `same()`
+- L37 `ready()`
+- L46 `seconds()`
+- L49 `fill(seconds, x0, z0, step, across, out)`
+- L56 `hold(out, points, rain, thunder)` — A command rules the whole world's weather: rain under a closed wet deck, thunder with storms, clear with ne...
+- L68 `lava(x, z)`
 <!-- /auto -->
 
 ## `mod/src/client/java/com/geoforge/mod/client/mixin/` — Client mixins.
@@ -1137,34 +1162,35 @@ Geoforge "Customize" screen: sliders, live map preview (coarse P-1 while draggin
 - L149 `addRenderableWidget(off")`
 - L155 `addRenderableWidget(spawn")`
 - L160 `addRenderableWidget(Button.builder(Component.literal(sett...)`
-- L165 `addRenderableWidget(off")`
-- L171 `addRenderableWidget(Button.builder(Component.literal("Str...)`
-- L182 `slider(label, min, max, val)`
-- L189 `withPolar(s, layout)`
-- L196 `pct(v)`
-- L198 `set(f)`
-- L203 `with(s, k, v)`
-- L222 `changed()`
-- L230 `startPreview(cell, full)`
-- L246 `refine()`
-- L263 `rerender()`
-- L278 `overlayHydro(px, w, h, r)` — Rivers (large only) and lakes painted where they cover a meaningful share of the pixel.
-- L306 `spawnMap()`
-- L314 `validate()`
-- L342 — input
-- L344 `mouseClicked(mx, my, button)` — ------------------------------------------------------------------ input
-- L358 `buildZone()` — Zone view: real L2 terrain around the chosen spawn, 16 blocks/pixel over 4096 blocks.
-- L407 `prepareStructures()` — Registries of the world being created: structure pools, rarity and modded-biome matching, as the server wil...
-- L418 `previewGenerator()`
-- L428 `refreshSites()` — Surface structure sites in the zone view (same placement, pools and biome rules as the game; underground on...
-- L464 — rendering
-- L465 `uploadIfPending()` — ------------------------------------------------------------------ rendering
-- L493 `argbToAbgr(c)`
-- L498 `tick()`
-- L506 `render(g, mouseX, mouseY, delta)`
-- L562 `done()`
-- L582 `onClose()`
-- L587 `removed()`
+- L165 `addRenderableWidget(Button.builder(Component.literal(sett...)`
+- L170 `addRenderableWidget(off")`
+- L176 `addRenderableWidget(Button.builder(Component.literal("Str...)`
+- L187 `slider(label, min, max, val)`
+- L194 `withPolar(s, layout)`
+- L201 `pct(v)`
+- L203 `set(f)`
+- L208 `with(s, k, v)`
+- L227 `changed()`
+- L235 `startPreview(cell, full)`
+- L251 `refine()`
+- L268 `rerender()`
+- L283 `overlayHydro(px, w, h, r)` — Rivers (large only) and lakes painted where they cover a meaningful share of the pixel.
+- L311 `spawnMap()`
+- L319 `validate()`
+- L347 — input
+- L349 `mouseClicked(mx, my, button)` — ------------------------------------------------------------------ input
+- L363 `buildZone()` — Zone view: real L2 terrain around the chosen spawn, 16 blocks/pixel over 4096 blocks.
+- L412 `prepareStructures()` — Registries of the world being created: structure pools, rarity and modded-biome matching, as the server wil...
+- L423 `previewGenerator()`
+- L433 `refreshSites()` — Surface structure sites in the zone view (same placement, pools and biome rules as the game; underground on...
+- L469 — rendering
+- L470 `uploadIfPending()` — ------------------------------------------------------------------ rendering
+- L498 `argbToAbgr(c)`
+- L503 `tick()`
+- L511 `render(g, mouseX, mouseY, delta)`
+- L567 `done()`
+- L587 `onClose()`
+- L592 `removed()`
 <!-- /auto -->
 
 ### `mod/src/client/java/com/geoforge/mod/client/screen/GeoMapScreen.java`
@@ -1323,8 +1349,8 @@ Mod entrypoint: registers chunk generator + biome source `geoforge:planet`, relo
 - L30 class `Geoforge`
 - L34 `id(path)`
 - L37 `onInitialize()`
-- L83 `overworldGenerator(server)`
-- L92 `onServerStarting(server)`
+- L85 `overworldGenerator(server)`
+- L94 `onServerStarting(server)`
 <!-- /auto -->
 
 ## `mod/src/main/java/com/geoforge/mod/api/`
@@ -1457,7 +1483,7 @@ Biome source driven by the macro model. The world model is attached by the chunk
 - L29 `GeoCommands()`
 - L31 `date(src)`
 - L40 `weather(m, level, x, z)` — The air at a place, by the world's own clock (every value: core Weather).
-- L59 `register(d)`
+- L61 `register(d)`
 <!-- /auto -->
 
 ## `mod/src/main/java/com/geoforge/mod/compat/dh/` — Distant Horizons: LOD generator straight from the model, LOD trees/settlements, rebuild tracking.
@@ -1661,6 +1687,13 @@ Modpack fix: Architectury's event listeners are invoked by plain reflection inst
 - L21 `geoforge$invoke(listener, method, args, cir)`
 <!-- /auto -->
 
+### `mod/src/main/java/com/geoforge/mod/mixin/BeeRainMixin.java`
+Bees ask for rain at their own place.
+<!-- auto -->
+- L11 class `BeeRainMixin`
+- L13 `geoforge$home(everywhere)`
+<!-- /auto -->
+
 ### `mod/src/main/java/com/geoforge/mod/mixin/BelowSeaLevelMixin.java`
 Mineshafts and strongholds pick their level in the virtual vanilla column.
 <!-- auto -->
@@ -1742,6 +1775,13 @@ count_on_every_layer (a Nether placement some mods use for surface puddles and p
 - L19 `geoforge$boundedScan(ctx, ctx2, x, y, z, layer)`
 <!-- /auto -->
 
+### `mod/src/main/java/com/geoforge/mod/mixin/FireRainMixin.java`
+Fire asks for rain at its own place.
+<!-- auto -->
+- L15 class `FireRainMixin` — Fire looks for rain around it only when it rains somewhere: with local rain it always looks, and finds it o...
+- L17 `geoforge$look(everywhere, state, level, pos, random)`
+<!-- /auto -->
+
 ### `mod/src/main/java/com/geoforge/mod/mixin/GeodeDepthMixin.java`
 Geodes form in cavities deep in the rock. Their height range follows the regional datum, which in valleys, gorges and under the sea can lie at or above the local ground: each geode is sunk below the lowest ground around it.
 <!-- auto -->
@@ -1761,6 +1801,13 @@ Accessor: `HeightmapPlacement.heightmap`.
 <!-- auto -->
 - L9 interface `HeightmapPlacementAccessor`
 - L11 `geoforge$heightmap()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/HiveRainMixin.java`
+Hives ask for rain at their own place.
+<!-- auto -->
+- L13 class `HiveRainMixin` — Bees stay in while it rains on their hive.
+- L15 `geoforge$stay(everywhere, level, pos)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/mixin/JigsawStartHeightMixin.java`
@@ -1783,6 +1830,13 @@ Accessor: `ListPoolElement.elements`.
 <!-- auto -->
 - L11 interface `ListPoolElementAccessor`
 - L13 `geoforge$elements()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/LocalRainMixin.java`
+"Is it raining here" answered from the air over that place.
+<!-- auto -->
+- L12 class `LocalRainMixin` — "Is it raining here" is asked of the air over that place (farmland, fire, wet creatures, rods: all ask this).
+- L14 `geoforge$here(everywhere, pos)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/mixin/MinecraftServerMixin.java`
@@ -1904,6 +1958,16 @@ replace_blobs features (used by mods on surface strata, e.g. Nature's Spirit ter
 <!-- auto -->
 - L20 class `ReplaceBlobsScanMixin` — replace_blobs features (used by mods on surface strata, e.g. Nature's Spirit terracotta/kaolin layers) scan...
 - L22 `geoforge$boundedScan(level, pos, target, cir)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/ServerRainMixin.java`
+Snow, cauldrons and lightning where it rains; the game starts no world-wide rain by itself.
+<!-- auto -->
+- L18 class `ServerRainMixin` — Snow, cauldrons and lightning fall where it rains; the game no longer starts rain for the whole world by it...
+- L22 `geoforge$falls(everywhere, pos)`
+- L27 `geoforge$rainsOnChunk(everywhere, chunk, randomTicks)`
+- L32 `geoforge$thundersOnChunk(everywhere, chunk, randomTicks)`
+- L38 `geoforge$noRainByItself(ci)` — The game counts its delays to the next rain down: they never arrive.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/mixin/SinglePoolElementInvoker.java`
@@ -2088,16 +2152,19 @@ Vinery's day and year are the calendar's.
 ### `mod/src/main/java/com/geoforge/mod/net/GeoNetwork.java`
 Client/server messages: S2C geoforge:world_info: the Geoforge settings of the overworld, sent on join, so the client can build (or reuse, in singleplayer) the same macro model for the in-game map; C2S geoforge:teleport: teleport request from the map (needs permission level 2, like /tp).
 <!-- auto -->
-- L22 class `GeoNetwork` — Client/server messages: <ul><li>S2C geoforge:world_info: the Geoforge settings of the overworld, sent on jo...
-- L23 `GeoNetwork()`
-- L25 record `WorldInfo`
-- L28 `type()`
-- L31 record `Teleport`
-- L35 `type()`
-- L38 `init()`
-- L49 `teleport(player, x, z)`
-- L61 `writeSettings(b, s)`
-- L69 `readSettings(b)`
+- L23 class `GeoNetwork` — Client/server messages: <ul><li>S2C geoforge:world_info: the Geoforge settings of the overworld, sent on jo...
+- L24 `GeoNetwork()`
+- L26 record `WorldInfo`
+- L29 `type()`
+- L33 record `HeldWeather` — Whether a command holds the weather in a world with local weather, and then what it says: the client stops ...
+- L37 `type()`
+- L40 `sendWeather(player, level)`
+- L45 record `Teleport`
+- L49 `type()`
+- L52 `init()`
+- L65 `teleport(player, x, z)`
+- L77 `writeSettings(b, s)`
+- L85 `readSettings(b)`
 <!-- /auto -->
 
 ## `mod/src/main/java/com/geoforge/mod/season/`
@@ -2558,6 +2625,23 @@ Lava tubes on the flanks of shield and strato volcanoes: drained lava channels a
 - L22 `apply(gen, chunk, cs)`
 <!-- /auto -->
 
+### `mod/src/main/java/com/geoforge/mod/world/LocalRain.java`
+Answers the game's rain and thunder questions place by place (world setting "local weather"); commands take over.
+<!-- auto -->
+- L22 class `LocalRain` — Rain where the air is wet enough (world setting "local weather"): what the game's own questions are answere...
+- L33 `LocalRain()`
+- L36 `model(level)` — The planet of a level whose rain is asked place by place just now; null: the game's own weather.
+- L44 `held(level)` — A command holds the weather: rain, thunder or clear for everyone, or it is just fading out.
+- L49 `cells(weather)`
+- L56 `at(level, m, pos, storm)` — How hard it rains or snows at a place, 0 to 1, or with storm the thunderstorm over it.
+- L64 `raining(level, pos, everywhere)` — The game's "is it raining" for a place; everywhere: what it would say for the whole world.
+- L69 `thundering(level, pos, everywhere)`
+- L75 `tick(level)` — Tells the clients when a command takes the weather or gives it back.
+- L83 `isHeld()`
+- L85 `reset()`
+- L87 `onStop(server)`
+<!-- /auto -->
+
 ### `mod/src/main/java/com/geoforge/mod/world/ModelCache.java`
 Builds (once) and caches world models keyed by the macro settings hash. The model is a deterministic function of the settings, so client and server rebuild identical models independently.
 <!-- auto -->
@@ -2619,6 +2703,19 @@ Walks a placed feature's modifiers with plain loops. Vanilla chains them as flat
 - L82 `scan(s, level, from)` — As EnvironmentScanPlacement.getPositions: the first place that fits on the way up or down, null if none does.
 - L97 `computeValue(c)`
 - L100 `nearOpenGround(ctx, p)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/world/RainCheck.java`
+Server self-test of local rain (-Prain): farmland, thunder, command override, cost per tick.
+<!-- auto -->
+- L21 class `RainCheck` — Debug (-Pselftest=1,0,0 -Prain): the game's own rain questions at a rainy and a dry place, and what answeri...
+- L22 `RainCheck()`
+- L24 `run(server)`
+- L37 `places(server, level)`
+- L60 interface `Want`
+- L66 `find(level, m, what, want)` — A place with what is wanted, in a biome that knows rain (not snow, not none), three blocks above the ground.
+- L90 `farm(level, m, at, rain)`
+- L106 `cost(level, around)` — What a tick asks of 625 loaded chunks (view distance 12): the chunk's rain and thunder and one block's prec...
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/world/Roads.java`

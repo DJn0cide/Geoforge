@@ -162,6 +162,11 @@ public final class GeoCustomizeScreen extends Screen {
             b.setMessage(Component.literal(settings.seasons() ? "Seasons: on" : "Seasons: off"));
         }).bounds(this.width - 400, this.height - 24, 84, 20)
                 .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Warm summers and cold winters in a year of 60 days. Wine ages by it"))).build());
+        addRenderableWidget(Button.builder(Component.literal(settings.localWeather() ? "Weather: local" : "Weather: one"), b -> {
+            settings = settings.withLocalWeather(!settings.localWeather());
+            b.setMessage(Component.literal(settings.localWeather() ? "Weather: local" : "Weather: one"));
+        }).bounds(this.width - 496, this.height - 24, 92, 20)
+                .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Local: it rains where the air is wet enough, a storm comes and goes. One: the game's own weather, everywhere at once"))).build());
         addRenderableWidget(Button.builder(Component.literal(showSites ? "Sites: on" : "Sites: off"), b -> {
             showSites = !showSites;
             b.setMessage(Component.literal(showSites ? "Sites: on" : "Sites: off"));
@@ -190,7 +195,7 @@ public final class GeoCustomizeScreen extends Screen {
         return new GeoSettings(s.seed(), s.mapWidth(), s.mapHeight(), s.landFraction(), s.plateCount(), s.mountainHeight(), s.erosion(),
                 s.riverDensity(), s.lakeDensity(), s.temperatureOffset(), s.humidityOffset(), s.polarExtent(),
                 layout == 0 ? GeoSettings.AUTO : layout - 1, s.biomeSize(), s.structureSpacing(), s.oreStrength(), s.geothermalStrength(),
-                s.spawnX(), s.spawnZ(), s.horizontalScale(), s.worldScale(), s.dayMinutes(), s.seasons());
+                s.spawnX(), s.spawnZ(), s.horizontalScale(), s.worldScale(), s.dayMinutes(), s.seasons(), s.localWeather());
     }
 
     private static String pct(double v) { return Math.round(v * 100) + "%"; }
@@ -216,7 +221,7 @@ public final class GeoCustomizeScreen extends Screen {
                 k.equals("spacing") ? v : s.structureSpacing(),
                 k.equals("ore") ? v : s.oreStrength(),
                 k.equals("geo") ? v : s.geothermalStrength(),
-                s.spawnX(), s.spawnZ(), k.equals("hscale") ? v : s.horizontalScale(), k.equals("wscale") ? v : s.worldScale(), s.dayMinutes(), s.seasons());
+                s.spawnX(), s.spawnZ(), k.equals("hscale") ? v : s.horizontalScale(), k.equals("wscale") ? v : s.worldScale(), s.dayMinutes(), s.seasons(), s.localWeather());
     }
 
     private void changed() {
