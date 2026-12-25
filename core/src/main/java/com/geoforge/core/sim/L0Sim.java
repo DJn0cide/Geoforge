@@ -3,6 +3,7 @@ package com.geoforge.core.sim;
 import com.geoforge.core.GeoSettings;
 import com.geoforge.core.math.Hash;
 import com.geoforge.core.math.Noise;
+import com.geoforge.core.math.Trig;
 import com.geoforge.core.model.MacroL0;
 
 import java.util.function.IntConsumer;
@@ -101,7 +102,7 @@ public final class L0Sim {
             pl.weight = rng.range(0.70, 1.35);
             double a = rng.nextDouble() * 2 * StrictMath.PI;
             double sp = rng.range(0.3, 1.0);
-            pl.vx = StrictMath.cos(a) * sp; pl.vz = StrictMath.sin(a) * sp;
+            pl.vx = Trig.cos(a) * sp; pl.vz = Trig.sin(a) * sp;
             pl.age = rng.nextDouble();
             plates[p] = pl;
         }
@@ -162,7 +163,7 @@ public final class L0Sim {
             }
             Plate par = plates[pl.parent];
             double a = rng.nextDouble() * 2 * StrictMath.PI, sp = rng.range(0.25, 0.7);
-            pl.vx = par.vx + StrictMath.cos(a) * sp; pl.vz = par.vz + StrictMath.sin(a) * sp;
+            pl.vx = par.vx + Trig.cos(a) * sp; pl.vz = par.vz + Trig.sin(a) * sp;
         }
         for (int k = 0; k < n; k++) plates[plateId[k]].area++;
         // a plate is continental when a continent covers a good part of it
@@ -624,8 +625,8 @@ public final class L0Sim {
         par(h, j -> {
             double lat = 90.0 - 180.0 * cz(j) / s.mapHeight();
             double phi = Math.toRadians(lat);
-            double cosl = StrictMath.cos(phi);
-            double sinl = Math.abs(StrictMath.sin(phi));
+            double cosl = Trig.cos(phi);
+            double sinl = Math.abs(Trig.sin(phi));
             double tLat = -25.0 + 53.0 * StrictMath.pow(Math.max(0, cosl), 1.1 * s.polarExtent());
             for (int i = 0; i < w; i++) {
                 int k = j * w + i;

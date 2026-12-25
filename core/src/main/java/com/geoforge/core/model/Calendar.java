@@ -1,5 +1,7 @@
 package com.geoforge.core.model;
 
+import com.geoforge.core.math.Trig;
+
 /**
  * The planet's year: 60 days, 15 a season. Everything follows from the level's day time (24000 steps a day, at whatever speed they
  * pass), so nothing is saved or sent. Day 0 is the first day of spring in the north; the south is half a year apart.
@@ -34,10 +36,10 @@ public final class Calendar {
     public static long withDay(long dayTime, long day) { return day * DAY_TICKS + Math.floorMod(dayTime, (long) DAY_TICKS); }
 
     /** Where the year's warmth stands in the north: 1 on the warmest day, -1 on the coldest; moves on smoothly within the day. */
-    public static double wave(long dayTime) { return StrictMath.sin(angle(dayTime)); }
+    public static double wave(long dayTime) { return Trig.sin(angle(dayTime)); }
 
     /** How fast it rises (above 0) or falls: 1 on day 5, -1 on day 35. */
-    public static double trend(long dayTime) { return StrictMath.cos(angle(dayTime)); }
+    public static double trend(long dayTime) { return Trig.cos(angle(dayTime)); }
 
     private static double angle(long dayTime) {
         double days = Math.floorMod(dayTime, (long) YEAR_DAYS * DAY_TICKS) / (double) DAY_TICKS;

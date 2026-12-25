@@ -3,13 +3,16 @@ Design: `docs/superpowers/specs/2026-12-25-weather-and-atmosphere-design.md`, bu
 by it yet** (the game's own rain is untouched until W5).
 
 ## `Weather.at(x, z, seconds, out, from)`
-- 22 numbers for a place (game blocks) and a time: a pure function of the planet and the clock. Server and clients agree without a message; nothing is saved. Any thread, no allocation.
+- 23 numbers for a place (game blocks) and a time: a pure function of the planet and the clock. Server and clients agree without a message; nothing is saved. Any thread, no allocation.
 - **Clock:** `Weather.seconds(dayTime)`: real seconds at the world's normal pace. The hour and the date are worked back from it. `GeoWeather.seconds(weather, level)` for a `Level`.
 - **Air is regional:** it uses the mean height of nine places 1,000 blocks apart, not the block's own. `TEMPERATURE` is meant for the height `GROUND`; colder by 0.052 degC a block above it.
   With the block's own height rain changed from one side of a cliff to the other.
+- **`LOWLAND`** is the height of the low land around (`MacroL0.lowland`: the lower third of the land within 8,000 blocks, on a grid made with the world, smoothed). Halcyon hangs its clouds over it:
+  over `GROUND` a range lifted its own clouds, and no mountain ever stood in one. `WeatherTest.mountainsStandAboveTheLowland`.
 - **Two winds:** `CARRY_*` moves patterns and changes with the place only; `WIND_*` is what one feels (stronger in a low, sea breeze by day). Moving patterns with the second one tears them.
 - **Rain never falls from open sky:** the low deck is closed (`HUMIDITY_LOW` exactly 1) before `RAIN` leaves 0, and the air rises there by at least 0.2. `WeatherTest` holds this.
 - **Share of rain:** the wettest share p of the time, `0.02 + 0.45 h^1.5` by the climate's humidity h, more on the windward side. On land: dry climates 4 %, temperate 13 %, humid 41 %.
+- **Heaps belong to the day:** `RISING` follows the warmth of the land (up by day, down by night, nothing over water). `WeatherTest.skyByClimate` prints and bounds how much of the time the sky is clear, scattered, broken and closed: dry 72 / 14 / 6 / 8 %, temperate 43 / 22 / 13 / 22, humid 19 / 14 / 16 / 51. It copies the formula of Halcyon's `CloudModel`: change both.
 - Storms need a dew point of 8 degC or more, unstable air, and a cell within a low: 0.4 % of the time in temperate, 2 % in humid climates.
 
 ## `WeatherPattern`
@@ -24,4 +27,5 @@ Two tileable noise maps from the seed (systems 160,000 blocks a repeat, cells 24
 ## Gotchas
 - Every value must be smooth: under 1 % of its range a block, 2 % a second (`WeatherTest.smoothInPlace`, `smoothInTime`). Narrow `smoothstep` windows and divisions by a small rain share break it.
 - Numbers of `Weather` and `WeatherSource` must match by name. New values go at the end, in both.
-- Cost: 0.96 us a point on the dev PC, 1.0 to 1.6 pinned to 2 cores (`debug/weather/profile.md`); Halcyon asks for 12,288 points every 10 s on a worker thread.
+- Rows of points go through `Weather.row`: a row shares its latitude, clock and river cells (`Weather.Line`), 21 % faster than point by point, bit for bit the same.
+- Cost: 0.75 us a point on the dev PC in rows (0.96 before; 1.0 to 1.6 pinned to 2 cores then) (`debug/weather/profile.md`); Halcyon asks for 12,288 points every 10 s on a worker thread.

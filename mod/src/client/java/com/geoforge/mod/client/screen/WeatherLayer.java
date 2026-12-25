@@ -20,11 +20,14 @@ enum WeatherLayer {
         int[] px = new int[w * h];
         double hs = m.hScale();
         IntStream.range(0, h).parallel().forEach(y -> {
-            float[] v = new float[Weather.VALUES];
-            for (int x = 0; x < w; x++) {
-                double X = ccx + (x - w / 2.0) * sc, Z = ccz + (y - h / 2.0) * sc;
-                if (X < 0 || Z < 0 || X > m.settings.mapWidth() || Z > m.settings.mapHeight()) continue;
-                weather.at((X - m.spawnX) / hs, (Z - m.spawnZ) / hs, seconds, v, 0);
+            double Z = ccz + (y - h / 2.0) * sc, left = ccx - w / 2.0 * sc;
+            if (Z < 0 || Z > m.settings.mapHeight()) return;
+            int from = (int) Math.max(0, Math.ceil(-left / sc)), to = (int) Math.min(w, Math.floor((m.settings.mapWidth() - left) / sc) + 1);
+            if (from >= to) return;
+            float[] row = new float[(to - from) * Weather.VALUES], v = new float[Weather.VALUES];
+            weather.row(seconds, (left + from * sc - m.spawnX) / hs, (Z - m.spawnZ) / hs, sc / hs, to - from, row, 0);
+            for (int x = from; x < to; x++) {
+                System.arraycopy(row, (x - from) * Weather.VALUES, v, 0, Weather.VALUES);
                 px[y * w + x] = color(v);
             }
         });

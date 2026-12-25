@@ -33,12 +33,13 @@ blocks, over rims of up to 5 blocks; in a deeper closed hollow it ends in a tarn
   course, only for grids near it. Tracing with erosion everywhere made the first chunk take 4.6 s; keeping the first course cut trenches up to 20 deep.
 - `gatherStreams` fetches the streams near a grid (steps 1 to 4 only), `streams` cuts the channel and banks it.
 - Water lies on whole blocks; a bank is as high as the highest water it touches (`touch`), or a step leaks.
+- Out of a hollow: `spill` searches the lowest rim with `Front`, a heap and a table of whole numbers (no objects, no boxing); one per `View`, emptied before each search.
 - `-Dgeoforge.dev.noStreams=true` turns them off for comparison.
 
 ## Gotchas
 - **No method over 8000 bytes of bytecode**: Java never compiles one, it runs interpreted for good. `column` did until 2026-12-23
   (3.4 us a column, 1.4 since it was split). `HugeMethodTest` watches over `core`.
-- **Only strict maths**: `StrictMath.*`, `Noise.hypot` and the `Noise` polynomials. `Math.sin/cos/pow/exp/...` may differ between
+- **Only strict maths**: `StrictMath.*`, `Trig.sin/cos` (StrictMath's bits, twice as fast, no garbage), `Noise.hypot` and the `Noise` polynomials. `Math.sin/cos/pow/exp/...` may differ between
   machines, and server and client must agree. (`Math.sqrt/abs/min/max/floor` are exact.)
 - The geology lattice starts at each grid's own corner: the same column can differ by 1 block between two grids (~1%).
 - Any change alters terrain: bump `WORLDGEN_VERSION`, check `DeterminismTest`.

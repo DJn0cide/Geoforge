@@ -2,6 +2,7 @@ package com.geoforge.core.model;
 
 import com.geoforge.core.GeoSettings;
 import com.geoforge.core.math.Noise;
+import com.geoforge.core.math.Trig;
 
 /**
  * Compact L0 macro layers (one value per cellSize x cellSize blocks), in MAP coordinates.
@@ -140,6 +141,54 @@ public final class MacroL0 {
     private volatile float[] cont;
     private int cw, ch;
 
+    // lowland on a grid of LOW_STEP x LOW_STEP cells, built on first use
+    private static final int LOW_STEP = 4;
+    private static final double LOW_AROUND = 8000;
+    private volatile float[] low;
+    private int lw, lh;
+
+    /** How high the low land around lies (mean of the lower third within 8,000 game blocks), blocks above the sea, never below 0: what clouds hang over, so mountains reach through them. */
+    public double lowland(double x, double z) {
+        float[] c = low;
+        if (c == null) c = buildLow();
+        double gx = x / (cellSize * (double) LOW_STEP) - 0.5, gz = z / (cellSize * (double) LOW_STEP) - 0.5;
+        int i = Noise.fastFloor(gx), j = Noise.fastFloor(gz);
+        double tx = gx - i, tz = gz - j;
+        int i0 = Math.max(0, Math.min(lw - 1, i)), i1 = Math.max(0, Math.min(lw - 1, i + 1));
+        int j0 = Math.max(0, Math.min(lh - 1, j)), j1 = Math.max(0, Math.min(lh - 1, j + 1));
+        double top = c[j0 * lw + i0] * (1 - tx) + c[j0 * lw + i1] * tx, bot = c[j1 * lw + i0] * (1 - tx) + c[j1 * lw + i1] * tx;
+        return top + (bot - top) * tz;
+    }
+
+    private synchronized float[] buildLow() {
+        if (low != null) return low;
+        int nw = (w + LOW_STEP - 1) / LOW_STEP, nh = (h + LOW_STEP - 1) / LOW_STEP;
+        float[] c = new float[nw * nh];
+        double part = LOW_AROUND * settings.horizontalScale() * settings.worldScale() / cellSize / 4;
+        float[] v = new float[81];
+        for (int j = 0; j < nh; j++) for (int i = 0; i < nw; i++) {
+            for (int a = 0; a < 81; a++)
+                v[a] = Math.max(0, elevAt((int) ((i + 0.5) * LOW_STEP + (a % 9 - 4) * part), (int) ((j + 0.5) * LOW_STEP + (a / 9 - 4) * part)));
+            java.util.Arrays.sort(v);
+            float sum = 0;
+            for (int a = 0; a < 27; a++) sum += v[a];
+            c[j * nw + i] = sum / 27;
+        }
+        // twice over its neighbours: no edge where a valley comes into reach
+        for (int pass = 0; pass < 2; pass++) {
+            float[] s = new float[c.length];
+            for (int j = 0; j < nh; j++) for (int i = 0; i < nw; i++) {
+                float sum = 0;
+                for (int a = 0; a < 9; a++) sum += c[Math.max(0, Math.min(nh - 1, j + a / 3 - 1)) * nw + Math.max(0, Math.min(nw - 1, i + a % 3 - 1))];
+                s[j * nw + i] = sum / 9;
+            }
+            c = s;
+        }
+        lw = nw; lh = nh;
+        low = c;
+        return c;
+    }
+
     /**
      * Continentality 0 (open ocean, small islands, windward coasts) .. 1 (deep inside a large continent): land share
      * in rings of 100, 300 and 700 km. Drives the size of the seasonal temperature swing (see {@link #warmestMonth}).
@@ -170,7 +219,7 @@ public final class MacroL0 {
                 int land = 0;
                 for (int d = 0; d < dirs; d++) {
                     double a = 2 * Math.PI * (d + 0.5 * r) / dirs;
-                    int ci = (int) Math.floor((x + radii[r] * StrictMath.cos(a)) / cellSize), cj = (int) Math.floor((z + radii[r] * StrictMath.sin(a)) / cellSize);
+                    int ci = (int) Math.floor((x + radii[r] * Trig.cos(a)) / cellSize), cj = (int) Math.floor((z + radii[r] * Trig.sin(a)) / cellSize);
                     if (elevAt(ci, cj) > 0) land++;
                 }
                 v += wts[r] * land / dirs;
