@@ -641,16 +641,18 @@ Compact L0 macro layers (one value per cellSize x cellSize blocks), in MAP coord
 - L135 `craton(x, z)`
 - L136 `rift(x, z)`
 - L137 `crust(x, z)`
-- L148 `continentality(x, z)` — Continentality 0 (open ocean, small islands, windward coasts) ..
-- L161 `buildCont()`
-- L190 `warmestMonth(x, z, t)` — Mean temperature of the warmest month (degC) for an annual mean t: half the annual swing grows with latitud...
-- L199 `seasonalSwing(x, z)` — How far (degC) the seasons move the temperature from its yearly mean: up by this on the north's warmest day...
-- L204 `temperature(x, z, heightAboveSea, dayTime)` — Temperature (degC) at a height on a date, without day and night.
-- L212 `treeline(x, z, t)` — Climatic tree cover factor 0..1 at annual mean temperature t: trees need a warmest month of about 10 degC (...
-- L217 `datum(x, z)` — Datum (blocks above sea level, unquantised).
-- L219 `contentHash()`
-- L227 `mixArr(hsh, a)`
-- L232 `mixArr(hsh, a)`
+- L151 `lowland(x, z)` — How high the low land around lies (mean of the lower third within 8,000 game blocks), blocks above the sea,...
+- L163 `buildLow()`
+- L196 `continentality(x, z)` — Continentality 0 (open ocean, small islands, windward coasts) ..
+- L209 `buildCont()`
+- L238 `warmestMonth(x, z, t)` — Mean temperature of the warmest month (degC) for an annual mean t: half the annual swing grows with latitud...
+- L247 `seasonalSwing(x, z)` — How far (degC) the seasons move the temperature from its yearly mean: up by this on the north's warmest day...
+- L252 `temperature(x, z, heightAboveSea, dayTime)` — Temperature (degC) at a height on a date, without day and night.
+- L260 `treeline(x, z, t)` — Climatic tree cover factor 0..1 at annual mean temperature t: trees need a warmest month of about 10 degC (...
+- L265 `datum(x, z)` — Datum (blocks above sea level, unquantised).
+- L267 `contentHash()`
+- L275 `mixArr(hsh, a)`
+- L280 `mixArr(hsh, a)`
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/PlantSeason.java`
@@ -728,20 +730,20 @@ Small mountain streams: springs, courses to the nearest river or lake or into a 
 The state of the air (22 values) at any place and time, a pure function. Doc: `Weather.md`.
 <!-- auto -->
 - L10 class `Weather` — The state of the air at any place and time: a pure function of the planet (its seed) and the clock, so the ...
-- L36 `Weather(model)`
-- L43 `seconds(dayTime)` — The weather's clock: real seconds at the world's normal pace since its day 0.
-- L46 class `Line` — What all places on one line from west to east share at one time, and the river cells last looked up: neighb...
-- L53 `Line(gz, seconds)`
-- L82 `cell(hy, i, j)` — Share of lake and wide river in a cell of the grid of rivers.
-- L92 `fresh(x, z)` — The same at a place on the map, smooth between the cells.
-- L103 `at(gx, gz, seconds, out, from)` — Writes #VALUES numbers from out[from] on.
-- L106 `fill(seconds, x0, z0, step, across, out)` — The same for a square of across x across places, step blocks apart, row by row from (x0, z0) on: cheaper th...
-- L111 `row(seconds, x0, gz, step, across, out, from)` — One such row.
-- L116 `at(line, gx, out, from)`
-- L191 `aloft(line, climate, gx, gz, storm)`
-- L196 `clamp(x)`
-- L197 `clamp01(x)`
-- L198 `smoothstep(a, b, x)`
+- L37 `Weather(model)`
+- L44 `seconds(dayTime)` — The weather's clock: real seconds at the world's normal pace since its day 0.
+- L47 class `Line` — What all places on one line from west to east share at one time, and the river cells last looked up: neighb...
+- L54 `Line(gz, seconds)`
+- L83 `cell(hy, i, j)` — Share of lake and wide river in a cell of the grid of rivers.
+- L93 `fresh(x, z)` — The same at a place on the map, smooth between the cells.
+- L104 `at(gx, gz, seconds, out, from)` — Writes #VALUES numbers from out[from] on.
+- L107 `fill(seconds, x0, z0, step, across, out)` — The same for a square of across x across places, step blocks apart, row by row from (x0, z0) on: cheaper th...
+- L112 `row(seconds, x0, gz, step, across, out, from)` — One such row.
+- L117 `at(line, gx, out, from)`
+- L193 `aloft(line, climate, gx, gz, storm)`
+- L198 `clamp(x)`
+- L199 `clamp01(x)`
+- L200 `smoothstep(a, b, x)`
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/WeatherPattern.java`
@@ -1010,21 +1012,22 @@ Rain only under a closed deck, shares by climate, no jumps in time or place, spe
 - L41 `climateHumidity(p)`
 - L42 `at(p, seconds)`
 - L45 `rainOnlyUnderClosedDeck()`
-- L59 `sharesByClimate()`
-- L87 `skyByClimate()` — How much of the sky is covered, as Halcyon's CloudModel makes it of these numbers: layers by the humidity u...
-- L115 `step(a, b, x)`
-- L118 `stormsNeedHeatAndDamp()`
-- L131 `smoothInTime()`
-- L148 `smoothInPlace()`
-- L161 `widest(a, b, most)`
-- L167 `windwardIsWetter()` — The same climate humidity on both sides of the ridge line, so only the wind's side counts.
-- L190 `height(x, z)`
-- L193 `seaBreeze()`
-- L211 `nightsAreDamp()`
-- L226 `offTheMap()`
-- L236 `sameEverywhere()`
-- L247 `clock()` — One second of a day of 24 minutes is 16.7 steps of the day time; longer days take more seconds for the same...
-- L252 `speed()`
+- L60 `mountainsStandAboveTheLowland()` — Clouds hang over the low land: of the highest hundredth of the land nearly all stands well above it, wide p...
+- L74 `sharesByClimate()`
+- L102 `skyByClimate()` — How much of the sky is covered, as Halcyon's CloudModel makes it of these numbers: layers by the humidity u...
+- L130 `step(a, b, x)`
+- L133 `stormsNeedHeatAndDamp()`
+- L146 `smoothInTime()`
+- L163 `smoothInPlace()`
+- L176 `widest(a, b, most)`
+- L182 `windwardIsWetter()` — The same climate humidity on both sides of the ridge line, so only the wind's side counts.
+- L205 `height(x, z)`
+- L208 `seaBreeze()`
+- L226 `nightsAreDamp()`
+- L241 `offTheMap()`
+- L251 `sameEverywhere()`
+- L262 `clock()` — One second of a day of 24 minutes is 16.7 steps of the day time; longer days take more seconds for the same...
+- L267 `speed()`
 <!-- /auto -->
 
 ## `mod/`
@@ -1299,9 +1302,9 @@ Compile-only copy of Halcyon's far-terrain provider API.
 Copy of Halcyon's interface for the weather: keep identical.
 <!-- auto -->
 - L8 interface `WeatherSource` — The state of the air in the world the player is in, from whoever knows it: entry point "halcyon:weather".
-- L26 `ready()` — Can this world be asked now?
-- L29 `seconds()` — The world's clock in real seconds at its normal pace; jumps when the time is set.
-- L32 `fill(seconds, x0, z0, step, across, out)` — across x across points from x0, z0 on, x first, step blocks apart, VALUES numbers each.
+- L28 `ready()` — Can this world be asked now?
+- L31 `seconds()` — The world's clock in real seconds at its normal pace; jumps when the time is set.
+- L34 `fill(seconds, x0, z0, step, across, out)` — across x across points from x0, z0 on, x first, step blocks apart, VALUES numbers each.
 <!-- /auto -->
 
 ## `mod/src/main/java/com/geoforge/mod/` — Mod side (Minecraft integration).

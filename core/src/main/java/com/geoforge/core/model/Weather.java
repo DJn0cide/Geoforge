@@ -21,8 +21,9 @@ public final class Weather {
             /** rain, or snow where it is cold, 0 to 1 */ RAIN = 18,
             /** height the temperature is meant for, y: the mean of the land around; 0.052 degC colder per block above it */ GROUND = 19,
             /** share of open water around, 0 to 1 */ WATER = 20,
-            /** how much of the land plants cover, 0 to 1 */ PLANTS = 21;
-    public static final int VALUES = 22;
+            /** how much of the land plants cover, 0 to 1 */ PLANTS = 21,
+            /** height of the low land within 8,000 blocks, y: clouds hang over it, so mountains reach through them */ LOWLAND = 22;
+    public static final int VALUES = 23;
 
     /** Half the way over which slopes and coasts are felt, blocks. */
     private static final double SLOPE = 3000, COAST = 1000;
@@ -186,6 +187,7 @@ public final class Weather {
         out[from + GROUND] = (float) (ColumnSampler.SEA_Y + elev);
         out[from + WATER] = (float) water;
         out[from + PLANTS] = (float) plants;
+        out[from + LOWLAND] = (float) (ColumnSampler.SEA_Y + l0.lowland(x, z));
     }
 
     private double aloft(Line line, double climate, double gx, double gz, double storm) {

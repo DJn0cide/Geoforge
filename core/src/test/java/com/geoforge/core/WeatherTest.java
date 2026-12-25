@@ -28,7 +28,7 @@ class WeatherTest {
         RANGE[RISING] = 2;
         RANGE[LID_HEIGHT] = 2000;
         for (int i = WIND_X; i <= CARRY_HIGH_Z; i++) RANGE[i] = 30;
-        RANGE[GROUND] = 1000;
+        RANGE[GROUND] = RANGE[LOWLAND] = 1000;
     }
 
     /** A random place of the planet, in game blocks; land only when asked. */
@@ -53,6 +53,21 @@ class WeatherTest {
             assertTrue(v[RISING] >= 0.2f - 1e-6f, "rain from sinking air: " + v[RISING]);
         }
         assertTrue(wet > 10_000);
+    }
+
+    /** Clouds hang over the low land: of the highest hundredth of the land nearly all stands well above it, wide plains do not. */
+    @Test
+    void mountainsStandAboveTheLowland() {
+        Hash.Rng r = new Hash.Rng(11);
+        java.util.List<float[]> land = new java.util.ArrayList<>();
+        for (int k = 0; k < 20_000; k++) land.add(at(place(r, true), 0));
+        land.sort((a, b) -> Float.compare(b[GROUND], a[GROUND]));
+        int over = 0, plain = 0;
+        for (int k = 0; k < 200; k++) if (land.get(k)[GROUND] - land.get(k)[LOWLAND] > 250) over++;
+        for (int k = 10_000; k < 20_000; k++) if (land.get(k)[GROUND] - land.get(k)[LOWLAND] < 60) plain++;
+        System.out.printf("mountains 250 blocks over the lowland: %d of 200, low half of the land within 60: %d of 10000%n", over, plain);
+        assertTrue(over > 150);
+        assertTrue(plain > 8_000);
     }
 
     @Test
