@@ -10,7 +10,8 @@
   "entrypoints": {
     "main": ["com.geoforge.mod.Geoforge"],
     "client": ["com.geoforge.mod.client.GeoforgeClient"],
-    "halcyon:terrain": ["com.geoforge.mod.client.compat.halcyon.GeoTerrainLodProvider"]
+    "halcyon:terrain": ["com.geoforge.mod.client.compat.halcyon.GeoTerrainLodProvider"],
+    "halcyon:weather": ["com.geoforge.mod.client.compat.halcyon.GeoWeatherSource"]
   },
   "mixins": [
     "geoforge.mixins.json",

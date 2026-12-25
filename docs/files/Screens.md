@@ -4,6 +4,7 @@
   validator. Sections: input (`mouseClicked`...), rendering (`uploadIfPending`). New `GeoSettings` field -> add a
   control here only if the user wants it exposed. The day-length slider sits beside the seed (under it in one column), as eight rows are all that fit at GUI height 240. The bottom row (Seasons, Sites, Structures, Done, Cancel)
   just fits at GUI width 427. Hooked by `client/mixin/WorldCreationUiStateMixin`.
+- **WeatherLayer**: button "Weather" of the map: rain, damp air, temperature or wind of this moment over the chosen view, its own texture, renewed every 10 s (`Weather.md`).
 - **GeoMapScreen**: in-game map (key 0): drag pan, scroll zoom, click to pick, Teleport (operator). Far zoom draws
   the macro model, bottom right the date; below 256 blocks/pixel it samples real columns with hillshading.
 - **StructuresScreen**: per-category structure rarity UI. **Slider**: shared widget.

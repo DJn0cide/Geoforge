@@ -1,0 +1,27 @@
+# Weather  (`core/model/Weather`, `WeatherPattern`, `AirPhysics`; `mod/api/GeoWeather`; client `screen/WeatherLayer`, `compat/halcyon/GeoWeatherSource`)
+Design: `docs/superpowers/specs/2026-12-25-weather-and-atmosphere-design.md`, built with Halcyon in steps W1 to W6. This is W1: the state of the air, shown and handed over. **It rains nowhere
+by it yet** (the game's own rain is untouched until W5).
+
+## `Weather.at(x, z, seconds, out, from)`
+- 22 numbers for a place (game blocks) and a time: a pure function of the planet and the clock. Server and clients agree without a message; nothing is saved. Any thread, no allocation.
+- **Clock:** `Weather.seconds(dayTime)`: real seconds at the world's normal pace. The hour and the date are worked back from it. `GeoWeather.seconds(weather, level)` for a `Level`.
+- **Air is regional:** it uses the mean height of nine places 1,000 blocks apart, not the block's own. `TEMPERATURE` is meant for the height `GROUND`; colder by 0.052 degC a block above it.
+  With the block's own height rain changed from one side of a cliff to the other.
+- **Two winds:** `CARRY_*` moves patterns and changes with the place only; `WIND_*` is what one feels (stronger in a low, sea breeze by day). Moving patterns with the second one tears them.
+- **Rain never falls from open sky:** the low deck is closed (`HUMIDITY_LOW` exactly 1) before `RAIN` leaves 0, and the air rises there by at least 0.2. `WeatherTest` holds this.
+- **Share of rain:** the wettest share p of the time, `0.02 + 0.45 h^1.5` by the climate's humidity h, more on the windward side. On land: dry climates 4 %, temperate 13 %, humid 41 %.
+- Storms need a dew point of 8 degC or more, unstable air, and a cell within a low: 0.4 % of the time in temperate, 2 % in humid climates.
+
+## `WeatherPattern`
+Two tileable noise maps from the seed (systems 160,000 blocks a repeat, cells 24,000), each used twice, carried by the wind; a pattern lives 40 minutes and fades into the next.
+`rank` makes "20 % of the time" mean 20 %. The maths are those of the old `WeatherField` (git baa10cd).
+
+## Where it shows
+- `/geoforge weather`: all values at your place.
+- World map, button "Weather": rain, damp air, temperature, wind, renewed every 10 s.
+- Halcyon: `GeoWeatherSource`, a copy of its interface in `mod/src/halcyonApi`. Halcyon asks for 3 x 64 x 64 points every 10 s.
+
+## Gotchas
+- Every value must be smooth: under 1 % of its range a block, 2 % a second (`WeatherTest.smoothInPlace`, `smoothInTime`). Narrow `smoothstep` windows and divisions by a small rain share break it.
+- Numbers of `Weather` and `WeatherSource` must match by name. New values go at the end, in both.
+- Cost 0.96 us a point on the dev PC (2026-12-25), so 12 ms for all of Halcyon's points, on a worker thread.

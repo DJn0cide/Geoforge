@@ -3,8 +3,11 @@ package com.geoforge.mod.command;
 import com.geoforge.core.model.BiomeClassifier;
 import com.geoforge.core.model.WorldModel;
 import com.geoforge.core.model.Calendar;
+import com.geoforge.core.model.AirPhysics;
+import com.geoforge.core.model.Weather;
 import com.geoforge.mod.Geoforge;
 import com.geoforge.mod.api.GeoCalendar;
+import com.geoforge.mod.api.GeoWeather;
 import com.geoforge.mod.biome.BiomePicker;
 import com.geoforge.mod.biome.BiomeTable;
 import com.geoforge.mod.world.GeoChunkGenerator;
@@ -33,6 +36,26 @@ public final class GeoCommands {
         return 1;
     }
 
+    /** The air at a place, by the world's own clock (every value: core Weather). */
+    private static String weather(WorldModel m, net.minecraft.world.level.Level level, double x, double z) {
+        Weather w = GeoWeather.of(m);
+        float[] v = new float[Weather.VALUES];
+        w.at(x, z, GeoWeather.seconds(w, level), v, 0);
+        return String.format(java.util.Locale.ROOT, """
+                Air at %.0f, %.0f (for y %.0f)
+                temperature %.1f C, dew point %.1f C, humidity %.0f %%
+                damp at cloud height: low %.2f, middle %.2f, high %.2f
+                rising %.2f, instability %.2f, storm %.2f, rain %.2f
+                lid at %.0f m, strength %.2f
+                wind %.1f, %.1f; high up %.1f, %.1f blocks/s
+                carried by %.1f, %.1f; high up %.1f, %.1f blocks/s
+                water around %.0f %%, plants %.0f %%""", x, z, v[Weather.GROUND], v[Weather.TEMPERATURE], v[Weather.DEW_POINT],
+                100 * AirPhysics.relative(v[Weather.TEMPERATURE], v[Weather.DEW_POINT]), v[Weather.HUMIDITY_LOW], v[Weather.HUMIDITY_MID], v[Weather.HUMIDITY_HIGH],
+                v[Weather.RISING], v[Weather.INSTABILITY], v[Weather.STORM], v[Weather.RAIN], v[Weather.LID_HEIGHT], v[Weather.LID_STRENGTH],
+                v[Weather.WIND_X], v[Weather.WIND_Z], v[Weather.WIND_HIGH_X], v[Weather.WIND_HIGH_Z],
+                v[Weather.CARRY_X], v[Weather.CARRY_Z], v[Weather.CARRY_HIGH_X], v[Weather.CARRY_HIGH_Z], 100 * v[Weather.WATER], 100 * v[Weather.PLANTS]);
+    }
+
     public static void register(CommandDispatcher<CommandSourceStack> d) {
         d.register(Commands.literal("geoforge").requires(s -> s.hasPermission(2))
                 .then(Commands.literal("perf").executes(c -> {
@@ -50,6 +73,14 @@ public final class GeoCommands {
                             "Map pos %.0f, %.0f (spawn offset %d, %d) lat %.2f | sea T %.1fC hum %.2f geo %.2f | datum y %d | seed %d",
                             mx, mz, m.spawnX, m.spawnZ, m.l0.latitude(mz), m.l0.seaTemperature(mx, mz), m.l0.humidity(mx, mz),
                             m.l0.geothermal(mx, mz), g.datumAt((int) p.x, (int) p.z), m.settings.seed())), false);
+                    return 1;
+                }))
+                .then(Commands.literal("weather").executes(c -> {
+                    GeoChunkGenerator g = Geoforge.overworldGenerator(c.getSource().getServer());
+                    if (g == null) { c.getSource().sendFailure(Component.literal("Not a Geoforge world")); return 0; }
+                    var p = c.getSource().getPosition();
+                    String text = weather(g.model(), c.getSource().getServer().overworld(), p.x, p.z);
+                    c.getSource().sendSuccess(() -> Component.literal(text), false);
                     return 1;
                 }))
                 .then(Commands.literal("date").executes(c -> date(c.getSource()))

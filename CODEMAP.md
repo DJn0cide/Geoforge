@@ -289,6 +289,16 @@ Deterministic 2D gradient noise + helpers. Uses only +,-,*,/ and floor so result
 
 ## `core/src/main/java/com/geoforge/core/model/` — **Runtime model:** L0 macro layers, L1 hydrology, L2 column sampler, biome classifier, geology.
 
+### `core/src/main/java/com/geoforge/core/model/AirPhysics.java`
+Formulas of moist air: dew point, relative humidity, the day's swing.
+<!-- auto -->
+- L4 class `AirPhysics` — Formulas of moist air.
+- L5 `AirPhysics()`
+- L12 `dewPoint(t, rh)` — The temperature at which air of this temperature and humidity begins to let its water go.
+- L18 `relative(t, dewPoint)` — Relative humidity of air of temperature t with this dew point.
+- L21 `daySwing(hour, humidity)` — What the hour (0 to 24, 6 = sunrise) adds to the day's mean temperature.
+<!-- /auto -->
+
 ### `core/src/main/java/com/geoforge/core/model/BiomeClassifier.java`
 Pure biome inputs for a surface column: terrain class, climate and the biome patch it lies in. Patches are warped Voronoi cells of size settings.biomeSize(); land patches use the climate at the patch site so a whole patch resolves to one biome; mountains use column climate (altitude zonation).
 <!-- auto -->
@@ -684,6 +694,41 @@ Small mountain streams: springs, courses to the nearest river or lake or into a 
 - L278 `cut(a)` — Cuts the corners of a line (one coordinate of it), the ends stay.
 <!-- /auto -->
 
+### `core/src/main/java/com/geoforge/core/model/Weather.java`
+The state of the air (22 values) at any place and time, a pure function. Doc: `Weather.md`.
+<!-- auto -->
+- L10 class `Weather` — The state of the air at any place and time: a pure function of the planet (its seed) and the clock, so the ...
+- L36 `Weather(model)`
+- L43 `seconds(dayTime)` — The weather's clock: real seconds at the world's normal pace since its day 0.
+- L46 `at(gx, gz, seconds, out, from)` — Writes #VALUES numbers from out[from] on.
+- L132 `aloft(climate, gx, gz, u, v, seconds, storm)`
+- L138 `fresh(x, z)` — Share of lake and wide river at a place on the map, from the grid of rivers, smooth between its cells.
+- L146 `cell(hy, i, j)`
+- L152 `clamp(x)`
+- L153 `clamp01(x)`
+- L154 `smoothstep(a, b, x)`
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/model/WeatherPattern.java`
+Drifting weather systems and cells from two noise maps; `rank` spreads them evenly.
+<!-- auto -->
+- L9 class `WeatherPattern` — Where weather systems and shower cells stand at a time: two tileable noise maps from the seed, carried by t...
+- L20 `WeatherPattern(worldSeed)`
+- L35 `blend(systems, cells)`
+- L38 `systems(x, z, windX, windZ, seconds)` — Weather systems, 0 (settled) to 1 (the middle of a low).
+- L43 `cells(x, z, windX, windZ, seconds)` — Cells within them, 0 to 1; a little faster than the systems.
+- L49 `rank(systems, cells)` — Both together, evenly spread: a share p of all places and times lies below p.
+- L60 `stretch(sumOfTwo)` — The mean of two maps is flatter than one: contrast restored.
+- L63 class `Phase` — Per-time constants of the drifting layers (age, weight, offsets of both generations of the 4 layers).
+- L66 `Phase(seconds)`
+- L73 `phase(seconds)`
+- L100 `drifting(map, gx, gz, u, v, seconds, period, l...)` — A noise map drifting with the wind.
+- L114 `lookup(m, x, z)`
+- L129 `noiseMap(seed, baseCells)` — Tileable fractal value noise, N x N, with values spread evenly over 0..1 (rank-equalised), so a threshold o...
+- L155 `lattice(seed, oct, i, j)`
+- L159 `clamp01(x)`
+<!-- /auto -->
+
 ### `core/src/main/java/com/geoforge/core/model/WorldModel.java`
 The complete, immutable macro model of a world (L0 + L1 hydrology). Thread-safe.
 <!-- auto -->
@@ -829,6 +874,14 @@ Pure functions shared by the L1 simulation and the runtime sampler (must stay id
 
 ## `core/src/test/java/com/geoforge/core/` — Determinism golden-hash test.
 
+### `core/src/test/java/com/geoforge/core/AirPhysicsTest.java`
+Dew point, humidity, the day's curve.
+<!-- auto -->
+- L8 class `AirPhysicsTest`
+- L10 `dew()`
+- L18 `day()` — The same curve as Equilibrium's: 4 degC, up to 9 more in dry air.
+<!-- /auto -->
+
 ### `core/src/test/java/com/geoforge/core/CalendarTest.java`
 Dates (negative ones too), the southern half year, the seasonal temperature and the equator.
 <!-- auto -->
@@ -891,6 +944,40 @@ Refresh bookkeeping: interrupted passes, sections seen for the first time.
 - L41 `forgotten()`
 <!-- /auto -->
 
+### `core/src/test/java/com/geoforge/core/WeatherPatternTest.java`
+Patterns are evenly spread, smooth, the same everywhere.
+<!-- auto -->
+- L11 class `WeatherPatternTest`
+- L16 `ranksAreEven()` — A share p of all places and times lies below p.
+- L30 `smooth()`
+- L45 `at(which, x, z, t)`
+- L48 `sameEverywhere()`
+<!-- /auto -->
+
+### `core/src/test/java/com/geoforge/core/WeatherTest.java`
+Rain only under a closed deck, shares by climate, no jumps in time or place, speed.
+<!-- auto -->
+- L15 class `WeatherTest` — The conditions follow the climate, never rain from open sky, and never jump.
+- L22 `build()`
+- L34 `place(r, land)` — A random place of the planet, in game blocks; land only when asked.
+- L40 `climateHumidity(p)`
+- L41 `at(p, seconds)`
+- L44 `rainOnlyUnderClosedDeck()`
+- L58 `sharesByClimate()`
+- L82 `stormsNeedHeatAndDamp()`
+- L95 `smoothInTime()`
+- L112 `smoothInPlace()`
+- L125 `widest(a, b, most)`
+- L131 `windwardIsWetter()` — The same climate humidity on both sides of the ridge line, so only the wind's side counts.
+- L154 `height(x, z)`
+- L157 `seaBreeze()`
+- L175 `nightsAreDamp()`
+- L190 `offTheMap()`
+- L200 `sameEverywhere()`
+- L211 `clock()` — One second of a day of 24 minutes is 16.7 steps of the day time; longer days take more seconds for the same...
+- L216 `speed()`
+<!-- /auto -->
+
 ## `mod/`
 
 ### `mod/build.gradle`
@@ -934,6 +1021,16 @@ Feeds Halcyon's tier-1 far terrain (entrypoint `halcyon:terrain`): ground height
 - L228 `baseColor(st)`
 - L243 `mul(c, f)`
 - L248 `mix(a, b, t)`
+<!-- /auto -->
+
+### `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/GeoWeatherSource.java`
+Hands Halcyon the weather (entrypoint `halcyon:weather`).
+<!-- auto -->
+- L14 class `GeoWeatherSource` — The state of the air of a Geoforge overworld, for Halcyon (entrypoint "halcyon:weather"; only loaded when H...
+- L20 `same()`
+- L34 `ready()`
+- L42 `seconds()`
+- L45 `fill(seconds, x0, z0, step, across, out)`
 <!-- /auto -->
 
 ## `mod/src/client/java/com/geoforge/mod/client/mixin/` — Client mixins.
@@ -1015,35 +1112,41 @@ Geoforge "Customize" screen: sliders, live map preview (coarse P-1 while draggin
 In-game world map (default key 0): drag to pan, scroll to zoom, click to pick a point, Teleport to go there (operator permission). Far zoom draws from the macro model; below 256 blocks/pixel it samples the real terrain columns (rivers, valleys, cliffs) with hillshading.
 <!-- auto -->
 - L35 class `GeoMapScreen` — In-game world map (default key 0): drag to pan, scroll to zoom, click to pick a point, Teleport to go there...
-- L67 `GeoMapScreen(settings)`
-- L73 `init()`
-- L86 `addRenderableWidget(off")`
-- L92 `addRenderableWidget(Button.builder(Component.literal("Str...)`
-- L100 `centerOnPlayer()`
-- L107 `invalidate()`
-- L109 — rendering job
-- L110 `startRender()` — ------------------------------------------------------------------ rendering job
-- L130 `renderMacro(m, lay, w, h, ccx, ccz, sc)`
-- L159 `renderDetail(m, lay, w, h, ccx, ccz, sc, id)`
-- L193 `hillshade(px, el, w, h, step, k)` — NW-lit hillshade from per-pixel elevations; k scales the slope response.
-- L203 `upload()`
-- L222 `tick()`
-- L228 `render(g, mouseX, mouseY, delta)`
-- L268 — structure sites (singleplayer preview)
-- L269 `drawSites(g, mouseX, mouseY)` — ------------------------------------------------------------------ structure sites (singleplayer preview)
-- L299 `marker(g, X, Z, col)`
-- L305 `toMapX(sx)`
-- L306 `toMapZ(sy)`
-- L308 — input
-- L310 `mouseClicked(x, y, button)` — ------------------------------------------------------------------ input
-- L316 `mouseDragged(x, y, button, dx, dy)`
-- L326 `mouseReleased(x, y, button)`
-- L333 `mouseScrolled(x, y, sx, sy)`
-- L345 `inMap(x, y)`
-- L347 `select(X, Z)`
-- L366 `teleport()`
-- L373 `isPauseScreen()`
-- L376 `removed()`
+- L50 record `WeatherPicture` — One finished weather picture and the view it shows.
+- L79 `GeoMapScreen(settings)`
+- L85 `init()`
+- L98 `addRenderableWidget(off")`
+- L104 `addRenderableWidget(Button.builder(Component.literal("Str...)`
+- L106 `addRenderableWidget(weather.title)`
+- L120 `centerOnPlayer()`
+- L127 `invalidate()`
+- L129 — rendering job
+- L130 `startRender()` — ------------------------------------------------------------------ rendering job
+- L150 `renderMacro(m, lay, w, h, ccx, ccz, sc)`
+- L179 `renderDetail(m, lay, w, h, ccx, ccz, sc, id)`
+- L213 `hillshade(px, el, w, h, step, k)` — NW-lit hillshade from per-pixel elevations; k scales the slope response.
+- L223 `startWeather()`
+- L239 `drawWeather(g)`
+- L255 `blit(g, id, w, h, pcx, pcz, pscale)` — Draws a finished picture moved to the current view, so panning and zooming answer at once.
+- L263 `show(t, id, p, w, h)`
+- L278 `upload()`
+- L287 `tick()`
+- L294 `render(g, mouseX, mouseY, delta)`
+- L328 — structure sites (singleplayer preview)
+- L329 `drawSites(g, mouseX, mouseY)` — ------------------------------------------------------------------ structure sites (singleplayer preview)
+- L359 `marker(g, X, Z, col)`
+- L365 `toMapX(sx)`
+- L366 `toMapZ(sy)`
+- L368 — input
+- L370 `mouseClicked(x, y, button)` — ------------------------------------------------------------------ input
+- L376 `mouseDragged(x, y, button, dx, dy)`
+- L386 `mouseReleased(x, y, button)`
+- L393 `mouseScrolled(x, y, sx, sy)`
+- L405 `inMap(x, y)`
+- L407 `select(X, Z)`
+- L426 `teleport()`
+- L433 `isPauseScreen()`
+- L436 `removed()`
 <!-- /auto -->
 
 ### `mod/src/client/java/com/geoforge/mod/client/screen/Slider.java`
@@ -1066,6 +1169,19 @@ Structure rarity editor: spacing multiplier per structure category (on top of th
 - L41 `rarity(spacing)`
 - L47 `render(g, mouseX, mouseY, delta)`
 - L58 `onClose()`
+<!-- /auto -->
+
+### `mod/src/client/java/com/geoforge/mod/client/screen/WeatherLayer.java`
+Weather as see-through colours over the world map.
+<!-- auto -->
+- L10 enum `WeatherLayer` — The weather as a picture laid over the world map: half see-through colours, ARGB.
+- L11 `OFF("off")`
+- L14 `WeatherLayer(title)`
+- L19 `render(m, weather, w, h, ccx, ccz, sc, seconds)` — w x h pixels around ccx, ccz (map coordinates), sc map blocks each.
+- L41 `color(v)`
+- L56 `arrow(px, w, h, x, y, wx, wz)`
+- L66 `dot(px, w, h, x, y)`
+- L71 `mix(a, b, t)`
 <!-- /auto -->
 
 ## `mod/src/client/java/com/geoforge/mod/client/season/`
@@ -1130,6 +1246,15 @@ Compile-only copy of Halcyon's far-terrain provider API.
 - L44 `columns(x0, z0, step, n, out)` — Tier 2: an n x n grid (n <= ColumnGrid#MAX) of block columns covering [x0 + i * step, x0 + (i + 1) * step) ...
 <!-- /auto -->
 
+### `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/WeatherSource.java`
+Copy of Halcyon's interface for the weather: keep identical.
+<!-- auto -->
+- L8 interface `WeatherSource` — The state of the air in the world the player is in, from whoever knows it: entry point "halcyon:weather".
+- L26 `ready()` — Can this world be asked now?
+- L29 `seconds()` — The world's clock in real seconds at its normal pace; jumps when the time is set.
+- L32 `fill(seconds, x0, z0, step, across, out)` — across x across points from x0, z0 on, x first, step blocks apart, VALUES numbers each.
+<!-- /auto -->
+
 ## `mod/src/main/java/com/geoforge/mod/` — Mod side (Minecraft integration).
 
 ### `mod/src/main/java/com/geoforge/mod/Geoforge.java`
@@ -1174,6 +1299,16 @@ Read-only climate for other mods (Equilibrium): temperature, yearly mean, humidi
 - L29 `at(level, x, y, z, dayTime)` — The same at another day time, past or coming.
 - L45 `plants(level, x0, z0, step, across, y0, ySte...)` — What the season does to plant colours at across x across x high points, for far land (PlantSeason#grid).
 - L54 `plant(state)` — How a block takes the season's colour: 0 not at all, 1 autumn, 2 evergreen, 3 grass; its autumn colour from...
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/api/GeoWeather.java`
+The weather of a planet or `Level`, for commands, map and other mods.
+<!-- auto -->
+- L8 class `GeoWeather` — The state of the air of a Geoforge world, on the server and on the client.
+- L9 `GeoWeather()`
+- L11 record `Known`
+- L15 `of(model)` — The weather of a planet; kept for the last one asked.
+- L22 `seconds(weather, level)` — The weather's clock in this level, seconds (see Weather#seconds).
 <!-- /auto -->
 
 ## `mod/src/main/java/com/geoforge/mod/biome/` — Biome selection from the model and the data-driven biome table.
@@ -1258,10 +1393,11 @@ Biome source driven by the macro model. The world model is attached by the chunk
 ### `mod/src/main/java/com/geoforge/mod/command/GeoCommands.java`
 `/geoforge` (op 2): `perf`, `perfreset` (Perf counters), `info` (world settings at your position), `dumpbiomes` (writes listed + auto-drafted biome table entries).
 <!-- auto -->
-- L25 class `GeoCommands`
-- L26 `GeoCommands()`
-- L28 `date(src)`
-- L36 `register(d)`
+- L28 class `GeoCommands`
+- L29 `GeoCommands()`
+- L31 `date(src)`
+- L40 `weather(m, level, x, z)` — The air at a place, by the world's own clock (every value: core Weather).
+- L59 `register(d)`
 <!-- /auto -->
 
 ## `mod/src/main/java/com/geoforge/mod/compat/dh/` — Distant Horizons: LOD generator straight from the model, LOD trees/settlements, rebuild tracking.
