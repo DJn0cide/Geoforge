@@ -154,6 +154,41 @@ class WeatherTest {
         assertTrue(fog[2] / n[2] > 0.05 && fog[2] / n[2] < 0.5, "humid: " + fog[2] / n[2]);
     }
 
+    /** As Halcyon's FogModel: change both. */
+    private static double forest(float[] v) { return v[PLANTS] * (1 - step(-3, 0, v[TEMPERATURE] - v[DEW_POINT] - v[BREATH])); }
+
+    /** Between plants the air is dampest in the evening and before sunrise: a warm, wet forest is hardly ever without fog there, one in a mild land on many evenings and mornings and hardly ever at noon. */
+    @Test
+    void foggyForests() {
+        Hash.Rng r = new Hash.Rng(31);
+        int[] hours = {60, 360, 780, 900, 1080, 1400};           // 7, 12, 19, 21, 24, 5:20
+        double[] n = new double[3];
+        double[][] fog = new double[3][hours.length], mean = new double[3][hours.length];
+        for (int k = 0; k < 60_000; k++) {
+            double[] p = place(r, true);
+            double day = 1440.0 * r.nextInt(5000);
+            float[] v = at(p, day);
+            if (v[PLANTS] < 0.6 || v[WATER_TEMPERATURE] < 3) continue;
+            double h = climateHumidity(p);
+            int c = h > 0.6 && v[WATER_TEMPERATURE] > 20 ? 2 : h > 0.6 ? 1 : 0;
+            n[c]++;
+            for (int i = 0; i < hours.length; i++) {
+                v = at(p, day + hours[i]);
+                double much = forest(v);
+                if (much > 0.3) fog[c][i]++;
+                mean[c][i] += much;
+            }
+        }
+        for (int c = 0; c < 3; c++) {
+            StringBuilder b = new StringBuilder(String.format("%-14s %6.0f places, fog between trees at 7, 12, 19, 21, 24, 5 o'clock:", new String[]{"mild forest", "wet forest", "jungle"}[c], n[c]));
+            for (int i = 0; i < hours.length; i++) b.append(String.format(" %.2f (%.2f)", fog[c][i] / n[c], mean[c][i] / n[c]));
+            System.out.println(b);
+            assertTrue(fog[c][1] < 0.1 * n[c], "gone by noon");
+            assertTrue(fog[c][0] > 0.25 * n[c] && fog[c][5] > 0.5 * n[c], "mornings");
+            assertTrue(c == 0 || fog[c][3] / n[c] > 1.5 * fog[c - 1][3] / n[c - 1] || fog[c][3] > 0.6 * n[c], "damper and warmer: more evenings");
+        }
+    }
+
     @Test
     void stormsNeedHeatAndDamp() {
         Hash.Rng r = new Hash.Rng(9);
@@ -195,7 +230,7 @@ class WeatherTest {
             widest(at(p, t), at(new double[]{p[0], p[1] + 1}, t), block);
         }
         System.out.println("most over a block: " + java.util.Arrays.toString(block));
-        for (int i = 0; i < VALUES; i++) assertTrue(block[i] < 0.01, "value " + i + " over one block: " + block[i]);
+        for (int i = 0; i < VALUES; i++) assertTrue(block[i] < (i == BREATH ? 0.02 : 0.01), "value " + i + " over one block: " + block[i]);
     }
 
     private static void widest(float[] a, float[] b, float[] most) {

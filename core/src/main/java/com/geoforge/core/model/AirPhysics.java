@@ -28,5 +28,13 @@ public final class AirPhysics {
         double h = hour < 14 ? hour + 24 : hour, on = Math.clamp((h - 18) / 11, 0, 1), off = Math.clamp((h - 30.5) / 4.5, 0, 1);
         return on * on * (3 - 2 * on) * (1 - off * off * (3 - 2 * off));
     }
+    /** How much of what plants breathe out stays between them, 0 to 1, by the hour: most when the evening calms the air and again before the sun stirs it. */
+    static double breathed(double hour) {
+        return 0.25 + 0.75 * (1 - (1 - near(hour, 20, 5.5)) * (1 - near(hour, 6.5, 5.5)));
+    }
+    private static double near(double hour, double at, double wide) {
+        double d = Math.abs(hour % 24 - at), c = Math.cos(Math.min(Math.min(d, 24 - d) / wide, 1) * Math.PI / 2);
+        return c * c;
+    }
     static double dayWave(double hour) { return Math.cos(2 * Math.PI * (hour - WARMEST_HOUR) / 24); }
 }
