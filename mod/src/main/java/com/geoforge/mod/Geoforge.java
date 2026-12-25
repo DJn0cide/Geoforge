@@ -57,6 +57,7 @@ public final class Geoforge implements ModInitializer {
 
         ServerLifecycleEvents.SERVER_STARTING.register(Geoforge::onServerStarting);
         ServerLifecycleEvents.SERVER_STOPPED.register(s -> {
+            com.geoforge.mod.api.GeoCalendar.server = null;
             GeoState.reset(); ModelCache.clear(); GeoChunkGenerator.ACTIVE = null; SnowModel.clear();
             com.geoforge.mod.structure.StructureGroups.clear();
             com.geoforge.mod.structure.StructureVariants.clear();
@@ -76,6 +77,9 @@ public final class Geoforge implements ModInitializer {
         LOG.info("Geoforge initialised (worldgen version {})", GeoSettings.WORLDGEN_VERSION);
     }
 
+    /** Real minutes per day of the running world; vanilla's 20 outside Geoforge worlds. */
+    public static volatile int dayMinutes = 20;
+
     public static GeoChunkGenerator overworldGenerator(MinecraftServer server) {
         LevelStem stem = server.registryAccess().registryOrThrow(Registries.LEVEL_STEM).get(LevelStem.OVERWORLD);
         if (stem == null) return null;
@@ -94,6 +98,8 @@ public final class Geoforge implements ModInitializer {
         com.geoforge.mod.compat.dh.LodRebuild.stop();
         GeoState.reset();
         GeoChunkGenerator gen = overworldGenerator(server);
+        dayMinutes = gen == null ? 20 : gen.settings().dayMinutes();
+        com.geoforge.mod.api.GeoCalendar.server = null;
         if (gen == null) return;
         long seed = server.getWorldData().worldGenOptions().seed();
         gen.initSeed(seed);
@@ -106,6 +112,7 @@ public final class Geoforge implements ModInitializer {
         GeoState.server = server;
         GeoState.structureSpacing = gen.settings().structureSpacing();
         GeoSettings eff = gen.effectiveSettings();
+        com.geoforge.mod.api.GeoCalendar.server = eff;
         Path dir = server.getWorldPath(LevelResource.ROOT).resolve("geoforge");
         try {
             Files.createDirectories(dir);

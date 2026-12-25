@@ -554,7 +554,7 @@
     "cave"
    ],
    "role": "cave",
-   "weight": 1.0
+   "weight": 0.25
   },
   {
    "id": "minecraft:dripstone_caves",

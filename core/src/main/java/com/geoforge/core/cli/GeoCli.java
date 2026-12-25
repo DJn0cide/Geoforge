@@ -20,7 +20,7 @@ public final class GeoCli {
         GeoSettings s = GeoSettings.defaults(seed);
         if (Integer.getInteger("plates") != null) { GeoSettings d = s; s = new GeoSettings(d.seed(), d.mapWidth(), d.mapHeight(), Double.parseDouble(System.getProperty("land", "" + d.landFraction())), Integer.getInteger("plates"),
                 d.mountainHeight(), d.erosion(), d.riverDensity(), d.lakeDensity(), d.temperatureOffset(), d.humidityOffset(), d.polarExtent(), d.polarLayout(),
-                d.biomeSize(), d.structureSpacing(), d.oreStrength(), d.geothermalStrength(), d.spawnX(), d.spawnZ(), d.horizontalScale(), d.worldScale()); }
+                d.biomeSize(), d.structureSpacing(), d.oreStrength(), d.geothermalStrength(), d.spawnX(), d.spawnZ(), d.horizontalScale(), d.worldScale(), d.dayMinutes(), d.seasons()); }
         Runtime rt = Runtime.getRuntime();
         long t0 = System.nanoTime();
         MacroL0 m = new L0Sim(s, cell, (stage, f) -> System.out.printf("  [%5.1f%%] %s%n", f * 100, stage)).run();

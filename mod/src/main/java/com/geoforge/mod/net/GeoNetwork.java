@@ -63,12 +63,12 @@ public final class GeoNetwork {
         b.writeDouble(s.landFraction()); b.writeVarInt(s.plateCount()); b.writeDouble(s.mountainHeight()); b.writeDouble(s.erosion());
         b.writeDouble(s.riverDensity()); b.writeDouble(s.lakeDensity()); b.writeDouble(s.temperatureOffset()); b.writeDouble(s.humidityOffset());
         b.writeDouble(s.polarExtent()); b.writeInt(s.polarLayout()); b.writeVarInt(s.biomeSize()); b.writeDouble(s.structureSpacing());
-        b.writeDouble(s.oreStrength()); b.writeDouble(s.geothermalStrength()); b.writeInt(s.spawnX()); b.writeInt(s.spawnZ()); b.writeDouble(s.horizontalScale()); b.writeDouble(s.worldScale());
+        b.writeDouble(s.oreStrength()); b.writeDouble(s.geothermalStrength()); b.writeInt(s.spawnX()); b.writeInt(s.spawnZ()); b.writeDouble(s.horizontalScale()); b.writeDouble(s.worldScale()); b.writeVarInt(s.dayMinutes()); b.writeBoolean(s.seasons());
     }
 
     static GeoSettings readSettings(FriendlyByteBuf b) {
         return new GeoSettings(b.readLong(), b.readVarInt(), b.readVarInt(), b.readDouble(), b.readVarInt(), b.readDouble(), b.readDouble(),
                 b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readInt(), b.readVarInt(), b.readDouble(),
-                b.readDouble(), b.readDouble(), b.readInt(), b.readInt(), b.readDouble(), b.readDouble());
+                b.readDouble(), b.readDouble(), b.readInt(), b.readInt(), b.readDouble(), b.readDouble(), b.readVarInt(), b.readBoolean());
     }
 }

@@ -87,9 +87,9 @@ surface (snowfields, glacier firn on gentle very cold ground, bare rock/scree wh
 vanilla snow layers (Biome.shouldSnow mixin: per-chunk scores during worldgen, heightmap at runtime) and the LODs.
 
 ## Cave biomes
-3D regions (~300 x 140 blocks, warped Voronoi) each draw one cave biome (vanilla lush/dripstone/deep dark, YUNG's,
-other mods) by a soft climate weighting; near the surface some regions keep the surface biome, deep dark grows with
-depth. The deep cave pass also adds two networks of winding tunnels (intersections of two noise zero-surfaces).
+3D regions (~300 x 140 blocks, warped Voronoi). Since v23 most are plain stone caves (three quarters near the surface, a third deep
+down), deep dark grows from nothing at 40 blocks to a third at 300, and the rest draw lush, dripstone or a mod's cave biome by a soft
+climate weighting (lush weighs 0.25). Before, no region deep down was plain and lush caves filled 37-51 % of them. The deep cave pass also adds two networks of winding tunnels (intersections of two noise zero-surfaces).
 
 ## Mod compatibility notes
 - replace_blobs features scan the whole column for their target; bounded to 64 blocks in Geoforge worlds (Nature's
@@ -552,3 +552,20 @@ a horn.
   builds a full range. Profile = steep core + a broad apron (Gaussian ~170 km wide, 200-230 blocks), so land climbs over ~300 km.
   Soft ceiling 450 + 290 tanh: the highest summits come out at y ~920-990 in the game (detail adds ~150-200 blocks to the macro
   surface), across seeds (was y 685 to 1330 depending on the seed).
+
+## v20: a whole planet, desert ranges, small streams
+- **Continents** are laid out first (`sim/Continents`): v16's crust noise gave 1 or 2 masses with islands, a piece of a planet. Now 5 to 7 of
+  Earth's sizes with peninsulas, gulfs and island groups. Numbers and the tool: `docs/files/L0Sim-and-Hydrology.md`.
+- **Desert ranges**: the Hajar mountains and the sands of Oman and the Emirates in about two thirds of the hot deserts.
+- **Small streams** in wet mountains, running to the nearest river or lake, or into a tarn. Both: `docs/files/ColumnSampler.md`.
+
+## v22: countries, a floor for the oceans
+- **Countries** after real places: Yorkshire Dales, Scottish Highlands, the Alpstein over Appenzell, Monument Valley and Glen Canyon. `docs/files/Countries.md`.
+- **Oceans** end at 90 % of the depth of the world at most; before, the abyss lay flat on the bedrock.
+- **Lively dunes** are a rare variant of the sand deserts; plain desert is the rule.
+
+## Seasons, step 1 (no new worldgen version)
+
+A year of 60 days on the game's own clock; the temperature of a place swings with latitude and distance from the sea, half a year apart in the south. Only what asks for
+the temperature of now sees it (Equilibrium, plant colours); generation keeps the yearly mean. Vinery's wine ages by the same years. Details: `docs/files/Seasons.md`;
+what comes next (crops, weather, snow, clouds): `docs/superpowers/specs/2026-12-24-seasons-and-weather-design.md`.

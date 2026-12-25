@@ -192,6 +192,19 @@ public final class MacroL0 {
     }
 
     /**
+     * How far (degC) the seasons move the temperature from its yearly mean: up by this on the north's warmest day, down by it on the
+     * coldest. Negative in the south, whose seasons are opposite; 0 at the equator. As in {@link #warmestMonth}, without its constant.
+     */
+    public double seasonalSwing(double x, double z) {
+        return 0.25 * Math.max(-90.0, Math.min(90.0, latitude(z))) * (0.4 + 1.2 * continentality(x, z));
+    }
+
+    /** Temperature (degC) at a height on a date, without day and night. Worldgen uses the yearly mean, not this. */
+    public double temperature(double x, double z, double heightAboveSea, long dayTime) {
+        return temperature(x, z, heightAboveSea) + seasonalSwing(x, z) * Calendar.wave(dayTime);
+    }
+
+    /**
      * Climatic tree cover factor 0..1 at annual mean temperature t: trees need a warmest month of about 10 degC (the
      * polar and alpine treeline); they thin over the last degrees.
      */

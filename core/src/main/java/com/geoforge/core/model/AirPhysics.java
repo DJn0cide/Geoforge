@@ -1,0 +1,24 @@
+package com.geoforge.core.model;
+
+/** Formulas of moist air. Temperatures in degC, relative humidity 0 to 1. */
+public final class AirPhysics {
+    private AirPhysics() {}
+
+    private static final double A = 17.62, B = 243.12;             // Magnus, over water
+    /** How far the day moves the temperature: this much in damp air, SWING_DRY more in dry air (as Equilibrium's Air). */
+    private static final double SWING = 4, SWING_DRY = 9, WARMEST_HOUR = 15;
+
+    /** The temperature at which air of this temperature and humidity begins to let its water go. */
+    public static double dewPoint(double t, double rh) {
+        double g = Math.log(Math.max(rh, 1e-4)) + A * t / (B + t);
+        return B * g / (A - g);
+    }
+
+    /** Relative humidity of air of temperature t with this dew point. */
+    public static double relative(double t, double dewPoint) { return Math.exp(A * dewPoint / (B + dewPoint) - A * t / (B + t)); }
+
+    /** What the hour (0 to 24, 6 = sunrise) adds to the day's mean temperature. */
+    public static double daySwing(double hour, double humidity) {
+        return (SWING + SWING_DRY * (1 - humidity)) * Math.cos(2 * Math.PI * (hour - WARMEST_HOUR) / 24);
+    }
+}

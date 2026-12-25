@@ -34,6 +34,9 @@ import java.util.stream.IntStream;
  */
 public final class GeoMapScreen extends Screen {
     private static final ResourceLocation TEX = Geoforge.id("world_map");
+    private static final ResourceLocation WEATHER_TEX = Geoforge.id("world_map_weather");
+    private static final long WEATHER_MS = 10_000;
+    private static WeatherLayer weather = WeatherLayer.OFF;
     private static int layer = 1;                 // remembered between openings
     private static double savedScale = 64;
 
@@ -42,6 +45,15 @@ public final class GeoMapScreen extends Screen {
     private int mx0, my0, mw, mh;                // map rect (gui px)
     private double cx, cz;                        // view centre (map coords)
     private double scale = savedScale;            // map blocks per gui pixel
+
+    /** One finished weather picture and the view it shows. */
+    private record WeatherPicture(int[] px, int w, int h, double cx, double cz, double scale) {}
+    private volatile WeatherPicture weatherReady;
+    private WeatherPicture weatherShown;
+    private DynamicTexture weatherTex;
+    private boolean weatherDirty = true;
+    private volatile boolean weatherBusy;
+    private long weatherAt;
 
     private DynamicTexture tex;
     private int texW, texH;
@@ -72,7 +84,7 @@ public final class GeoMapScreen extends Screen {
     @Override
     protected void init() {
         mx0 = 8; my0 = 24; mw = width - 16; mh = height - 24 - 52;
-        int by = height - 24, bw = Math.min(110, (width - 40) / 6);
+        int by = height - 24, bw = Math.min(110, (width - 44) / 7);
         viewButton = addRenderableWidget(Button.builder(Component.literal("View: " + GeoCustomizeScreen.LAYER_NAMES[layer]), b -> {
             layer = (layer + (hasShiftDown() ? GeoCustomizeScreen.LAYERS.length - 1 : 1)) % GeoCustomizeScreen.LAYERS.length;
             b.setMessage(Component.literal("View: " + GeoCustomizeScreen.LAYER_NAMES[layer]));
@@ -91,6 +103,14 @@ public final class GeoMapScreen extends Screen {
                 "Show where structures spawn (singleplayer). Colors: settlements yellow, surface red, underground purple, water blue, sky white"))).build());
         addRenderableWidget(Button.builder(Component.literal("Structures..."), b -> minecraft.setScreen(new StructuresScreen(this, settings.structureSpacing())))
                 .bounds(24 + 4 * bw, by, bw, 20).tooltip(Tooltip.create(Component.literal("Structure rarity per category"))).build());
+        addRenderableWidget(Button.builder(Component.literal("Weather: " + weather.title), b -> {
+            WeatherLayer[] all = WeatherLayer.values();
+            weather = all[(weather.ordinal() + (hasShiftDown() ? all.length - 1 : 1)) % all.length];
+            b.setMessage(Component.literal("Weather: " + weather.title));
+            weatherShown = null;
+            weatherDirty = true;
+        }).bounds(28 + 5 * bw, by, bw, 20).tooltip(Tooltip.create(Component.literal(
+                "The weather right now. Rain: cloud grey, rain blue, storms violet. Damp air: dry brown, damp blue"))).build());
         addRenderableWidget(Button.builder(Component.literal("Close"), b -> onClose()).bounds(width - 8 - bw, by, bw, 20).build());
         if (model == null && ModelCache.isReady(settings)) model = ModelCache.get(settings);
         if (model != null && texScale == 0) centerOnPlayer();
@@ -104,7 +124,7 @@ public final class GeoMapScreen extends Screen {
         cz = model.toMapZ(p.getZ());
     }
 
-    private void invalidate() { dirty = true; lastChange = System.currentTimeMillis(); }
+    private void invalidate() { dirty = weatherDirty = true; lastChange = System.currentTimeMillis(); }
 
     // ------------------------------------------------------------------ rendering job
     private void startRender() {
@@ -200,21 +220,66 @@ public final class GeoMapScreen extends Screen {
         }
     }
 
+    private void startWeather() {
+        var level = Minecraft.getInstance().level;
+        long now = System.currentTimeMillis();
+        if (weather == WeatherLayer.OFF || weatherBusy || level == null || !weatherDirty && now - weatherAt < WEATHER_MS) return;
+        final WorldModel m = model;
+        final WeatherLayer kind = weather;
+        final int w = Math.max(16, mw), h = Math.max(16, mh);
+        final double ccx = cx, ccz = cz, sc = scale;
+        weatherDirty = false; weatherAt = now; weatherBusy = true;
+        CompletableFuture.runAsync(() -> {
+            var air = com.geoforge.mod.api.GeoWeather.of(m);
+            int[] px = kind.render(m, air, w, h, ccx, ccz, sc, com.geoforge.mod.api.GeoWeather.seconds(air, level));
+            if (kind == weather) weatherReady = new WeatherPicture(px, w, h, ccx, ccz, sc);
+        }).whenComplete((v, t) -> { weatherBusy = false; if (t != null) Geoforge.LOG.error("Weather on the map", t); });
+    }
+
+    private void drawWeather(GuiGraphics g) {
+        WeatherPicture p = weatherReady;
+        if (weather == WeatherLayer.OFF) return;
+        if (p != null) {
+            weatherReady = null;
+            weatherTex = show(weatherTex, WEATHER_TEX, p.px, p.w, p.h);
+            weatherShown = p;
+        }
+        p = weatherShown;
+        if (p == null) return;
+        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+        blit(g, WEATHER_TEX, p.w, p.h, p.cx, p.cz, p.scale);
+        com.mojang.blaze3d.systems.RenderSystem.disableBlend();
+    }
+
+    /** Draws a finished picture moved to the current view, so panning and zooming answer at once. */
+    private void blit(GuiGraphics g, ResourceLocation id, int w, int h, double pcx, double pcz, double pscale) {
+        double ratio = pscale / scale;
+        int dw = (int) Math.round(w * ratio), dh = (int) Math.round(h * ratio);
+        int dx = (int) Math.round(mx0 + mw / 2.0 + (pcx - cx) / scale - dw / 2.0);
+        int dy = (int) Math.round(my0 + mh / 2.0 + (pcz - cz) / scale - dh / 2.0);
+        g.blit(id, dx, dy, dw, dh, 0, 0, w, h, w, h);
+    }
+
+    private static DynamicTexture show(DynamicTexture t, ResourceLocation id, int[] p, int w, int h) {
+        if (t == null || t.getPixels() == null || t.getPixels().getWidth() != w || t.getPixels().getHeight() != h) {
+            if (t != null) t.close();
+            t = new DynamicTexture(w, h, false);
+            Minecraft.getInstance().getTextureManager().register(id, t);
+        }
+        NativeImage img = t.getPixels();
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            int c = p[y * w + x];
+            img.setPixelRGBA(x, y, (c & 0xFF00FF00) | ((c >> 16) & 0xFF) | ((c & 0xFF) << 16));
+        }
+        t.upload();
+        return t;
+    }
+
     private void upload() {
         int[] p = pending;
         if (p == null) return;
         pending = null;
-        if (tex == null || tex.getPixels() == null || tex.getPixels().getWidth() != texW || tex.getPixels().getHeight() != texH) {
-            if (tex != null) tex.close();
-            tex = new DynamicTexture(texW, texH, false);
-            Minecraft.getInstance().getTextureManager().register(TEX, tex);
-        }
-        NativeImage img = tex.getPixels();
-        for (int y = 0; y < texH; y++) for (int x = 0; x < texW; x++) {
-            int c = p[y * texW + x];
-            img.setPixelRGBA(x, y, (c & 0xFF00FF00) | ((c >> 16) & 0xFF) | ((c & 0xFF) << 16));
-        }
-        tex.upload();
+        tex = show(tex, TEX, p, texW, texH);
         texCx = pendCx; texCz = pendCz; texScale = pendScale;
     }
 
@@ -222,6 +287,7 @@ public final class GeoMapScreen extends Screen {
     public void tick() {
         if (model == null && ModelCache.isReady(settings)) { model = ModelCache.get(settings); centerOnPlayer(); invalidate(); }
         if (dirty && model != null && System.currentTimeMillis() - lastChange > 120) { dirty = false; startRender(); }
+        if (model != null && System.currentTimeMillis() - lastChange > 120) startWeather();
     }
 
     @Override
@@ -236,14 +302,8 @@ public final class GeoMapScreen extends Screen {
             return;
         }
         g.enableScissor(mx0, my0, mx0 + mw, my0 + mh);
-        if (tex != null && texScale > 0) {
-            // draw the last finished texture transformed to the current view (instant pan/zoom feedback)
-            double ratio = texScale / scale;
-            int dw = (int) Math.round(texW * ratio), dh = (int) Math.round(texH * ratio);
-            int dx = (int) Math.round(mx0 + mw / 2.0 + (texCx - cx) / scale - dw / 2.0);
-            int dy = (int) Math.round(my0 + mh / 2.0 + (texCz - cz) / scale - dh / 2.0);
-            g.blit(TEX, dx, dy, dw, dh, 0, 0, texW, texH, texW, texH);
-        }
+        if (tex != null && texScale > 0) blit(g, TEX, texW, texH, texCx, texCz, texScale);
+        drawWeather(g);
         if (showSites) drawSites(g, mouseX, mouseY);
         // markers: spawn (game 0,0) and player
         marker(g, model.toMapX(0), model.toMapZ(0), 0xFFFFFF00);
@@ -260,6 +320,8 @@ public final class GeoMapScreen extends Screen {
             g.drawString(font, String.format("cursor: x %d  z %d", model.toGameX(X), model.toGameZ(Z)), mx0 + 130, ty, 0xFFFFA0);
         }
         if (targetX != null) g.drawString(font, targetInfo, mx0, ty + 11, 0x80FFFF);
+        String date = p == null ? null : com.geoforge.mod.api.GeoCalendar.text(p.level(), p.getZ());
+        if (date != null) g.drawString(font, date, mx0 + mw - font.width(date), ty + 11, 0xA0A0A0);
         if (showSites && !sitesNote.isEmpty()) g.drawString(font, sitesNote, mx0 + mw - font.width(sitesNote), ty, 0xC0C0C0);
     }
 
@@ -374,5 +436,7 @@ public final class GeoMapScreen extends Screen {
     public void removed() {
         gen.incrementAndGet();
         if (tex != null) { tex.close(); tex = null; }
+        if (weatherTex != null) { weatherTex.close(); weatherTex = null; }
+        weatherReady = weatherShown = null;
     }
 }

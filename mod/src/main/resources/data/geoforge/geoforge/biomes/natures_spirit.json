@@ -261,8 +261,8 @@
     "lowland",
     "upland"
    ],
-   "role": "core",
-   "weight": 1.0,
+   "role": "variant",
+   "weight": 0.25,
    "surface": {
     "top": "minecraft:sand",
     "filler": "minecraft:sandstone"

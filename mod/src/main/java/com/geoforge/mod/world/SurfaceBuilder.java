@@ -140,6 +140,9 @@ public final class SurfaceBuilder {
                 case ColumnSampler.SP_SEAGRASS -> { out[0] = rr < 13 ? SAND : GRAVEL; out[1] = SAND; return 3; }
                 case ColumnSampler.SP_BOG -> { out[0] = rr < 9 ? MUD : rr < 13 ? Blocks.MOSS_BLOCK.defaultBlockState() : DIRT; out[1] = MUD; return 4; }
                 case ColumnSampler.SP_MARSH, ColumnSampler.SP_MANGROVE -> { out[0] = rr < 10 ? MUD : rr < 13 ? CLAY : SAND; out[1] = MUD; return 4; }
+                case ColumnSampler.SP_MOOR, ColumnSampler.SP_GLEN_ROCK -> {      // burns: orange-brown cobbles
+                    out[0] = rr < 5 ? COBBLE_RIVER : rr < 8 ? GRANITE : rr < 10 ? Blocks.PACKED_MUD.defaultBlockState() : rr < 12 ? ANDESITE : GRAVEL; out[1] = GRAVEL; return 3; }
+                case ColumnSampler.SP_RED_PLAIN, ColumnSampler.SP_RED_ROCK -> { out[0] = rr < 9 ? RED_SAND : rr < 13 ? SAND : GRAVEL; out[1] = RED_SANDSTONE; return 3; }
                 default -> {}
             }
             if (spec.underwater != null) top = spec.underwater;
@@ -155,6 +158,16 @@ public final class SurfaceBuilder {
             else top = ((hsh >>> 20) & 7) < 2 ? CLAY : (((hsh >>> 24) & 3) == 0 ? GRAVEL : (temp > 15 ? SAND : DIRT));
             out[0] = top;
             out[1] = top == CLAY ? DIRT : (top == GRAVEL ? GRAVEL : (spec.filler == SANDSTONE ? SANDSTONE : (top == SAND ? SAND : DIRT)));
+            return 3;
+        }
+        if (sp == ColumnSampler.SP_RED_PLAIN || sp == ColumnSampler.SP_RED_ROCK) {      // red desert: sheer sandstone, rubble cones, sand on the plain, a green strip by the river
+            double p = stony(gx, gz, seed);
+            int r = (int) ((hsh >>> 36) & 15);
+            out[1] = RED_SANDSTONE;
+            if (cs.riverWidth[idx] > 0 && cs.riverDist[idx] < 9 + 6 * p && cs.riverRise[idx] < 5 && slope < 3) { out[0] = r < 11 ? GRASS : SAND; out[1] = DIRT; }
+            else if (slope >= 3 || sp == ColumnSampler.SP_RED_ROCK && slope >= 1) out[0] = redRock(gx, y, gz, seed);
+            else if (slope == 2) out[0] = r < 5 ? RED_SANDSTONE : r < 9 ? Blocks.ORANGE_TERRACOTTA.defaultBlockState() : r < 13 ? RED_SAND : COARSE;
+            else out[0] = p > 0.35 ? (r < 9 ? COARSE : RED_SAND) : p < -0.42 && r < 8 ? Blocks.ORANGE_TERRACOTTA.defaultBlockState() : RED_SAND;
             return 3;
         }
         if (kind == ColumnSampler.BEACH && top == GRASS) { top = temp < 2 ? GRAVEL : SAND; filler = SAND; }
@@ -190,8 +203,8 @@ public final class SurfaceBuilder {
                 case ColumnSampler.SP_BOG -> { if (soft) { top = n > 0.2 ? Blocks.MOSS_BLOCK.defaultBlockState() : n > -0.15 ? GRASS : r < 8 ? MUD : PODZOL; filler = MUD; depth = 4; } }
                 case ColumnSampler.SP_MARSH -> { top = n > 0.3 ? MUD : n > -0.4 ? GRASS : r < 10 ? COARSE : SAND; filler = MUD; depth = 4; }
                 case ColumnSampler.SP_MANGROVE -> { top = n > -0.1 ? MUD : r < 6 ? Blocks.MUDDY_MANGROVE_ROOTS.defaultBlockState() : GRASS; filler = MUD; depth = 4; }
-                case ColumnSampler.SP_PAVEMENT -> { if (soft) { top = r < 6 ? GRAVEL : r < 10 ? COARSE : r < 12 ? (temp > 20 ? RED_SAND : SAND) : r < 13 ? TUFF : (spec.top == RED_SAND ? RED_SAND : SAND); } }
-                case ColumnSampler.SP_WADI -> { top = r < 9 ? (spec.top == RED_SAND ? RED_SAND : SAND) : r < 14 ? GRAVEL : COARSE; filler = r < 9 ? SAND : GRAVEL; }
+                case ColumnSampler.SP_PAVEMENT -> { if (soft) { double p = stony(gx, gz, seed); top = r == 0 || p > 0.08 ? GRAVEL : p < -0.3 ? COARSE : spec.top == RED_SAND ? RED_SAND : SAND; } }
+                case ColumnSampler.SP_WADI -> { double p = stony(gx, gz, seed); top = r == 0 || p > 0.22 ? GRAVEL : p < -0.5 ? COARSE : spec.top == RED_SAND ? RED_SAND : SAND; filler = top == GRAVEL || top == COARSE ? GRAVEL : SAND; }
                 case ColumnSampler.SP_OASIS -> { if (soft) { top = r < 13 ? GRASS : COARSE; filler = DIRT; } }
                 case ColumnSampler.SP_YARDANG -> { top = r < 7 ? SMOOTH_SANDSTONE : r < 13 ? SANDSTONE : TERRACOTTA; filler = SANDSTONE; }
                 case ColumnSampler.SP_POLYGON -> { if (soft && top != SAND) { int pg = polygon(gx, gz, seed); top = pg == 0 ? (r < 9 ? GRAVEL : COARSE) : pg == 1 ? Blocks.MOSS_BLOCK.defaultBlockState() : r < 5 ? PODZOL : GRASS; } }
@@ -202,7 +215,16 @@ public final class SurfaceBuilder {
                 case ColumnSampler.SP_TOR, ColumnSampler.SP_INSELBERG -> { top = outcrop(sp, gx, gz, m, hsh); filler = top; }
                 // ledges and gullies that hold soil stay green, the faces are bare
                 case ColumnSampler.SP_HORN -> { if (slope >= 2 || (slope == 1 && n > -0.1)) { top = STONE; filler = STONE; } else if (n > 0.2) top = GRAVEL; }
+                case ColumnSampler.SP_FIELD, ColumnSampler.SP_PASTURE -> { if (soft) { top = GRASS; filler = DIRT; } }
+                case ColumnSampler.SP_MOOR -> { if (soft) { double p = stony(gx, gz, seed);
+                    top = slope >= 3 ? (r < 6 ? GRASS : STONE) : p > 0.55 ? (r < 10 ? COARSE : PODZOL) : p > 0.4 ? (r < 9 ? PODZOL : GRASS) : p < -0.6 ? Blocks.MOSS_BLOCK.defaultBlockState() : GRASS; filler = DIRT; } }
+                case ColumnSampler.SP_GLEN_ROCK -> { if (slope >= 2 || n > -0.05) { top = STONE; filler = STONE; } else if (r < 3) top = COBBLE; }
+                case ColumnSampler.SP_DALE_ROCK -> { if (slope >= 2) { top = STONE; filler = STONE; } }
+                case ColumnSampler.SP_ALP_ROCK -> { if (slope >= 2 || n > 0.1) { top = STONE; filler = STONE; } }
                 case ColumnSampler.SP_CRAG -> { top = STONE; filler = STONE; }
+                case ColumnSampler.SP_DESERT_ROCK -> { if (slope <= 1 && n > 0.25) { top = r < 9 ? GRAVEL : COARSE; filler = GRAVEL; } else { top = desertRock(gx, y, gz, seed); filler = top; } }
+                case ColumnSampler.SP_ORANGE_DUNE -> { top = RED_SAND; filler = RED_SAND; }
+                case ColumnSampler.SP_FAN -> { if (soft) { double p = stony(gx, gz, seed); top = r == 0 ? COBBLE : p > -0.12 ? GRAVEL : p > -0.45 ? COARSE : SAND; filler = GRAVEL; } }
                 default -> {}
             }
         }
@@ -307,8 +329,67 @@ public final class SurfaceBuilder {
             case ColumnSampler.SP_YARDANG -> { return ((y >> 1) & 3) == 0 ? TERRACOTTA : ((y >> 1) & 1) == 0 ? SANDSTONE : SMOOTH_SANDSTONE; }
             case ColumnSampler.SP_LAVAFLOW, ColumnSampler.SP_OBSIDIAN -> { return ((Hash.hash(seed, gx, y, gz) >>> 62) == 0) ? TUFF : BLACKSTONE; }
             case ColumnSampler.SP_HORN, ColumnSampler.SP_CRAG -> { return rock(hornProvince(gx, gz, seed), gx, y, gz, seed); }
+            case ColumnSampler.SP_DESERT_ROCK -> { return desertRock(gx, y, gz, seed); }
+            case ColumnSampler.SP_RED_PLAIN, ColumnSampler.SP_RED_ROCK -> { return redRock(gx, y, gz, seed); }
+            case ColumnSampler.SP_ALP_ROCK, ColumnSampler.SP_PASTURE -> { return paleRock(gx, y, gz, seed); }
+            case ColumnSampler.SP_DALE_ROCK, ColumnSampler.SP_FIELD -> { return scarRock(gx, y, gz, seed); }
+            case ColumnSampler.SP_GLEN_ROCK, ColumnSampler.SP_MOOR -> { return rock(7, gx, y, gz, seed); }
             default -> { return rock(province, gx, y, gz, seed); }
         }
+    }
+
+    private static final BlockState RED_SANDSTONE = Blocks.RED_SANDSTONE.defaultBlockState();
+
+    /** Sandstone of the buttes and red canyons: one orange-red rock, dark streaks running down the faces, a thin pale bed now and then. */
+    static BlockState redRock(int gx, int y, int gz, long seed) {
+        double streak = com.geoforge.core.math.Noise.fbm(Hash.hash(seed, 0x4B10L), gx / 7.0 + y / 90.0, gz / 7.0 - y / 90.0, 2);
+        double lens = com.geoforge.core.math.Noise.fbm(Hash.hash(seed, 0x4B11L), gx / 160.0, gz / 160.0, 2);
+        int bed = (int) Math.floor((y + 5 * lens) / 2.0);
+        double b = Hash.unit(Hash.hash(seed ^ 0x4B12L, bed, 0));
+        if (b < 0.07) return Blocks.SMOOTH_RED_SANDSTONE.defaultBlockState();
+        if (b > 0.88) return TERRACOTTA;
+        double v = streak + 0.15 * Hash.signed(Hash.hash(seed ^ 0x4B13L, gx, y, gz));
+        return v > 0.36 ? Blocks.RED_TERRACOTTA.defaultBlockState() : v < -0.3 ? Blocks.ORANGE_TERRACOTTA.defaultBlockState() : RED_SANDSTONE;
+    }
+
+    /** Pale grey limestone of the Alpstein and the scars of the Dales: massive, clean faces, faint beds. */
+    static BlockState paleRock(int gx, int y, int gz, long seed) {
+        double n = com.geoforge.core.math.Noise.fbm(Hash.hash(seed, 0x4B14L), (gx + 0.5 * y) / 15.0, (gz - 0.4 * y) / 15.0, 3)
+                + 0.12 * Hash.signed(Hash.hash(seed ^ 0x4B15L, gx, y, gz));
+        int bed = (int) Math.floor((y + 0.12 * gx) / 5.0);
+        if (Hash.unit(Hash.hash(seed ^ 0x4B16L, bed, 0)) < 0.16 && n > -0.15) return STONE;
+        return n > 0.32 ? CALCITE : n < -0.3 ? ANDESITE : DIORITE;
+    }
+
+    /** Weathered grey limestone of the Dales' scars. */
+    static BlockState scarRock(int gx, int y, int gz, long seed) {
+        double n = com.geoforge.core.math.Noise.fbm(Hash.hash(seed, 0x4B17L), (gx + 0.5 * y) / 12.0, (gz - 0.4 * y) / 12.0, 2)
+                + 0.1 * Hash.signed(Hash.hash(seed ^ 0x4B18L, gx, y, gz));
+        return n > 0.3 ? DIORITE : n < -0.2 ? ANDESITE : STONE;
+    }
+
+    /** Patches of stones on desert floors, 5-25 blocks wide with ragged edges: about -1 to 1, high = gravel. */
+    private static double stony(int gx, int gz, long seed) {
+        return com.geoforge.core.math.Noise.fbm(seed ^ 0x4A15L, gx / 24.0, gz / 24.0, 3);
+    }
+
+    // desert ranges: main rock, two close shades of it in blotches, then the darker rock of the thin beds
+    private static final BlockState DRIPSTONE = Blocks.DRIPSTONE_BLOCK.defaultBlockState();
+    private static final BlockState[] OPHIOLITE = {DRIPSTONE, Blocks.PACKED_MUD.defaultBlockState(), TUFF, Blocks.BROWN_TERRACOTTA.defaultBlockState()},
+            BUFF_LIMESTONE = {ANDESITE, STONE, DRIPSTONE, TUFF};
+
+    /** Weathered rock of the desert ranges: brown ophiolite in most, grey-buff limestone in the others; low contrast, beds thin and steep. */
+    static BlockState desertRock(int gx, int y, int gz, long seed) {
+        double n = com.geoforge.core.math.Noise.fbm(Hash.hash(seed, 0x4A10L), gx / 3000.0, gz / 3000.0, 2)
+                + 0.04 * com.geoforge.core.math.Noise.fbm(Hash.hash(seed, 0x4A11L), gx / 45.0, gz / 45.0, 2);
+        BlockState[] p = n > 0.12 ? BUFF_LIMESTONE : OPHIOLITE;
+        // steep beds, bent: one in six is the dark rock, broken up along its length
+        double blotch = com.geoforge.core.math.Noise.fbm(Hash.hash(seed, 0x4A14L), (gx + 0.7 * y) / 26.0, (gz - 0.5 * y) / 26.0, 3);
+        double dip = 0.75 * y + 0.8 * gx + 0.5 * gz + 60 * com.geoforge.core.math.Noise.fbm(Hash.hash(seed, 0x4A16L), gx / 210.0, gz / 210.0, 2);
+        int bed = (int) Math.floor(dip / 3.5);
+        if (blotch > -0.1 && Hash.unit(Hash.hash(seed ^ 0x4A13L, bed, 0)) < 0.17) return p[3];
+        double b = blotch + 0.12 * Hash.signed(Hash.hash(seed ^ 0x4A12L, gx, y, gz));
+        return b > 0.22 ? p[1] : b < -0.25 ? p[2] : p[0];
     }
 
     /** Frost-sorted polygons (~5 blocks): 0 = stony trough on the cell border, 1/2 = moss or grass centre. */

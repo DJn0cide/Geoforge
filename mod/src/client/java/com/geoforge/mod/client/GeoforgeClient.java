@@ -41,16 +41,19 @@ public final class GeoforgeClient implements ClientModInitializer {
         mapKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.geoforge.map", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_0, "key.categories.geoforge"));
         ClientPlayNetworking.registerGlobalReceiver(GeoNetwork.WorldInfo.TYPE, (p, ctx) -> {
             worldSettings = p.settings();
+            com.geoforge.mod.api.GeoCalendar.client = p.settings();
             com.geoforge.mod.Geoforge.LOG.info("Geoforge: world info received (seed {}), map available on key '{}' or /geoforgemap",
                     p.settings().seed(), mapKey.getTranslatedKeyMessage().getString());
             com.geoforge.mod.world.ModelCache.request(p.settings()); // start (or reuse) the model in the background
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((h, mc) -> worldSettings = null);
+        ClientPlayConnectionEvents.DISCONNECT.register((h, mc) -> { worldSettings = null; com.geoforge.mod.api.GeoCalendar.client = null; });
         // layout-independent way to open the map (and a fallback if the key is rebound or conflicts)
         net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback.EVENT.register((d, ctx) -> d.register(
                 net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("geoforgemap").executes(c -> { openMapRequested = true; return 1; })));
         net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback.EVENT.register((d, ctx) -> d.register(
                 net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("gmap").executes(c -> { openMapRequested = true; return 1; })));
+        ClientTickEvents.END_CLIENT_TICK.register(com.geoforge.mod.client.season.SeasonRefresh::tick);
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents.CHUNK_UNLOAD.register(com.geoforge.mod.client.season.SeasonRefresh::unload);
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             while (mapKey.consumeClick()) {
                 com.geoforge.mod.Geoforge.LOG.info("Geoforge: map key pressed (screen={})", mc.screen);

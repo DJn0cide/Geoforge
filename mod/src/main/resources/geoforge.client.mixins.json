@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "com.geoforge.mod.client.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["WorldCreationUiStateMixin"],
+  "client": ["WorldCreationUiStateMixin", "ClientDayLengthMixin", "BlockColorsMixin", "SodiumColorsMixin"],
   "injectors": { "defaultRequire": 1 }
 }

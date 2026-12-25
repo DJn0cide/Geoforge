@@ -61,6 +61,19 @@ public final class PlacementLoop {
                 return any;
             }
         }
+        if (CAVE_DECOR.get(feature.feature().getClass()) && nearOpenGround(ctx, pos)) return false;
         return feature.place(ctx.getLevel(), ctx.generator(), random, pos);
+    }
+
+    /** Galosphere's cave decoration (pink salt, lichen) spreads 8 blocks sideways from its origin: on steep hills it came out of the slope and covered it. */
+    private static final ClassValue<Boolean> CAVE_DECOR = new ClassValue<>() {
+        @Override protected Boolean computeValue(Class<?> c) { return c.getName().startsWith("net.orcinus.galosphere."); }
+    };
+
+    private static boolean nearOpenGround(PlacementContext ctx, BlockPos p) {
+        if (!(ctx.generator() instanceof GeoChunkGenerator)) return false;
+        for (int dz = -9; dz <= 9; dz += 9) for (int dx = -9; dx <= 9; dx += 9)
+            if (ctx.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR_WG, p.getX() + dx, p.getZ() + dz) < p.getY() + 8) return true;
+        return false;
     }
 }

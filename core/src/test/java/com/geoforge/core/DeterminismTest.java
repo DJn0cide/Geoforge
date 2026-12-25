@@ -11,8 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * If an intentional algorithm change alters these hashes, bump GeoSettings.WORLDGEN_VERSION and update GOLDEN_*.
  */
 class DeterminismTest {
-    static final long GOLDEN_MODEL = 0x9b0514d1354f66bdL;   // worldgen v16, unchanged by v17 and v18
-    static final long GOLDEN_COLUMNS = 0xaf6bf317ad9b5395L;  // worldgen v16, unchanged by v17 and v18
+    static final long GOLDEN_MODEL = 0x0590da067f40dfdaL;   // worldgen v20
+    static final long GOLDEN_COLUMNS = 0xe2202db9ee2d43f5L;  // worldgen v20
 
     static GeoSettings small() {
         return GeoSettings.defaults(424242L).withMapSize(600_000, 300_000);
@@ -48,6 +48,17 @@ class DeterminismTest {
         System.out.printf("model hash %016x, column hash %016x, spawn %d,%d%n", a.contentHash(), ca, a.spawnX, a.spawnZ);
         if (GOLDEN_MODEL != 0L) assertEquals(GOLDEN_MODEL, a.contentHash(), "golden model hash changed");
         if (GOLDEN_COLUMNS != 0L) assertEquals(GOLDEN_COLUMNS, ca, "golden column hash changed");
+    }
+
+    /** A day of 24000 steps lasts exactly as many minutes as set, and its length changes nothing in the world. */
+    @Test
+    void dayLength() {
+        for (int minutes : new int[]{20, GeoSettings.MIN_DAY_MINUTES, 37, GeoSettings.MAX_DAY_MINUTES}) {
+            int steps = 0;
+            for (long t = 1_000_001; t <= 1_000_000 + minutes * 1200L; t++) if (GeoSettings.dayTicks(t, minutes)) steps++;
+            assertEquals(24000, steps, minutes + " minutes");
+        }
+        assertEquals(small().hash(), small().withDayMinutes(60).hash());
     }
 
     /** The border heights a chunk uses for its slope, snow and scree rules are the ones its neighbour generates. */
@@ -135,5 +146,15 @@ class DeterminismTest {
     void settingsHashStable() {
         assertEquals(GeoSettings.defaults(1).hash(), GeoSettings.defaults(1).hash());
         org.junit.jupiter.api.Assertions.assertNotEquals(GeoSettings.defaults(1).hash(), GeoSettings.defaults(2).hash());
+    }
+
+    /** Seasons are on by default, change nothing in the terrain, and are passed on by every change of another setting. */
+    @Test
+    void seasonsSetting() {
+        GeoSettings s = small(), off = s.withSeasons(false);
+        assertEquals(true, s.seasons());
+        assertEquals(s.hash(), off.hash());
+        for (GeoSettings o : new GeoSettings[]{off.withSeed(1), off.withSpawn(1, 2), off.withHorizontalScale(2), off.withWorldScale(3), off.withDayMinutes(60), off.withMapSize(600_000, 300_000)})
+            assertEquals(false, o.seasons());
     }
 }

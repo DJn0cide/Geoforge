@@ -1,0 +1,15 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.geoforge.mod.mixin.vinery",
+  "plugin": "com.geoforge.mod.mixin.vinery.VineryMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "WineYearsMixin",
+    "WineYearComponentMixin",
+    "VineryPlatformMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}
