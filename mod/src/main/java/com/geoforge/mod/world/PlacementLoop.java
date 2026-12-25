@@ -1,18 +1,24 @@
 package com.geoforge.mod.world;
 
+import com.geoforge.mod.mixin.EnvironmentScanAccessor;
 import com.geoforge.mod.mixin.HeightRangeAccessor;
 import com.geoforge.mod.mixin.HeightmapPlacementAccessor;
 import com.geoforge.mod.mixin.PlacementFilterInvoker;
+import com.geoforge.mod.mixin.RandomOffsetAccessor;
 import com.geoforge.mod.mixin.RepeatingPlacementInvoker;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate;
 import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
+import net.minecraft.world.level.levelgen.placement.EnvironmentScanPlacement;
 import net.minecraft.world.level.levelgen.placement.HeightRangePlacement;
 import net.minecraft.world.level.levelgen.placement.HeightmapPlacement;
 import net.minecraft.world.level.levelgen.placement.InSquarePlacement;
 import net.minecraft.world.level.levelgen.placement.PlacementContext;
 import net.minecraft.world.level.levelgen.placement.PlacementFilter;
 import net.minecraft.world.level.levelgen.placement.PlacementModifier;
+import net.minecraft.world.level.levelgen.placement.RandomOffsetPlacement;
 import net.minecraft.world.level.levelgen.placement.RepeatingPlacement;
 
 import java.util.List;
@@ -45,6 +51,13 @@ public final class PlacementLoop {
                 int x = pos.getX(), z = pos.getZ(), y = ctx.getHeight(((HeightmapPlacementAccessor) m).geoforge$heightmap(), x, z);
                 if (y <= ctx.getMinBuildHeight()) return false;
                 pos = new BlockPos(x, y, z);
+            } else if (c == RandomOffsetPlacement.class) {
+                RandomOffsetAccessor o = (RandomOffsetAccessor) m;
+                int x = pos.getX() + o.geoforge$xz().sample(random), y = pos.getY() + o.geoforge$y().sample(random);
+                pos = new BlockPos(x, y, pos.getZ() + o.geoforge$xz().sample(random));
+            } else if (c == EnvironmentScanPlacement.class) {
+                pos = scan((EnvironmentScanAccessor) m, ctx.getLevel(), pos);
+                if (pos == null) return false;
             } else {
                 boolean any = false;
                 // the classes that keep RepeatingPlacement's own getPositions: all of vanilla's; a mod's may override it
@@ -63,6 +76,20 @@ public final class PlacementLoop {
         }
         if (CAVE_DECOR.get(feature.feature().getClass()) && nearOpenGround(ctx, pos)) return false;
         return feature.place(ctx.getLevel(), ctx.generator(), random, pos);
+    }
+
+    /** As EnvironmentScanPlacement.getPositions: the first place that fits on the way up or down, null if none does. */
+    private static BlockPos scan(EnvironmentScanAccessor s, WorldGenLevel level, BlockPos from) {
+        BlockPos.MutableBlockPos p = from.mutable();
+        BlockPredicate target = s.geoforge$target(), allowed = s.geoforge$allowed();
+        if (!allowed.test(level, p)) return null;
+        for (int k = s.geoforge$steps(); k > 0; k--) {
+            if (target.test(level, p)) return p;
+            p.move(s.geoforge$direction());
+            if (level.isOutsideBuildHeight(p.getY())) return null;
+            if (!allowed.test(level, p)) break;
+        }
+        return target.test(level, p) ? p : null;
     }
 
     /** Galosphere's cave decoration (pink salt, lichen) spreads 8 blocks sideways from its origin: on steep hills it came out of the slope and covered it. */

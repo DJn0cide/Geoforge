@@ -706,21 +706,22 @@ Small mountain streams: springs, courses to the nearest river or lake or into a 
 - L104 `tile(ti, tj)`
 - L126 class `View` — the last tile looked at, per trace
 - L129 `look(i, j)`
-- L139 `closed(i, j)`
-- L140 `y(i, j)`
-- L141 `end(i, j)`
-- L142 `dist(i, j)`
-- L147 `trace(ci, cj)`
-- L176 `run(v, si, sj)` — Downhill from a spring to water or into a closed hollow; null if that is no mountain stream.
-- L206 class `Front` — Places reached so far, by number in the order they were found; the open ones as a heap by height, then number.
-- L212 `see(pi, pj)` — False if it is known already.
-- L228 `slot(i, j, mask)`
-- L231 `open(height, parent)` — Opens the place seen last.
-- L237 `lowest()`
-- L247 `before(a, b)`
-- L251 `spill(v, i0, j0, y0, pi, pj, len)` — Out of a hollow: the lowest way to lower ground or water.
-- L275 `shape(v, p)`
-- L319 `cut(a)` — Cuts the corners of a line (one coordinate of it), the ends stay.
+- L140 `closed(i, j)`
+- L141 `y(i, j)`
+- L142 `end(i, j)`
+- L143 `dist(i, j)`
+- L148 `trace(ci, cj)`
+- L177 `run(v, si, sj)` — Downhill from a spring to water or into a closed hollow; null if that is no mountain stream.
+- L207 class `Front` — Places reached so far, by number in the order they were found; the open ones as a heap by height, then number.
+- L212 `clear()`
+- L215 `see(pi, pj)` — False if it is known already.
+- L231 `slot(i, j, mask)`
+- L234 `open(height, parent)` — Opens the place seen last.
+- L240 `lowest()`
+- L250 `before(a, b)`
+- L254 `spill(v, i0, j0, y0, pi, pj, len)` — Out of a hollow: the lowest way to lower ground or water.
+- L279 `shape(v, p)`
+- L323 `cut(a)` — Cuts the corners of a line (one coordinate of it), the ends stay.
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/Weather.java`
@@ -1713,6 +1714,16 @@ Slows the time of day to the world setting `dayMinutes`: `GeoSettings.dayTicks` 
 - L14 `geoforge$dayLength(level, time)`
 <!-- /auto -->
 
+### `mod/src/main/java/com/geoforge/mod/mixin/EnvironmentScanAccessor.java`
+The scan for a floor or ceiling's settings, for `PlacementLoop`.
+<!-- auto -->
+- L10 interface `EnvironmentScanAccessor`
+- L12 `geoforge$direction()`
+- L14 `geoforge$target()`
+- L16 `geoforge$allowed()`
+- L18 `geoforge$steps()`
+<!-- /auto -->
+
 ### `mod/src/main/java/com/geoforge/mod/mixin/EveryLayerScanMixin.java`
 count_on_every_layer (a Nether placement some mods use for surface puddles and plants) searches every floor down to bedrock, for every try.
 <!-- auto -->
@@ -1838,6 +1849,14 @@ Invoker: `PlacementFilter.shouldPlace`.
 <!-- auto -->
 - L11 interface `PlacementFilterInvoker`
 - L13 `geoforge$shouldPlace(ctx, random, pos)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/RandomOffsetAccessor.java`
+The random offset's two ranges, for `PlacementLoop`.
+<!-- auto -->
+- L9 interface `RandomOffsetAccessor`
+- L11 `geoforge$xz()`
+- L13 `geoforge$y()`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/mixin/RandomSpreadGroupMixin.java`
@@ -2583,11 +2602,12 @@ Lightweight per-stage timing counters (nanoseconds).
 ### `mod/src/main/java/com/geoforge/mod/world/PlacementLoop.java`
 Walks a placed feature's modifiers with plain loops. Vanilla chains them as flat-mapped streams, thousands of short-lived ones per chunk. The order is the stream's (each position goes all the way through before the next one is drawn), so the random numbers and the result are the same.
 <!-- auto -->
-- L25 class `PlacementLoop` — Walks a placed feature's modifiers with plain loops.
-- L26 `PlacementLoop()`
-- L31 `run(ConfiguredFeature<?, feature, mods, i...)`
-- L70 `computeValue(c)`
-- L73 `nearOpenGround(ctx, p)`
+- L31 class `PlacementLoop` — Walks a placed feature's modifiers with plain loops.
+- L32 `PlacementLoop()`
+- L37 `run(ConfiguredFeature<?, feature, mods, i...)`
+- L82 `scan(s, level, from)` — As EnvironmentScanPlacement.getPositions: the first place that fits on the way up or down, null if none does.
+- L97 `computeValue(c)`
+- L100 `nearOpenGround(ctx, p)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/world/Roads.java`

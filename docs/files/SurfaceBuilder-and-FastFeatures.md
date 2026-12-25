@@ -15,6 +15,9 @@ caves, replaced rock layers, sculk patches. `Kind`/`Plan`/`Work` (per-chunk done
 one column around it). Sections: rock layers (`layer`), caves (`airColumns` reads whole sections as 16 bits per
 column; returns false on global palettes). Budgets: `FeatureBudget`, `PlacementLoop`, `Perf`.
 
+`PlacementLoop` walks a feature's placement steps without streams; repeats, squares, heights, offsets and the scan for a floor or ceiling are its own loops, anything else is asked
+as a stream. Same places as vanilla: `-Dgeoforge.placementLoop=false` with `-PblockHash`.
+
 `PlacementLoop` skips Galosphere's cave decoration within 9 blocks of open ground (v22): cave biomes start 16 blocks under the surface, on a steep hill the
 pink salt came out of the slope and covered it.
 

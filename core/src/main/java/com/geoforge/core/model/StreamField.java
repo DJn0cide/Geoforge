@@ -134,6 +134,7 @@ public final class StreamField {
         }
         ErosionField erosion;                  // null: the land before erosion, everywhere
         final ErosionField.Cursor cur = new ErosionField.Cursor();
+        private Front front;                   // made for the first hollow, then used again
         java.util.BitSet open;                 // the corridor
         int i0, j0, w, h;
         boolean closed(int i, int j) { return open != null && (i < i0 || j < j0 || i >= i0 + w || j >= j0 + h || !open.get((j - j0) * w + i - i0)); }
@@ -208,6 +209,8 @@ public final class StreamField {
         int[] i = new int[256], j = new int[256], from = new int[256], heap = new int[256], seen = new int[1024];
         int nodes, open;
 
+        void clear() { if (nodes > 0) Arrays.fill(seen, 0); nodes = open = 0; }
+
         /** False if it is known already. */
         boolean see(int pi, int pj) {
             int mask = seen.length - 1, at = slot(pi, pj, mask);
@@ -249,7 +252,8 @@ public final class StreamField {
 
     /** Out of a hollow: the lowest way to lower ground or water. Depends on the hollow only. Number of points added, 0 if there is none. */
     private int spill(View v, int i0, int j0, double y0, int[] pi, int[] pj, int len) {
-        Front f = new Front();
+        Front f = v.front == null ? v.front = new Front() : v.front;
+        f.clear();
         f.see(i0, j0);
         f.open(y0, -1);
         for (int pops = 0; pops < POPS && f.open > 0; pops++) {
