@@ -256,11 +256,17 @@ class WeatherTest {
         for (int run = 0; run < 40; run++) {
             long t0 = System.nanoTime();
             int at = 0;
-            for (double step : new double[]{256, 1024, 4096}) for (int z = 0; z < across; z++) for (int x = 0; x < across; x++, at += VALUES)
-                weather.at((x - 32) * step, (z - 32) * step, 1e5 + run * 10, out, at);
+            float[] square = new float[VALUES * across * across];
+            for (double step : new double[]{256, 1024, 4096}) {
+                weather.fill(1e5 + run * 10, -32 * step, -32 * step, step, across, square);
+                System.arraycopy(square, 0, out, at, square.length);
+                at += square.length;
+            }
             best = Math.min(best, (System.nanoTime() - t0) * 1e-3 / (3 * across * across));
         }
-        System.out.printf("conditions: %.3f us a point%n", best);
+        int hash = java.util.Arrays.hashCode(out);
+        for (int z = 0, at = 0; z < 7; z++) for (int x = 0; x < 97; x++, at += VALUES) weather.at((x - 48) * 90_123.0, (z - 3) * 71_234.0, 7e5 + z * 1234.5, out, at);
+        System.out.printf("conditions: %.3f us a point, hash %08x %08x%n", best, hash, java.util.Arrays.hashCode(out));
         assertTrue(best < 5, best + " us a point");
     }
 }

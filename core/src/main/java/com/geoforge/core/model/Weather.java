@@ -42,39 +42,97 @@ public final class Weather {
     /** The weather's clock: real seconds at the world's normal pace since its day 0. A slept night moves it on. */
     public double seconds(long dayTime) { return dayTime / stepsPerSecond; }
 
+    /** What all places on one line from west to east share at one time, and the river cells last looked up: neighbours need the same ones. Of one thread. */
+    private final class Line {
+        final double gz, z, warm, a, u, v, high, ux, uz, tropics, polar, coast;
+        final long steps;
+        final WeatherPattern.Drift systems, cells;
+        final long[] at = new long[256];
+        final double[] wet = new double[256];
+
+        Line(double gz, double seconds) {
+            this.gz = gz;
+            z = model.toMapZ(gz);
+            coast = COAST * model.hScale();
+            double t = seconds * stepsPerSecond, days = t / Calendar.DAY_TICKS;
+            steps = (long) Math.floor(t);
+            warm = AirPhysics.dayWave((days - Math.floor(days)) * 24 + 6);    // 1 at 15 o'clock, -1 at 3
+            double lat = model.l0.latitude(z), u, v;
+            a = Math.abs(lat);
+            // the steady wind of the latitude: trades, westerlies, polar easterlies, and the jet above them
+            if (a < 30) { u = -6 * (1 - a / 30 * (a / 30)); v = 1.2 * Math.sin(Math.PI * a / 30); }
+            else if (a < 60) { u = 9 * Math.sin(Math.PI * (a - 30) / 30); v = -0.8 * Math.sin(Math.PI * (a - 30) / 30); }
+            else { double k = Math.PI * Math.min(1, (a - 60) / 30); u = -4 * Math.sin(k); v = 0.6 * Math.sin(k); }
+            u += 2;                                                           // so the border between trades and westerlies moves, too
+            if (lat < 0) v = -v;
+            double jet = (a - 40) / 16, pace = Math.max(Math.hypot(u, v), 1);
+            high = 14 * Math.exp(-jet * jet) + 3 - 5 * Math.max(0, 1 - a / 20);
+            ux = u / pace;
+            uz = v / pace;
+            this.u = u;
+            this.v = v;
+            tropics = smoothstep(12, 20, a) * (1 - smoothstep(32, 40, a));
+            polar = 0.6 * smoothstep(55, 70, a);
+            systems = pattern.systems(u, v, seconds);
+            cells = pattern.cells(u, v, seconds);
+            java.util.Arrays.fill(at, Long.MIN_VALUE);
+        }
+
+        /** Share of lake and wide river in a cell of the grid of rivers. */
+        double cell(HydroL1 hy, int i, int j) {
+            long key = (long) j << 32 | i & 0xFFFFFFFFL;
+            int slot = (j & 7) << 5 | i & 31;
+            if (at[slot] == key) return wet[slot];
+            int r;
+            at[slot] = key;
+            return wet[slot] = hy.lake(i, j) >= 0 ? 1 : (r = hy.river(i, j)) == 0 ? 0 : Math.min(1, HydroL1.width(r) / (double) hy.cellSize);
+        }
+
+        /** The same at a place on the map, smooth between the cells. */
+        double fresh(double x, double z) {
+            HydroL1 hy = model.hydro;
+            if (hy == null) return 0;
+            double cx = x / hy.cellSize - 0.5, cz = z / hy.cellSize - 0.5;
+            int i = (int) Math.floor(cx), j = (int) Math.floor(cz);
+            double fx = cx - i, fz = cz - j;
+            return (cell(hy, i, j) * (1 - fx) + cell(hy, i + 1, j) * fx) * (1 - fz) + (cell(hy, i, j + 1) * (1 - fx) + cell(hy, i + 1, j + 1) * fx) * fz;
+        }
+    }
+
     /** Writes {@link #VALUES} numbers from out[from] on. gx, gz: blocks. Any thread. */
-    public void at(double gx, double gz, double seconds, float[] out, int from) {
+    public void at(double gx, double gz, double seconds, float[] out, int from) { at(new Line(gz, seconds), gx, out, from); }
+
+    /** The same for a square of across x across places, step blocks apart, row by row from (x0, z0) on: cheaper than one by one. */
+    public void fill(double seconds, double x0, double z0, double step, int across, float[] out) {
+        for (int z = 0; z < across; z++) row(seconds, x0, z0 + z * step, step, across, out, z * across * VALUES);
+    }
+
+    /** One such row. */
+    public void row(double seconds, double x0, double gz, double step, int across, float[] out, int from) {
+        Line line = new Line(gz, seconds);
+        for (int x = 0; x < across; x++) at(line, x0 + x * step, out, from + x * VALUES);
+    }
+
+    private void at(Line line, double gx, float[] out, int from) {
         MacroL0 l0 = model.l0;
-        double x = model.toMapX(gx), z = model.toMapZ(gz), scale = model.hScale();
-        double steps = seconds * stepsPerSecond, days = steps / Calendar.DAY_TICKS, hour = (days - Math.floor(days)) * 24 + 6;
-        double warm = Math.cos(2 * Math.PI * (hour - 15) / 24);                // 1 at 15 o'clock, -1 at 3
+        double gz = line.gz, x = model.toMapX(gx), z = line.z, scale = model.hScale(), warm = line.warm, u = line.u, v = line.v, high = line.high, ux = line.ux, uz = line.uz;
         double climate = clamp01(l0.humidity(x, z));
-        double lat = l0.latitude(z), a = Math.abs(lat);
 
-        // the steady wind of the latitude: trades, westerlies, polar easterlies, and the jet above them
-        double u, v;
-        if (a < 30) { u = -6 * (1 - a / 30 * (a / 30)); v = 1.2 * Math.sin(Math.PI * a / 30); }
-        else if (a < 60) { u = 9 * Math.sin(Math.PI * (a - 30) / 30); v = -0.8 * Math.sin(Math.PI * (a - 30) / 30); }
-        else { double k = Math.PI * Math.min(1, (a - 60) / 30); u = -4 * Math.sin(k); v = 0.6 * Math.sin(k); }
-        u += 2;                                                               // so the border between trades and westerlies moves, too
-        if (lat < 0) v = -v;
-        double jet = (a - 40) / 16, high = 14 * Math.exp(-jet * jet) + 3 - 5 * Math.max(0, 1 - a / 20), pace = Math.max(Math.hypot(u, v), 1), ux = u / pace, uz = v / pace;
-
-        double s = pattern.systems(gx, gz, u, v, seconds), c = pattern.cells(gx, gz, u, v, seconds), n = pattern.rank(s, c);
+        double s = line.systems.at(gx, gz), c = line.cells.at(gx, gz), n = pattern.rank(s, c);
         // the nine places around: how high the land lies (air does not feel a single cliff), how much is water, and on which side the land is
         double elev = 0, water = 0, landX = 0, landZ = 0;
         for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
-            double px = x + dx * COAST * scale, pz = z + dz * COAST * scale, h = l0.elevation(px, pz), land = smoothstep(-6, 6, h);
-            elev += Math.max(0, h) * (dx == 0 ? 2 : 1) * (dz == 0 ? 2 : 1) / 16;
-            water += 1 - land + (land > 0 ? land * fresh(px, pz) : 0);
+            double px = x + dx * line.coast, pz = z + dz * line.coast, h = l0.elevation(px, pz), land = smoothstep(-6, 6, h);
+            elev += Math.max(0, h) * ((dx == 0 ? 2 : 1) * (dz == 0 ? 2 : 1) * 0.0625);
+            water += 1 - land + (land > 0 ? land * line.fresh(px, pz) : 0);
             landX += dx * land;
             landZ += dz * land;
         }
         water /= 9;
         double yearMean = l0.temperature(x, z, elev);
         double plants = (1 - water) * smoothstep(7, 12, l0.warmestMonth(x, z, yearMean)) * smoothstep(0.15, 0.65, climate);
-        double mean = model.settings.seasons() ? l0.temperature(x, z, elev, (long) Math.floor(steps)) : yearMean;
-        double swing = AirPhysics.daySwing(hour, climate) * (1 - 0.7 * water);
+        double mean = model.settings.seasons() ? l0.temperature(x, z, elev, line.steps) : yearMean;
+        double swing = AirPhysics.swing(climate) * warm * (1 - 0.7 * water);
 
         // wind against a slope lifts the air, behind the mountain it sinks
         double up = Math.max(0, l0.elevation(x + ux * SLOPE * scale, z + uz * SLOPE * scale)) - Math.max(0, l0.elevation(x - ux * SLOPE * scale, z - uz * SLOPE * scale));
@@ -90,19 +148,19 @@ public final class Weather {
         // the deck closes before the first drop falls: this is what "no rain without cloud" rests on
         double closed = Math.max(smoothstep(-0.4, 0, wet), smoothstep(0, 0.4, storm)), low = Math.max(clamp01(1 + 1.2 * (1 + 1.5 * (1 - smoothstep(0.1, 0.4, climate))) * (wet + 0.02 + 0.06 * smoothstep(0.1, 0.4, climate))), smoothstep(0, 0.4, storm));
 
-        double subtropics = smoothstep(12, 20, a) * (1 - smoothstep(32, 40, a)) * (1 - 0.6 * s);
+        double subtropics = line.tropics * (1 - 0.6 * s);
         // land the sun has warmed lifts the air above it, and holds it down once it has cooled
         double rising = 0.5 * (2 * s - 1) + 0.5 * lift + (warm > 0 ? 0.8 : 0.5) * warm * (1 - water) - 0.3 * subtropics;
         rising = Math.max(clamp(rising), -1 + 1.2 * closed + 0.6 * rain);
-        double mid = aloft(climate, gx - ux * LEAN_MID, gz - uz * LEAN_MID, u, v, seconds, storm), top = aloft(climate, gx - ux * LEAN_HIGH, gz - uz * LEAN_HIGH, u, v, seconds, storm);
+        double mid = aloft(line, climate, gx - ux * LEAN_MID, gz - uz * LEAN_MID, storm), top = aloft(line, climate, gx - ux * LEAN_HIGH, gz - uz * LEAN_HIGH, storm);
 
         // felt wind: stronger in a low, and by day from the sea to the land
         double gust = 0.6 + 0.8 * s, breeze = 5 * (warm > 0 ? warm : 0.5 * warm);
         double wx = u * gust + breeze * landX / 3, wz = v * gust + breeze * landZ / 3;
 
         // what holds rising air down: sinking air of the subtropics, cool sea, clear calm nights, polar air
-        double sea = water * (1 - smoothstep(12, 24, mean)), polar = 0.6 * smoothstep(55, 70, a);
-        double night = Math.max(0, -warm) * (1 - smoothstep(0, 1, low)) * (1 - smoothstep(4, 9, Math.hypot(wx, wz)));
+        double sea = water * (1 - smoothstep(12, 24, mean)), polar = line.polar;
+        double night = Math.max(0, -warm) * (1 - smoothstep(0, 1, low)) * (1 - smoothstep(4, 9, Math.sqrt(wx * wx + wz * wz)));
         double sum = subtropics + sea + night + polar + 0.15;
 
         double now = mean + swing * (1 - 0.5 * rain) - 2 * rain;
@@ -130,24 +188,9 @@ public final class Weather {
         out[from + PLANTS] = (float) plants;
     }
 
-    private double aloft(double climate, double gx, double gz, double u, double v, double seconds, double storm) {
-        double h = clamp01(0.25 + 0.45 * climate + 0.6 * (pattern.systems(gx, gz, u, v, seconds) - 0.5));
+    private double aloft(Line line, double climate, double gx, double gz, double storm) {
+        double h = clamp01(0.25 + 0.45 * climate + 0.6 * (line.systems.at(gx, gz) - 0.5));
         return h + (1 - h) * storm;
-    }
-
-    /** Share of lake and wide river at a place on the map, from the grid of rivers, smooth between its cells. */
-    private double fresh(double x, double z) {
-        HydroL1 hy = model.hydro;
-        if (hy == null) return 0;
-        double cx = x / hy.cellSize - 0.5, cz = z / hy.cellSize - 0.5;
-        int i = (int) Math.floor(cx), j = (int) Math.floor(cz);
-        double fx = cx - i, fz = cz - j;
-        return (cell(hy, i, j) * (1 - fx) + cell(hy, i + 1, j) * fx) * (1 - fz) + (cell(hy, i, j + 1) * (1 - fx) + cell(hy, i + 1, j + 1) * fx) * fz;
-    }
-    private static double cell(HydroL1 hy, int i, int j) {
-        if (hy.lake(i, j) >= 0) return 1;
-        int r = hy.river(i, j);
-        return r == 0 ? 0 : Math.min(1, HydroL1.width(r) / (double) hy.cellSize);
     }
 
     private static double clamp(double x) { return x < -1 ? -1 : x > 1 ? 1 : x; }

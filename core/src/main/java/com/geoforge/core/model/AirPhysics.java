@@ -19,6 +19,9 @@ public final class AirPhysics {
 
     /** What the hour (0 to 24, 6 = sunrise) adds to the day's mean temperature. */
     public static double daySwing(double hour, double humidity) {
-        return (SWING + SWING_DRY * (1 - humidity)) * Math.cos(2 * Math.PI * (hour - WARMEST_HOUR) / 24);
+        return swing(humidity) * dayWave(hour);
     }
+    /** How far that goes in air of this humidity, and how much of it at an hour: 1 when it is warmest, -1 when coldest. */
+    static double swing(double humidity) { return SWING + SWING_DRY * (1 - humidity); }
+    static double dayWave(double hour) { return Math.cos(2 * Math.PI * (hour - WARMEST_HOUR) / 24); }
 }

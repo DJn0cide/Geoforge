@@ -35,15 +35,14 @@ public final class WeatherPattern {
     private static double blend(double systems, double cells) { return 0.7 * systems + 0.3 * cells; }
 
     /** Weather systems, 0 (settled) to 1 (the middle of a low). The wind is the steady one of the place, in blocks a second. */
-    public double systems(double x, double z, double windX, double windZ, double seconds) {
-        return stretch(drifting(systems, x, z, windX, windZ, seconds, SYSTEM_BLOCKS, 0, 0) + drifting(systems, x, z, windX, windZ, seconds, SYSTEM_BLOCKS * 1.618, 2, 0.65));
-    }
+    public double systems(double x, double z, double windX, double windZ, double seconds) { return systems(windX, windZ, seconds).at(x, z); }
 
     /** Cells within them, 0 to 1; a little faster than the systems. */
-    public double cells(double x, double z, double windX, double windZ, double seconds) {
-        double wx = windX * 1.3, wz = windZ * 1.3;
-        return stretch(drifting(cells, x, z, wx, wz, seconds, CELL_BLOCKS, 1, 0) + drifting(cells, x, z, wx, wz, seconds, CELL_BLOCKS * 1.618, 3, 0.65));
-    }
+    public double cells(double x, double z, double windX, double windZ, double seconds) { return cells(windX, windZ, seconds).at(x, z); }
+
+    /** The same for many places with one wind at one time. */
+    Drift systems(double windX, double windZ, double seconds) { return new Drift(systems, windX, windZ, phase(seconds), SYSTEM_BLOCKS, 0); }
+    Drift cells(double windX, double windZ, double seconds) { return new Drift(cells, windX * 1.3, windZ * 1.3, phase(seconds), CELL_BLOCKS, 1); }
 
     /** Both together, evenly spread: a share p of all places and times lies below p. */
     public double rank(double systems, double cells) {
@@ -94,19 +93,33 @@ public final class WeatherPattern {
     }
 
     /**
-     * A noise map drifting with the wind. Two overlapping generations, each living LIFETIME_S and fading in and out,
+     * A noise map drifting with the wind, used twice. Two overlapping generations, each living LIFETIME_S and fading in and out,
      * so patterns are born, drift and die instead of being sheared forever by winds that differ between latitudes.
      */
-    private double drifting(float[] map, double gx, double gz, double u, double v, double seconds, double period, int layer, double rot) {
-        Phase p = phase(seconds);
-        double cr = rot == 0 ? 1 : COS_ROT, sr = rot == 0 ? 0 : SIN_ROT, sc = N / period;
-        double acc = 0;
-        for (int j = 0; j < 2; j++) {
-            int k = layer * 2 + j;
-            double qx = gx - u * p.age[k], qz = gz - v * p.age[k];
-            acc += p.w[k] * (lookup(map, (cr * qx - sr * qz) * sc + p.ox[k], (sr * qx + cr * qz) * sc + p.oz[k]) - 0.5);
+    static final class Drift {
+        private final float[] map;
+        private final double sc, turned, norm, turnedNorm, w0, w1, tw0, tw1, x0, z0, x1, z1, tx0, tz0, tx1, tz1, ox0, oz0, ox1, oz1, tox0, toz0, tox1, toz1;
+
+        private Drift(float[] map, double u, double v, Phase p, double period, int layer) {
+            this.map = map;
+            sc = N / period;
+            turned = N / (period * 1.618);
+            int k = layer * 2, t = (layer + 2) * 2;
+            norm = p.norm[layer]; turnedNorm = p.norm[layer + 2];
+            w0 = p.w[k]; w1 = p.w[k + 1]; tw0 = p.w[t]; tw1 = p.w[t + 1];
+            x0 = u * p.age[k]; z0 = v * p.age[k]; x1 = u * p.age[k + 1]; z1 = v * p.age[k + 1];
+            tx0 = u * p.age[t]; tz0 = v * p.age[t]; tx1 = u * p.age[t + 1]; tz1 = v * p.age[t + 1];
+            ox0 = p.ox[k]; oz0 = p.oz[k]; ox1 = p.ox[k + 1]; oz1 = p.oz[k + 1];
+            tox0 = p.ox[t]; toz0 = p.oz[t]; tox1 = p.ox[t + 1]; toz1 = p.oz[t + 1];
         }
-        return clamp01(0.5 + acc * p.norm[layer]);
+
+        double at(double x, double z) {
+            double plain = w0 * (lookup(map, (x - x0) * sc + ox0, (z - z0) * sc + oz0) - 0.5) + w1 * (lookup(map, (x - x1) * sc + ox1, (z - z1) * sc + oz1) - 0.5);
+            double ax = x - tx0, az = z - tz0, bx = x - tx1, bz = z - tz1;
+            double turn = tw0 * (lookup(map, (COS_ROT * ax - SIN_ROT * az) * turned + tox0, (SIN_ROT * ax + COS_ROT * az) * turned + toz0) - 0.5)
+                    + tw1 * (lookup(map, (COS_ROT * bx - SIN_ROT * bz) * turned + tox1, (SIN_ROT * bx + COS_ROT * bz) * turned + toz1) - 0.5);
+            return stretch(clamp01(0.5 + plain * norm) + clamp01(0.5 + turn * turnedNorm));
+        }
     }
 
     private static final double COS_ROT = Math.cos(0.65), SIN_ROT = Math.sin(0.65);

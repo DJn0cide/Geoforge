@@ -43,7 +43,6 @@ public final class GeoWeatherSource implements WeatherSource {
 
     @Override
     public void fill(double seconds, double x0, double z0, double step, int across, float[] out) {
-        Weather w = weather;
-        for (int z = 0, at = 0; z < across; z++) for (int x = 0; x < across; x++, at += VALUES) w.at(x0 + x * step, z0 + z * step, seconds, out, at);
+        weather.fill(seconds, x0, z0, step, across, out);
     }
 }
