@@ -2,6 +2,7 @@ package com.geoforge.core;
 
 import com.geoforge.core.math.Hash;
 import com.geoforge.core.model.AirPhysics;
+import com.geoforge.core.model.Calendar;
 import com.geoforge.core.model.Weather;
 import com.geoforge.core.model.WorldModel;
 import org.junit.jupiter.api.BeforeAll;
@@ -77,6 +78,41 @@ class WeatherTest {
         assertTrue(s[1] > 0.08 && s[1] < 0.28, "temperate: " + s[1]);
         assertTrue(s[2] > 0.25 && s[2] < 0.55, "humid: " + s[2]);
     }
+
+    /**
+     * How much of the sky is covered, as Halcyon's CloudModel makes it of these numbers: layers by the humidity up there, heaps where the ground warms damp air. Shares of time
+     * clear (under a tenth), scattered, broken and closed (over nine tenths).
+     */
+    @Test
+    void skyByClimate() {
+        Hash.Rng r = new Hash.Rng(6);
+        double[][] sky = new double[3][4];
+        double[] n = new double[3], day = new double[3], night = new double[3], days = new double[3], nights = new double[3], base = new double[3], based = new double[3];
+        for (int k = 0; k < 120_000; k++) {
+            double[] p = place(r, true);
+            double h = climateHumidity(p), t = r.range(0, 1e7), steps = t * 20.0 * Calendar.DAY_TICKS / GeoSettings.dayLength(model.settings.dayMinutes()), hour = (steps / Calendar.DAY_TICKS % 1 * 24 + 6) % 24;
+            int c = h < 0.2 ? 0 : h < 0.6 ? 1 : 2;
+            float[] v = at(p, t);
+            double low = v[HUMIDITY_LOW], humid = Math.exp(17.62 * v[DEW_POINT] / (243.12 + v[DEW_POINT]) - 17.62 * v[TEMPERATURE] / (243.12 + v[TEMPERATURE]));
+            double heaps = 0.45 * step(0, 0.5, v[RISING]) * step(0.12, 0.42, humid), cover = Math.max(low <= 0.6 ? 0 : 1 - Math.pow((1 - low) / 0.4, 0.85), heaps);
+            n[c]++;
+            sky[c][cover < 0.1 ? 0 : cover < 0.45 ? 1 : cover < 0.9 ? 2 : 3]++;
+            if (hour > 11 && hour < 17) { days[c]++; if (heaps > 0.1 && low < 0.9) day[c]++; }
+            if (hour < 4) { nights[c]++; if (heaps > 0.1 && low < 0.9) night[c]++; }
+            if (cover > 0.1) { based[c]++; base[c] += 125 * (v[TEMPERATURE] - v[DEW_POINT]); }
+        }
+        String[] names = {"dry", "temperate", "humid"};
+        for (int c = 0; c < 3; c++) {
+            for (int i = 0; i < 4; i++) sky[c][i] /= n[c];
+            System.out.printf("%-9s clear %.2f scattered %.2f broken %.2f closed %.2f, heaps by day %.2f by night %.2f, base %.0f m%n", names[c], sky[c][0], sky[c][1], sky[c][2], sky[c][3], day[c] / days[c], night[c] / nights[c], base[c] / based[c]);
+        }
+        assertTrue(sky[0][0] > 0.6, "dry, clear: " + sky[0][0]);
+        assertTrue(sky[1][3] > 0.2 && sky[1][3] < 0.45, "temperate, closed: " + sky[1][3]);
+        assertTrue(sky[1][1] + sky[1][2] > 0.3, "temperate, clouds with gaps: " + (sky[1][1] + sky[1][2]));
+        assertTrue(sky[2][3] > 0.35 && sky[2][3] < 0.62, "humid, closed: " + sky[2][3]);
+        for (int c = 0; c < 3; c++) assertTrue(day[c] / days[c] > 1.5 * night[c] / nights[c], names[c] + ": heaps by day");
+    }
+    private static double step(double a, double b, double x) { double t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 
     @Test
     void stormsNeedHeatAndDamp() {

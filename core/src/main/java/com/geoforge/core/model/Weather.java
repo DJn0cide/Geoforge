@@ -88,10 +88,11 @@ public final class Weather {
         double storm = smoothstep(0.4, 0.9, instability) * smoothstep(0.70, 0.92, c) * smoothstep(0.3, 0.6, s);
         double shower = wet <= 0 ? 0 : Math.pow(Math.min(1, wet / Math.max(p, 0.06)), 1.4), rain = shower + (1 - shower) * 0.8 * clamp01((storm - 0.4) / 0.6);
         // the deck closes before the first drop falls: this is what "no rain without cloud" rests on
-        double closed = Math.max(smoothstep(-0.4, 0, wet), smoothstep(0, 0.4, storm)), low = Math.max(clamp01(1 + 1.2 * (wet + 0.02)), smoothstep(0, 0.4, storm));
+        double closed = Math.max(smoothstep(-0.4, 0, wet), smoothstep(0, 0.4, storm)), low = Math.max(clamp01(1 + 1.2 * (1 + 1.5 * (1 - smoothstep(0.1, 0.4, climate))) * (wet + 0.02 + 0.06 * smoothstep(0.1, 0.4, climate))), smoothstep(0, 0.4, storm));
 
         double subtropics = smoothstep(12, 20, a) * (1 - smoothstep(32, 40, a)) * (1 - 0.6 * s);
-        double rising = 0.5 * (2 * s - 1) + 0.5 * lift + 0.3 * Math.max(0, warm) * (1 - water) - 0.4 * subtropics;
+        // land the sun has warmed lifts the air above it, and holds it down once it has cooled
+        double rising = 0.5 * (2 * s - 1) + 0.5 * lift + (warm > 0 ? 0.8 : 0.5) * warm * (1 - water) - 0.3 * subtropics;
         rising = Math.max(clamp(rising), -1 + 1.2 * closed + 0.6 * rain);
         double mid = aloft(climate, gx - ux * LEAN_MID, gz - uz * LEAN_MID, u, v, seconds, storm), top = aloft(climate, gx - ux * LEAN_HIGH, gz - uz * LEAN_HIGH, u, v, seconds, storm);
 

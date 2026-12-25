@@ -701,12 +701,12 @@ The state of the air (22 values) at any place and time, a pure function. Doc: `W
 - L36 `Weather(model)`
 - L43 `seconds(dayTime)` — The weather's clock: real seconds at the world's normal pace since its day 0.
 - L46 `at(gx, gz, seconds, out, from)` — Writes #VALUES numbers from out[from] on.
-- L132 `aloft(climate, gx, gz, u, v, seconds, storm)`
-- L138 `fresh(x, z)` — Share of lake and wide river at a place on the map, from the grid of rivers, smooth between its cells.
-- L146 `cell(hy, i, j)`
-- L152 `clamp(x)`
-- L153 `clamp01(x)`
-- L154 `smoothstep(a, b, x)`
+- L133 `aloft(climate, gx, gz, u, v, seconds, storm)`
+- L139 `fresh(x, z)` — Share of lake and wide river at a place on the map, from the grid of rivers, smooth between its cells.
+- L147 `cell(hy, i, j)`
+- L153 `clamp(x)`
+- L154 `clamp01(x)`
+- L155 `smoothstep(a, b, x)`
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/WeatherPattern.java`
@@ -957,25 +957,27 @@ Patterns are evenly spread, smooth, the same everywhere.
 ### `core/src/test/java/com/geoforge/core/WeatherTest.java`
 Rain only under a closed deck, shares by climate, no jumps in time or place, speed.
 <!-- auto -->
-- L15 class `WeatherTest` — The conditions follow the climate, never rain from open sky, and never jump.
-- L22 `build()`
-- L34 `place(r, land)` — A random place of the planet, in game blocks; land only when asked.
-- L40 `climateHumidity(p)`
-- L41 `at(p, seconds)`
-- L44 `rainOnlyUnderClosedDeck()`
-- L58 `sharesByClimate()`
-- L82 `stormsNeedHeatAndDamp()`
-- L95 `smoothInTime()`
-- L112 `smoothInPlace()`
-- L125 `widest(a, b, most)`
-- L131 `windwardIsWetter()` — The same climate humidity on both sides of the ridge line, so only the wind's side counts.
-- L154 `height(x, z)`
-- L157 `seaBreeze()`
-- L175 `nightsAreDamp()`
-- L190 `offTheMap()`
-- L200 `sameEverywhere()`
-- L211 `clock()` — One second of a day of 24 minutes is 16.7 steps of the day time; longer days take more seconds for the same...
-- L216 `speed()`
+- L16 class `WeatherTest` — The conditions follow the climate, never rain from open sky, and never jump.
+- L23 `build()`
+- L35 `place(r, land)` — A random place of the planet, in game blocks; land only when asked.
+- L41 `climateHumidity(p)`
+- L42 `at(p, seconds)`
+- L45 `rainOnlyUnderClosedDeck()`
+- L59 `sharesByClimate()`
+- L87 `skyByClimate()` — How much of the sky is covered, as Halcyon's CloudModel makes it of these numbers: layers by the humidity u...
+- L115 `step(a, b, x)`
+- L118 `stormsNeedHeatAndDamp()`
+- L131 `smoothInTime()`
+- L148 `smoothInPlace()`
+- L161 `widest(a, b, most)`
+- L167 `windwardIsWetter()` — The same climate humidity on both sides of the ridge line, so only the wind's side counts.
+- L190 `height(x, z)`
+- L193 `seaBreeze()`
+- L211 `nightsAreDamp()`
+- L226 `offTheMap()`
+- L236 `sameEverywhere()`
+- L247 `clock()` — One second of a day of 24 minutes is 16.7 steps of the day time; longer days take more seconds for the same...
+- L252 `speed()`
 <!-- /auto -->
 
 ## `mod/`

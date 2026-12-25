@@ -10,6 +10,7 @@ by it yet** (the game's own rain is untouched until W5).
 - **Two winds:** `CARRY_*` moves patterns and changes with the place only; `WIND_*` is what one feels (stronger in a low, sea breeze by day). Moving patterns with the second one tears them.
 - **Rain never falls from open sky:** the low deck is closed (`HUMIDITY_LOW` exactly 1) before `RAIN` leaves 0, and the air rises there by at least 0.2. `WeatherTest` holds this.
 - **Share of rain:** the wettest share p of the time, `0.02 + 0.45 h^1.5` by the climate's humidity h, more on the windward side. On land: dry climates 4 %, temperate 13 %, humid 41 %.
+- **Heaps belong to the day:** `RISING` follows the warmth of the land (up by day, down by night, nothing over water). `WeatherTest.skyByClimate` prints and bounds how much of the time the sky is clear, scattered, broken and closed: dry 72 / 14 / 6 / 8 %, temperate 43 / 22 / 13 / 22, humid 19 / 14 / 16 / 51. It copies the formula of Halcyon's `CloudModel`: change both.
 - Storms need a dew point of 8 degC or more, unstable air, and a cell within a low: 0.4 % of the time in temperate, 2 % in humid climates.
 
 ## `WeatherPattern`
