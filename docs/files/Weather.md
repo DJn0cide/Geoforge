@@ -24,4 +24,4 @@ Two tileable noise maps from the seed (systems 160,000 blocks a repeat, cells 24
 ## Gotchas
 - Every value must be smooth: under 1 % of its range a block, 2 % a second (`WeatherTest.smoothInPlace`, `smoothInTime`). Narrow `smoothstep` windows and divisions by a small rain share break it.
 - Numbers of `Weather` and `WeatherSource` must match by name. New values go at the end, in both.
-- Cost 0.96 us a point on the dev PC (2026-12-25), so 12 ms for all of Halcyon's points, on a worker thread.
+- Cost: 0.96 us a point on the dev PC, 1.0 to 1.6 pinned to 2 cores (`debug/weather/profile.md`); Halcyon asks for 12,288 points every 10 s on a worker thread.
