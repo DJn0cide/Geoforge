@@ -14,8 +14,8 @@ public final class Noise {
     static {
         for (int i = 0; i < GRADS; i++) {
             double a = (i + 0.5) * (2.0 * StrictMath.PI / GRADS);
-            GX[i] = StrictMath.cos(a);
-            GZ[i] = StrictMath.sin(a);
+            GX[i] = Trig.cos(a);
+            GZ[i] = Trig.sin(a);
         }
     }
 

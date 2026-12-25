@@ -39,7 +39,7 @@ blocks, over rims of up to 5 blocks; in a deeper closed hollow it ends in a tarn
 ## Gotchas
 - **No method over 8000 bytes of bytecode**: Java never compiles one, it runs interpreted for good. `column` did until 2026-12-23
   (3.4 us a column, 1.4 since it was split). `HugeMethodTest` watches over `core`.
-- **Only strict maths**: `StrictMath.*`, `Noise.hypot` and the `Noise` polynomials. `Math.sin/cos/pow/exp/...` may differ between
+- **Only strict maths**: `StrictMath.*`, `Trig.sin/cos` (StrictMath's bits, twice as fast, no garbage), `Noise.hypot` and the `Noise` polynomials. `Math.sin/cos/pow/exp/...` may differ between
   machines, and server and client must agree. (`Math.sqrt/abs/min/max/floor` are exact.)
 - The geology lattice starts at each grid's own corner: the same column can differ by 1 block between two grids (~1%).
 - Any change alters terrain: bump `WORLDGEN_VERSION`, check `DeterminismTest`.

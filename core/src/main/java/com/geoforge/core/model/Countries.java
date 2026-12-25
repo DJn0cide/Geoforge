@@ -2,6 +2,7 @@ package com.geoforge.core.model;
 
 import com.geoforge.core.math.Hash;
 import com.geoforge.core.math.Noise;
+import com.geoforge.core.math.Trig;
 
 import com.geoforge.core.sim.PriorityFlood;
 
@@ -183,7 +184,7 @@ final class Countries {
             double dx = x - px, dz = z - pz;
             if (dx * dx + dz * dz > 520.0 * 520.0) continue;
             if (Hash.unit(h) > 0.9 * open * Noise.smoothstep(-0.45, -0.1, Noise.fbm(sRed ^ 0x5L, px / 5000, pz / 5000, 2))) continue;
-            double ca = StrictMath.cos(a), sa = StrictMath.sin(a), along = dx * ca + dz * sa, across = -dx * sa + dz * ca;
+            double ca = Trig.cos(a), sa = Trig.sin(a), along = dx * ca + dz * sa, across = -dx * sa + dz * ca;
             if (Double.isNaN(flute)) flute = 7 * nz.fbm(60, sRed ^ 6, x / 45, z / 45, 2) + 2.6 * nz.fbm(62, sRed ^ 7, x / 11, z / 11, 2);
             double d, high;
             if (u < 0.78) {

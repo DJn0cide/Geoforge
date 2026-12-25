@@ -2,6 +2,7 @@ package com.geoforge.mod.world;
 
 import com.geoforge.core.math.Hash;
 import com.geoforge.core.math.Noise;
+import com.geoforge.core.math.Trig;
 import com.geoforge.core.model.ColumnSampler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
@@ -49,8 +50,8 @@ public final class LavaTubes {
                     if (rr < 0.12 || rr > 0.92) continue;
                     // the tube winds as it runs downslope
                     double a = a0 + 0.35 * Noise.fbm(th, rr * 3.0, 0.5, 2);
-                    double lat = (-dx * StrictMath.sin(a) + dz * StrictMath.cos(a));        // signed distance from the tube line
-                    double along = dx * StrictMath.cos(a) + dz * StrictMath.sin(a);
+                    double lat = (-dx * Trig.sin(a) + dz * Trig.cos(a));        // signed distance from the tube line
+                    double along = dx * Trig.cos(a) + dz * Trig.sin(a);
                     if (along <= 0) continue;
                     double rad = 3 + 1.5 * (0.5 + 0.5 * Noise.fbm(th ^ 1, rr * 8, 1.5, 1));
                     if (Math.abs(lat) > rad + 1) continue;

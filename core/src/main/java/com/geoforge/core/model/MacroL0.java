@@ -2,6 +2,7 @@ package com.geoforge.core.model;
 
 import com.geoforge.core.GeoSettings;
 import com.geoforge.core.math.Noise;
+import com.geoforge.core.math.Trig;
 
 /**
  * Compact L0 macro layers (one value per cellSize x cellSize blocks), in MAP coordinates.
@@ -170,7 +171,7 @@ public final class MacroL0 {
                 int land = 0;
                 for (int d = 0; d < dirs; d++) {
                     double a = 2 * Math.PI * (d + 0.5 * r) / dirs;
-                    int ci = (int) Math.floor((x + radii[r] * StrictMath.cos(a)) / cellSize), cj = (int) Math.floor((z + radii[r] * StrictMath.sin(a)) / cellSize);
+                    int ci = (int) Math.floor((x + radii[r] * Trig.cos(a)) / cellSize), cj = (int) Math.floor((z + radii[r] * Trig.sin(a)) / cellSize);
                     if (elevAt(ci, cj) > 0) land++;
                 }
                 v += wts[r] * land / dirs;

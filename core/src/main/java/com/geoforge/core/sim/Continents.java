@@ -2,6 +2,7 @@ package com.geoforge.core.sim;
 
 import com.geoforge.core.math.Hash;
 import com.geoforge.core.math.Noise;
+import com.geoforge.core.math.Trig;
 
 /**
  * Where the continents are: 5 to 7 landmasses with Earth's spread of sizes, each a bent chain of lobes that tapers to one end (South America,
@@ -77,7 +78,7 @@ final class Continents {
                 double nr = r * taper;
                 a += bend + rng.range(-0.35, 0.35);
                 double step = 0.7 * (r + nr);
-                x += step * StrictMath.cos(a); z += step * StrictMath.sin(a);
+                x += step * Trig.cos(a); z += step * Trig.sin(a);
                 r = nr;
             }
             // peninsulas and shoulders: small lobes out of the side (India, Arabia, Iberia, Labrador)
@@ -86,7 +87,7 @@ final class Continents {
                 int from = first + (int) (rng.nextDouble() * k);
                 double pa = rng.range(-StrictMath.PI, StrictMath.PI), pr = size[c] * rng.range(0.24, 0.42);
                 double d = lr[from] * 0.9 + pr * 0.5;
-                n = lobe(n, c, lx[from] + d * StrictMath.cos(pa), lz[from] + d * StrictMath.sin(pa), pr, pa, rng.range(1.2, 1.9));
+                n = lobe(n, c, lx[from] + d * Trig.cos(pa), lz[from] + d * Trig.sin(pa), pr, pa, rng.range(1.2, 1.9));
             }
             for (int l = first; l < n; l++) { lx[l] += cx[c] - mx / mw; lz[l] += cz[c] - mz / mw; }
         }
@@ -99,8 +100,8 @@ final class Continents {
             double a = rng.range(-StrictMath.PI, StrictMath.PI), b = a + StrictMath.PI / 2 + rng.range(-0.6, 0.6);
             gr[g] = rng.range(0.035, 0.075) * width;
             double d = size[c] * rng.range(1.05, 1.35) + gr[g] * 0.7;
-            gx[g] = cx[c] + d * StrictMath.cos(a); gz[g] = cz[c] + d * StrictMath.sin(a);
-            gc[g] = StrictMath.cos(b); gs[g] = StrictMath.sin(b);
+            gx[g] = cx[c] + d * Trig.cos(a); gz[g] = cz[c] + d * Trig.sin(a);
+            gc[g] = Trig.cos(b); gs[g] = Trig.sin(b);
         }
     }
 
@@ -108,7 +109,7 @@ final class Continents {
     private final double[] gx, gz, gr, gc, gs;
 
     private int lobe(int n, int c, double x, double z, double r, double angle, double stretch) {
-        owner[n] = c; lx[n] = x; lz[n] = z; lr[n] = r; lc[n] = StrictMath.cos(angle); ls[n] = StrictMath.sin(angle); le[n] = Math.sqrt(stretch);
+        owner[n] = c; lx[n] = x; lz[n] = z; lr[n] = r; lc[n] = Trig.cos(angle); ls[n] = Trig.sin(angle); le[n] = Math.sqrt(stretch);
         return n + 1;
     }
 

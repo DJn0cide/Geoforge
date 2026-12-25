@@ -2,6 +2,7 @@ package com.geoforge.core.model;
 
 import com.geoforge.core.math.Hash;
 import com.geoforge.core.math.Noise;
+import com.geoforge.core.math.Trig;
 import com.geoforge.core.sim.PriorityFlood;
 import com.geoforge.core.sim.TerrainFunctions;
 
@@ -696,8 +697,8 @@ public final class ColumnSampler {
             double t = q / (double) (PTS - 1), t2 = t * t, t3 = t2 * t;
             double cx = 0.5 * ((2 * ax) + (-p0x + bx) * t + (2 * p0x - 5 * ax + 4 * bx - p3x) * t2 + (-p0x + 3 * ax - 3 * bx + p3x) * t3);
             double cz = 0.5 * ((2 * az) + (-p0z + bz) * t + (2 * p0z - 5 * az + 4 * bz - p3z) * t2 + (-p0z + 3 * az - 3 * bz + p3z) * t3);
-            double sn = StrictMath.sin(Math.PI * t);
-            double off = amp * (h1 * sn * sn + 0.6 * h2 * sn * StrictMath.sin(2 * Math.PI * t) + 0.7 * ard * h3 * sn * StrictMath.sin(3 * Math.PI * t)); // zero offset + slope at nodes
+            double sn = Trig.sin(Math.PI * t);
+            double off = amp * (h1 * sn * sn + 0.6 * h2 * sn * Trig.sin(2 * Math.PI * t) + 0.7 * ard * h3 * sn * Trig.sin(3 * Math.PI * t)); // zero offset + slope at nodes
             r[SEG_PTS + q] = cx + nx * off;
             r[SEG_PTS + PTS + q] = cz + nz * off;
         }
@@ -760,7 +761,7 @@ public final class ColumnSampler {
             double t = q / (double) (PTS - 1);
             int qa = Math.max(0, q - 1), qb = Math.min(PTS - 1, q + 1);
             double tx = r[SEG_PTS + qb] - r[SEG_PTS + qa], tz = r[SEG_PTS + PTS + qb] - r[SEG_PTS + PTS + qa], tl = Math.max(1e-9, hypot(tx, tz));
-            double o = t <= t0 || t >= t1 ? 0 : side * D * hs * StrictMath.pow(StrictMath.sin(Math.PI * (t - t0) / (t1 - t0)), 0.8);
+            double o = t <= t0 || t >= t1 ? 0 : side * D * hs * StrictMath.pow(Trig.sin(Math.PI * (t - t0) / (t1 - t0)), 0.8);
             b[SEG_PTS + q] = r[SEG_PTS + q] - tz / tl * o;
             b[SEG_PTS + PTS + q] = r[SEG_PTS + PTS + q] + tx / tl * o;
             minx = Math.min(minx, b[SEG_PTS + q]); maxx = Math.max(maxx, b[SEG_PTS + q]);
@@ -1140,8 +1141,8 @@ public final class ColumnSampler {
             double lo = 1e9, hi = -1e9;
             for (int q = 0; q < 12; q++) {
                 double a = q * Math.PI / 6;
-                double rr = R * hs * (q % 2 == 0 ? 1.0 : 1.2) * (1 + (el - 1) * Math.abs(StrictMath.cos(a)));
-                double px = cx + StrictMath.cos(a + ang) * rr, pz = cz + StrictMath.sin(a + ang) * rr;
+                double rr = R * hs * (q % 2 == 0 ? 1.0 : 1.2) * (1 + (el - 1) * Math.abs(Trig.cos(a)));
+                double px = cx + Trig.cos(a + ang) * rr, pz = cz + Trig.sin(a + ang) * rr;
                 double g = siteProbe.dryGround(px, pz);
                 lo = Math.min(lo, g); hi = Math.max(hi, g);
             }
@@ -1150,7 +1151,7 @@ public final class ColumnSampler {
             boolean isHot = hot > 0.3 && Hash.unit(Hash.mix(h ^ 0x7L)) < 0.8;
             if (isHot) R = Math.min(R, 10 + 30 * u);
             double depth = isThaw ? 1.5 + 0.03 * R : 2 + R * (0.06 + 0.08 * Hash.unit(Hash.mix(h ^ 0x5L)));
-            return new double[]{cx, cz, R, Math.floor(lo - 0.6), StrictMath.cos(ang), StrictMath.sin(ang), el,
+            return new double[]{cx, cz, R, Math.floor(lo - 0.6), Trig.cos(ang), Trig.sin(ang), el,
                     depth, (double) (Hash.mix(h ^ 0x6L) >>> 11), isHot ? 1 : isOasis ? 2 : 0};
         }
     }
@@ -1346,7 +1347,7 @@ public final class ColumnSampler {
         double here = l0.elevation(mx, mz), hi = -1e9;
         for (int r = 1; r <= 3; r++) for (int a = 0; a < 8; a++) {
             double ang = (a + 0.5 * r) * Math.PI / 4, rad = 35_000.0 * r;
-            hi = Math.max(hi, l0.elevation(mx + StrictMath.cos(ang) * rad, mz + StrictMath.sin(ang) * rad));
+            hi = Math.max(hi, l0.elevation(mx + Trig.cos(ang) * rad, mz + Trig.sin(ang) * rad));
         }
         double f = Noise.smoothstep(220, 500, hi) * Noise.smoothstep(80, 20, here);
         forelandCache.put(key, f);
@@ -1727,7 +1728,7 @@ public final class ColumnSampler {
                 double lim = pOasis[q] ? 2.4 : 1.7;
                 if (rr >= lim) continue;
                 double th = StrictMath.atan2(az, ax);
-                double wob = 1 + 0.18 * nz.fbm(20, pSeed[q], StrictMath.cos(th) * 1.6, StrictMath.sin(th) * 1.6, 2);
+                double wob = 1 + 0.18 * nz.fbm(20, pSeed[q], Trig.cos(th) * 1.6, Trig.sin(th) * 1.6, 2);
                 double d = rr / wob;
                 if (d >= lim) continue;
                 double W = pW[q];
@@ -1768,7 +1769,7 @@ public final class ColumnSampler {
             if (r >= vR[v] * 1.15) continue;
             // irregular outline and radial ribs
             double th = StrictMath.atan2(dz, dx);
-            double wob = 1 + 0.12 * nz.fbm(22, vSeed[v], StrictMath.cos(th) * 2.5, StrictMath.sin(th) * 2.5, 3);
+            double wob = 1 + 0.12 * nz.fbm(22, vSeed[v], Trig.cos(th) * 2.5, Trig.sin(th) * 2.5, 3);
             double d = r / (vR[v] * wob);
             if (d >= 1) continue;
             double H = vH[v], rc = vCrater[v], h;
@@ -2148,13 +2149,13 @@ public final class ColumnSampler {
                 double wqx = qx + warp * nz.fbm(72, hh ^ 0x11L, qx / (28.0 * cdet), qz / (28.0 * cdet), 2);
                 double wqz = qz + warp * nz.fbm(74, hh ^ 0x12L, qx / (28.0 * cdet), qz / (28.0 * cdet), 2);
                 double el = 1.15 + 0.7 * Hash.unit(Hash.mix(hh ^ 5)), rot = Math.PI * Hash.unit(Hash.mix(hh ^ 6));
-                double ca = StrictMath.cos(rot), sa = StrictMath.sin(rot);
+                double ca = Trig.cos(rot), sa = Trig.sin(rot);
                 double ux = wqx - px, uz = wqz - pz;
                 double ddx = (ux * ca + uz * sa) / el, ddz = -ux * sa + uz * ca;
                 double ang = StrictMath.atan2(ddz, ddx);
                 // low harmonics bulge the loop out on one side and flatten it on another
                 double ph2 = 2 * Math.PI * Hash.unit(Hash.mix(hh ^ 7)), ph3 = 2 * Math.PI * Hash.unit(Hash.mix(hh ^ 8));
-                double rLoc = rc * (1 + 0.16 * StrictMath.cos(2 * ang + ph2) + 0.09 * StrictMath.cos(3 * ang + ph3));
+                double rLoc = rc * (1 + 0.16 * Trig.cos(2 * ang + ph2) + 0.09 * Trig.cos(3 * ang + ph3));
                 double rr = Math.sqrt(ddx * ddx + ddz * ddz) * (1 + (el - 1) * 0.5);
                 double gap = 2 * Math.PI * Hash.unit(Hash.mix(hh ^ 3));
                 double da = Math.abs(Math.IEEEremainder(ang - gap, 2 * Math.PI));
@@ -2162,7 +2163,7 @@ public final class ColumnSampler {
                 if (da < neck) continue;
                 // width varies along the arc and the ends pinch out where silt sealed them off; partly silted
                 // stretches break the loop into separate pools
-                double along = nz.fbm(76, hh ^ 0x13L, 1.4 * StrictMath.cos(ang), 1.4 * StrictMath.sin(ang), 2);
+                double along = nz.fbm(76, hh ^ 0x13L, 1.4 * Trig.cos(ang), 1.4 * Trig.sin(ang), 2);
                 double wf = (0.75 + 0.6 * along) * Noise.smoothstep(neck, neck + 0.9, da);
                 if (wf < 0.3) continue;
                 double w2 = wdt * wf;
@@ -2282,7 +2283,7 @@ public final class ColumnSampler {
                 long hh = Hash.hash(sGorge ^ 0x9011EL, pi + di, pj + dj);
                 if (Hash.unit(hh) > 0.45 * karst) continue;
                 double px = (pi + di + 0.2 + 0.6 * Hash.unit(Hash.mix(hh))) * pcell, pz = (pj + dj + 0.2 + 0.6 * Hash.unit(Hash.mix(hh ^ 1))) * pcell;
-                double ang = Math.PI * Hash.unit(Hash.mix(hh ^ 2)), ca = StrictMath.cos(ang), sa = StrictMath.sin(ang);
+                double ang = Math.PI * Hash.unit(Hash.mix(hh ^ 2)), ca = Trig.cos(ang), sa = Trig.sin(ang);
                 double ra = (500 + 900 * Hash.unit(Hash.mix(hh ^ 3))) * cdet, rb = ra * (0.3 + 0.25 * Hash.unit(Hash.mix(hh ^ 4)));
                 double ux = qx - px, uz = qz - pz;
                 double a = (ux * ca + uz * sa) / ra, b = (-ux * sa + uz * ca) / rb;
@@ -2473,7 +2474,7 @@ public final class ColumnSampler {
         // the level: the lowest ground at its rim; no loch where the floor falls too much along it
         double lo = 1e9, hi = -1e9;
         for (int q = 0; q < 28; q++) {
-            double a = q * Math.PI / 14, u = 1.04 * L * StrictMath.cos(a), v = 1.04 * B * StrictMath.sin(a);
+            double a = q * Math.PI / 14, u = 1.04 * L * Trig.cos(a), v = 1.04 * B * Trig.sin(a);
             double y = probe.dryGround(cx + (u * ux - v * uz) * hs, cz + (u * uz + v * ux) * hs);
             lo = Math.min(lo, y);
             if (q % 14 == 0) hi = Math.max(hi, y);
@@ -2542,7 +2543,7 @@ public final class ColumnSampler {
         double wall = Math.min(1, w1 / 0.16) * (0.30 + 0.70 * Math.min(1, w2 / 0.20));      // room beside the wadis, steep from the floor up
         double high = 130 + 150 * (0.5 + 0.5 * nz.fbm(336, sGorge ^ 0x4A8L, qx / 9000.0, qz / 9000.0, 2));
         // straight-sided, sharp-topped mountains between V-shaped ravines, longer than wide; smaller ones cut into their flanks
-        double ca = StrictMath.cos(0.9), sa = StrictMath.sin(0.9), sx = qx + 0.6 * (wx - qx), sz = qz + 0.6 * (wz - qz);
+        double ca = Trig.cos(0.9), sa = Trig.sin(0.9), sx = qx + 0.6 * (wx - qx), sz = qz + 0.6 * (wz - qz);
         double u = (sx * ca + sz * sa) / 1.7, w = -sx * sa + sz * ca;
         double p1 = peaks(u / (330.0 * cdet), w / (330.0 * cdet), sGorge ^ 0x4A6L), p2 = peaks(wx / (125.0 * cdet), wz / (125.0 * cdet), sGorge ^ 0x4A7L);
         double p3 = peaks(qx / (44.0 * cdet), qz / (44.0 * cdet), sGorge ^ 0x4ABL);
@@ -2655,7 +2656,7 @@ public final class ColumnSampler {
             double lo = 1e9, hi = -1e9;
             for (int q = 0; q < 8; q++) {
                 double a = q * Math.PI / 4, r = 2500 * hs;
-                double e = l1Node(Noise.fastFloor((cx + StrictMath.cos(a) * r) / l1cell), Noise.fastFloor((cz + StrictMath.sin(a) * r) / l1cell));
+                double e = l1Node(Noise.fastFloor((cx + Trig.cos(a) * r) / l1cell), Noise.fastFloor((cz + Trig.sin(a) * r) / l1cell));
                 lo = Math.min(lo, e); hi = Math.max(hi, e);
             }
             if (hi - lo < 45) return NO_SITE;
@@ -2688,7 +2689,7 @@ public final class ColumnSampler {
                 double side = p == 2 ? Math.PI : 0, a = ridge + side + 0.6 * Hash.signed(Hash.mix(hp ^ 2));
                 double gap = (p == 3 ? 1.3 : 0.85) * (prevR + R) * (0.75 + 0.4 * Hash.unit(Hash.mix(hp ^ 3)));
                 if (p == 2) { px = 0; pz = 0; }
-                px += gap * StrictMath.cos(a); pz += gap * StrictMath.sin(a);
+                px += gap * Trig.cos(a); pz += gap * Trig.sin(a);
             }
             prevR = p == 1 ? m[5 + 4] : R;
             int o = 5 + p * H_PEAK;
@@ -2697,8 +2698,8 @@ public final class ColumnSampler {
             for (int q = 0; q < H_FACES; q++) {
                 long hf = Hash.hash(hp ^ 0xFACEL, q);
                 double a = a0 + (q + 0.28 * Hash.signed(hf)) * 2 * Math.PI / H_FACES;
-                m[o + 5 + 3 * q] = StrictMath.cos(a);
-                m[o + 6 + 3 * q] = StrictMath.sin(a);
+                m[o + 5 + 3 * q] = Trig.cos(a);
+                m[o + 6 + 3 * q] = Trig.sin(a);
                 m[o + 7 + 3 * q] = 1 / (R * (0.62 + 0.75 * Hash.unit(Hash.mix(hf))));
             }
             reach = Math.max(reach, hypot(px, pz) + 5.6 * R);
@@ -2789,7 +2790,7 @@ public final class ColumnSampler {
                 if (rare >= place) continue;
                 double px = (ci + di + Hash.unit(Hash.mix(hh))) * cell, pz = (cj + dj + Hash.unit(Hash.mix(hh ^ 1))) * cell;
                 double x = (qx - px) / cdet, z = (qz - pz) / cdet, a = Math.PI * Hash.unit(Hash.mix(hh ^ 2));
-                double ca = StrictMath.cos(a), sa = StrictMath.sin(a);
+                double ca = Trig.cos(a), sa = Trig.sin(a);
                 double L = 24 + 40 * Hash.unit(Hash.mix(hh ^ 3)), W = 8 + 8 * Hash.unit(Hash.mix(hh ^ 4));
                 double u = x * ca + z * sa, v = -x * sa + z * ca + 5 * nz.fbm(139, hh, u / 30, 0.5, 1);
                 double r = Math.sqrt(u * u / (L * L) + v * v / (W * W));
@@ -2866,13 +2867,13 @@ public final class ColumnSampler {
                     if (Hash.unit(hh) > 0.7 * ins) continue;
                     double px = (ci + di + 0.2 + 0.6 * Hash.unit(Hash.mix(hh))) * cell, pz = (cj + dj + 0.2 + 0.6 * Hash.unit(Hash.mix(hh ^ 1))) * cell;
                     double R = (28 + 55 * Hash.unit(Hash.mix(hh ^ 2))) * cdet, el = 1 + 0.7 * Hash.unit(Hash.mix(hh ^ 3));
-                    double ang = Math.PI * Hash.unit(Hash.mix(hh ^ 4)), ca = StrictMath.cos(ang), sa = StrictMath.sin(ang);
+                    double ang = Math.PI * Hash.unit(Hash.mix(hh ^ 4)), ca = Trig.cos(ang), sa = Trig.sin(ang);
                     double ux = qx - px, uz = qz - pz;
                     double a = (ux * ca + uz * sa) / (R * el), b = (-ux * sa + uz * ca) / R;
                     double r = Math.sqrt(a * a + b * b);
                     if (r >= 1.2) continue;
                     double th = StrictMath.atan2(b, a);
-                    double d = r / (1 + 0.12 * nz.fbm(144, hh, StrictMath.cos(th) * 2, StrictMath.sin(th) * 2, 2));
+                    double d = r / (1 + 0.12 * nz.fbm(144, hh, Trig.cos(th) * 2, Trig.sin(th) * 2, 2));
                     if (d >= 1) continue;
                     double H = 16 + 30 * Hash.unit(Hash.mix(hh ^ 5));
                     // bornhardt profile: near-vertical flanks, a domed top, fluted by runnels
@@ -2915,7 +2916,7 @@ public final class ColumnSampler {
                 double R = 60000.0;
                 int ri = Noise.fastFloor(qx / R), rj = Noise.fastFloor(qz / R);
                 double ang = 2 * Math.PI * Hash.unit(Hash.hash(sErg ^ 0x1L, ri, rj));       // the dune-field wind
-                double lx = qx / cdet, lz = qz / cdet, wx = StrictMath.cos(ang), wz = StrictMath.sin(ang);
+                double lx = qx / cdet, lz = qz / cdet, wx = Trig.cos(ang), wz = Trig.sin(ang);
                 double u = lx * wx + lz * wz, v = -lx * wz + lz * wx;
                 double L = 90, Wc = 24;
                 int ci = Noise.fastFloor(u / L), cj = Noise.fastFloor(v / Wc);
@@ -2971,12 +2972,12 @@ public final class ColumnSampler {
                     double L = 25 + 35 * Hash.unit(Hash.mix(hh ^ 2)), W = 6 + 8 * Hash.unit(Hash.mix(hh ^ 3));
                     double s = along / L;                         // -0.5 head scarp .. 1 toe of the lobe
                     if (s <= -0.5 || s >= 1) continue;
-                    double hw = W * StrictMath.sin(Math.PI * (s + 0.5) / 1.5) * (1 + 0.15 * nz.fbm(149, hh, s * 4, 0.5, 1));
+                    double hw = W * Trig.sin(Math.PI * (s + 0.5) / 1.5) * (1 + 0.15 * nz.fbm(149, hh, s * 4, 0.5, 1));
                     double q = Math.abs(across) / Math.max(0.5, hw);
                     if (q >= 1) continue;
                     double D = 2 + 3 * Hash.unit(Hash.mix(hh ^ 4));
-                    if (s < 0.35) e -= D * (1 - q * q) * StrictMath.sin(Math.PI * (s + 0.5) / 0.85);
-                    else e += 0.7 * D * (1 - q * q) * StrictMath.sin(Math.PI * (s - 0.35) / 0.65);
+                    if (s < 0.35) e -= D * (1 - q * q) * Trig.sin(Math.PI * (s + 0.5) / 0.85);
+                    else e += 0.7 * D * (1 - q * q) * Trig.sin(Math.PI * (s - 0.35) / 0.65);
                     oForm = SP_SCAR;
                 }
             }
@@ -3172,7 +3173,7 @@ public final class ColumnSampler {
                         if (Hash.unit(hh) > 0.3 * Math.min(1, fire)) continue;
                         double px = (ci + di + Hash.unit(Hash.mix(hh))) * cell, pz = (cj + dj + Hash.unit(Hash.mix(hh ^ 1))) * cell;
                         double R = (60 + 140 * Hash.unit(Hash.mix(hh ^ 2))) * cdet, el = 1.5 + Hash.unit(Hash.mix(hh ^ 3));
-                        double ang = Math.PI * Hash.unit(Hash.mix(hh ^ 4)), ca = StrictMath.cos(ang), sa = StrictMath.sin(ang);
+                        double ang = Math.PI * Hash.unit(Hash.mix(hh ^ 4)), ca = Trig.cos(ang), sa = Trig.sin(ang);
                         double ux = qx - px, uz = qz - pz;
                         double a = (ux * ca + uz * sa) / (R * el), b = (-ux * sa + uz * ca) / R;
                         double d = Math.sqrt(a * a + b * b) + 0.35 * nz.fbm(196, hh, qx / (45.0 * cdet), qz / (45.0 * cdet), 3);
@@ -3269,7 +3270,7 @@ public final class ColumnSampler {
         double lx = (qx - ri * R) / cdet, lz = (qz - rj * R) / cdet;                         // game blocks in region
         lx += 160 * nz.fbm(223, sErg ^ 0x9L, qx / (2500.0 * cdet), qz / (2500.0 * cdet), 3);
         lz += 160 * nz.fbm(226, sErg ^ 0xAL, qx / (2500.0 * cdet), qz / (2500.0 * cdet), 3);
-        double wx = StrictMath.cos(ang), wz = StrictMath.sin(ang);
+        double wx = Trig.cos(ang), wz = Trig.sin(ang);
         double u = lx * wx + lz * wz, v = -lx * wz + lz * wx;                                 // u = downwind
         double size = 0.5 + 0.5 * nz.fbm(229, sErg ^ 0x2L, qx / 20000.0, qz / 20000.0, 2);  // small dunes .. big draa
         double dens = 0.45 + 0.5 * Noise.smoothstep(-0.3, 0.3, nz.fbm(231, sErg ^ 0x8L, qx / 9000.0, qz / 9000.0, 2));
