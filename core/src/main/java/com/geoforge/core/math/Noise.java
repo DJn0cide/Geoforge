@@ -383,9 +383,9 @@ public final class Noise {
     public static double cosTurn(double t) {
         t = Math.abs(t);
         t -= (long) t;                                    // 0..1
-        if (t > 0.5) t = 1 - t;                           // even: 0..0.5
-        double sign = 1;
-        if (t > 0.25) { t = 0.5 - t; sign = -1; }         // 0..0.25
+        t = Math.min(t, 1 - t);                           // even: 0..0.5 (no branches: which half it is in is anyone's guess)
+        double sign = Math.copySign(1.0, 0.25 - t);
+        t = Math.min(t, 0.5 - t);                         // 0..0.25
         double x = t * 6.283185307179586, x2 = x * x;
         return sign * (1 + x2 * (-0.5 + x2 * (4.1666666666666664e-2 + x2 * (-1.3888888888888889e-3 + x2 * (2.4801587301587302e-5
                 + x2 * (-2.755731922398589e-7 + x2 * 2.08767569878681e-9))))));
