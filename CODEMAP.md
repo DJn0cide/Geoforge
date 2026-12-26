@@ -2250,26 +2250,27 @@ Structure files for LODs: walks the file's bytes, keeps the top two and lowest b
 - L70 — what is brought up to date, once each
 - L71 record `Old` — ---- what is brought up to date, once each
 - L76 `update(fixer, type, o, now)`
-- L80 `state(blocks, fixer, version, now, t)`
-- L91 `data(fixer, version, now, t)`
-- L104 class `Unusual` — Something this reader does not know: the game's own way is taken.
-- L105 `Unusual(what)`
-- L106 `fillInStackTrace()`
-- L113 `says(name)` — Block data of the game's own blocks that say nothing about the building: chests, signs, spawners.
-- L116 `read(file, blocks, fixer)` — @param file the template as it lies on disk
-- L189 `inflate(file)`
-- L199 class `Reader` — The parts of a template's file, by walking its bytes.
-- L208 `Reader(d)`
-- L210 `root()`
-- L226 `blocks()`
-- L251 `compoundAt(at)`
-- L253 `u16()`
-- L254 `i32()`
-- L255 `i64()`
-- L256 `skipName()`
-- L258 `name()`
-- L265 `skip(type)`
-- L281 `tag(type)`
+- L82 `foreign(id)` — The game's fixer knows its own block entities only: for a mod's it logs a long error and gives the data bac...
+- L84 `state(blocks, fixer, version, now, t)`
+- L95 `data(fixer, version, now, t)`
+- L108 class `Unusual` — Something this reader does not know: the game's own way is taken.
+- L109 `Unusual(what)`
+- L110 `fillInStackTrace()`
+- L117 `says(name)` — Block data of the game's own blocks that say nothing about the building: chests, signs, spawners.
+- L120 `read(file, blocks, fixer)` — @param file the template as it lies on disk
+- L193 `inflate(file)`
+- L203 class `Reader` — The parts of a template's file, by walking its bytes.
+- L212 `Reader(d)`
+- L214 `root()`
+- L230 `blocks()`
+- L255 `compoundAt(at)`
+- L257 `u16()`
+- L258 `i32()`
+- L259 `i64()`
+- L260 `skipName()`
+- L262 `name()`
+- L269 `skip(type)`
+- L285 `tag(type)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/structure/PieceFields.java`

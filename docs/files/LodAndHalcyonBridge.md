@@ -19,6 +19,7 @@ fed by Geoforge.
 - **structure/LodTemplates** reads structure files for LODs: walks the bytes, keeps the two highest and the lowest block of a column and the jigsaws, and brings each
   block state up to date once. A tenth of the time of the game's reader (72.7 to 6.9 s for the pack's 10,606 files). Files it does not know (no version, before 1.13)
   go to the game. Compared with the game's reader for every file: same, but for houses of a wood mod that is not in the pack. Only threads with `LodStructures.BUILDING` use it.
+  Gotcha: the game's block entity data fixer knows vanilla ids only. A mod's data is not sent to it: it changes nothing there and logs an error each time.
 - **TreeCalibration.Used**: the counts LODs scale trees with are a frozen copy, renewed when the measured ground has doubled and kept in the file. Live counts gave
   the same far tree another kind from start to start.
 

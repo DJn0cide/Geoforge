@@ -74,8 +74,12 @@ public final class LodTemplates {
     private static final int KEPT = 1 << 16;
 
     private static CompoundTag update(DataFixer fixer, DSL.TypeReference type, Old o, int now) {
-        return o.version >= now ? o.tag : (CompoundTag) fixer.update(type, new Dynamic<>(NbtOps.INSTANCE, o.tag), o.version, now).getValue();
+        if (o.version >= now || foreign(o.tag.getString("id"))) return o.tag;
+        return (CompoundTag) fixer.update(type, new Dynamic<>(NbtOps.INSTANCE, o.tag), o.version, now).getValue();
     }
+
+    /** The game's fixer knows its own block entities only: for a mod's it logs a long error and gives the data back as it was. */
+    private static boolean foreign(String id) { return id.indexOf(':') >= 0 && !id.startsWith("minecraft:"); }
 
     private static BlockState state(HolderGetter<Block> blocks, DataFixer fixer, int version, int now, CompoundTag t) {
         Old o = new Old(Math.min(version, now), t);
