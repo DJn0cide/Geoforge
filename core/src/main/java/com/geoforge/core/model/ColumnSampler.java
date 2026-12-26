@@ -1394,6 +1394,16 @@ public final class ColumnSampler {
     private double[] stS = new double[64 * 8];     // x0, z0, x1, z1, level 0, level 1, half-width 0, 1 (game blocks)
     private static final int ST_BANK = 9;          // blocks beside the channel that a stream shapes
 
+    /**
+     * The one column a village or road site is judged by: the land before erosion and without the mountain streams. A stream is a block or two wide,
+     * and looking for them traces 36 spring cells around the column: over the hundreds of sites Roads judges that froze the server for a minute.
+     */
+    public void prepareSite(int gx, int gz) {
+        boolean erosion = noErosion, streams = noStreams;
+        noErosion = noStreams = true;
+        try { prepare(gx, gz, 1, 1); } finally { noErosion = erosion; noStreams = streams; }
+    }
+
     /** This sampler is the one StreamField traces on: the land without its streams and without erosion. */
     ColumnSampler forStreams() { noStreams = noErosion = true; return this; }
 

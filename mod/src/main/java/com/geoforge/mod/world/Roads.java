@@ -75,7 +75,7 @@ public final class Roads {
             ChunkPos c = StructureGroups.candidate(g.placement0, seed, k * sp, l * sp, mul);
             int x = c.getMiddleBlockX(), z = c.getMiddleBlockZ();
             ColumnSampler cs = sampler(gen.model());
-            cs.prepare(x, z, 1, 1);
+            cs.prepareSite(x, z);
             if (!StructureGroups.settlementSuitable(cs.surfaceY[0] - 63, cs.slope[0], cs.kind[0], cs.riverDist[0], cs.iceDepth[0], seed, c.x, c.z))
                 return Optional.empty();
             Holder<Biome> b = gen.geoBiomes().surface(gen.model(), cs, 0, x, z);

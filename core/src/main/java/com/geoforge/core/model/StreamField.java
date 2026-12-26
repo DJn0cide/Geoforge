@@ -101,6 +101,9 @@ public final class StreamField {
         return old != null ? old : c;
     }
 
+    /** Cells whose spring has been looked for (tests). */
+    int traced() { return courses.size(); }
+
     private Tile tile(int ti, int tj) {
         if (tiles.size() > MAX_TILES) tiles.clear();
         Tile t = tiles.computeIfAbsent(key(ti, tj), q -> new Tile());

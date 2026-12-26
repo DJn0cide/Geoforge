@@ -88,13 +88,20 @@ public final class GeoBiomeSource extends BiomeSource {
 
     @Override
     public Holder<Biome> getNoiseBiome(int qx, int qy, int qz, Climate.Sampler sampler) {
+        return biome(qx << 2, qy << 2, qz << 2, false);
+    }
+
+    /** The biome of a structure site anywhere in the world, for lists of sites: without the mountain streams, which are dear to trace. */
+    public Holder<Biome> siteBiome(int x, int y, int z) { return biome(x & ~3, y & ~3, z & ~3, true); }
+
+    private Holder<Biome> biome(int gx, int y, int gz, boolean site) {
         Supplier<WorldModel> ms = modelSupplier;
         BiomePicker p = picker();
         if (ms == null) return p.holder(net.minecraft.world.level.biome.Biomes.PLAINS);
         WorldModel m = ms.get();
         Scratch s = scratch(m);
-        int gx = qx << 2, gz = qz << 2, y = qy << 2;
-        s.sampler.prepare(gx, gz, 1, 1);
+        if (site) s.sampler.prepareSite(gx, gz);
+        else s.sampler.prepare(gx, gz, 1, 1);
         return resolve(m, s.sampler, s.classifier, s.result, p, 0, gx, y, gz);
     }
 

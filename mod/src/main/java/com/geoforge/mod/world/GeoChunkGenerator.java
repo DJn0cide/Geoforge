@@ -194,8 +194,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         GeoChunkGenerator g = ACTIVE;
         if (g == null) return null;
         ColumnSampler cs = g.sampler();
-        cs.noErosion = true;   // site checks far from generated land: no erosion tiles
-        try { cs.prepare(gx, gz, 1, 1); } finally { cs.noErosion = false; }
+        cs.prepareSite(gx, gz);
         return new float[]{cs.surfaceY[0] - SEA, cs.slope[0], cs.kind[0], cs.riverDist[0], cs.iceDepth[0]};
     }
 
@@ -203,8 +202,7 @@ public final class GeoChunkGenerator extends NoiseBasedChunkGenerator {
         GeoChunkGenerator g = ACTIVE;
         if (g == null) return null;
         ColumnSampler cs = g.sampler();
-        cs.noErosion = true;
-        try { cs.prepare(gx, gz, 1, 1); } finally { cs.noErosion = false; }
+        cs.prepareSite(gx, gz);
         return g.geoBiomes.surface(g.model(), cs, 0, gx, gz);
     }
 

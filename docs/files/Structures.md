@@ -32,5 +32,5 @@
   format upgrade on several threads filled 4 GB at once: a 450 to 600 ms pause in flight.
 - LodStructures, what is kept: only columns with blocks (`Foot.pack`; five of six have none). Pieces without a template show as their box; boxes over 128 blocks tall are left out
   (Better Mineshafts' vertical entrance has one of 1,599 blocks: it stood as a pillar to the sky).
-- UI: `client/screen/StructuresScreen.java`. Roads between settlements: `world/Roads.java` (uses the village group grid).
+- UI: `client/screen/StructuresScreen.java`. Roads between settlements: `world/Roads.java` (uses the village group grid). Sites are judged with `ColumnSampler.prepareSite` (no streams), the same as placement.
 Pool membership/biomes change -> check the modpack in `MODS.txt`.
