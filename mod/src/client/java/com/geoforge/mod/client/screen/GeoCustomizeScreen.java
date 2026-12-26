@@ -442,9 +442,7 @@ public final class GeoCustomizeScreen extends Screen {
                 ColumnSampler cs = new ColumnSampler(m, ColumnSampler.WORLD_MIN, ColumnSampler.WORLD_MAX);
                 int h = ZONE_BLOCKS / 2;
                 var sites = com.geoforge.mod.structure.StructureRarity.sites(state, bs.possibleBiomes(), (x, z) -> {
-                    cs.noErosion = true;
-                    cs.prepare(x, z, 1, 1);
-                    cs.noErosion = false;
+                    cs.prepareSite(x, z);
                     return bs.surface(m, cs, 0, x, z);
                 }, null, (x, z) -> 0, -h, -h, h - 1, h - 1, 4000);
                 java.util.Map<com.geoforge.mod.structure.StructureRarity.Category, Integer> n = new java.util.EnumMap<>(com.geoforge.mod.structure.StructureRarity.Category.class);

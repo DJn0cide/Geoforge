@@ -23,6 +23,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
+import net.minecraft.server.level.ServerLevel;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
@@ -338,10 +339,16 @@ public final class GeoMapScreen extends Screen {
             sitesBusy = true;
             sitesNote = "Finding structure sites...";
             final int fx0 = x0, fx1 = x1, fz0 = z0, fz1 = z1;
-            server.execute(() -> {
+            ServerLevel level = server.overworld();
+            CompletableFuture.runAsync(() -> {                  // never on the server thread: a wide view takes seconds, and the world stands still
                 try {
-                    sites = com.geoforge.mod.structure.StructureRarity.sites(server.overworld(), fx0, fz0, fx1, fz1, 4000);
+                    long t = System.nanoTime();
+                    sites = com.geoforge.mod.structure.StructureRarity.sites(level, fx0, fz0, fx1, fz1, 4000);
                     sitesNote = sites.size() + " structure sites in view" + (sites.size() >= 4000 ? " (capped)" : "");
+                    Geoforge.LOG.info("Geoforge map: {} structure sites in {} ms", sites.size(), (System.nanoTime() - t) / 1_000_000);
+                } catch (RuntimeException e) {
+                    Geoforge.LOG.warn("Geoforge map: could not list structure sites", e);
+                    sitesNote = "Structure sites unavailable";
                 } finally { sitesBusy = false; }
             });
         }

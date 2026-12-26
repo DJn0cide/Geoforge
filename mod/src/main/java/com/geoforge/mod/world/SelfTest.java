@@ -924,6 +924,11 @@ public final class SelfTest {
         caveReport(level, cx0, cz0, Math.min(4, r - 1));
         if (level.getChunkSource().getGenerator() instanceof GeoChunkGenerator gr && Boolean.getBoolean("geoforge.selftest.roads"))
             Geoforge.LOG.info("SELFTEST roads: {}", Roads.debugSummary(gr, gr.model().settings.seed(), cx0 * 16, cz0 * 16, 7));
+        if (Boolean.getBoolean("geoforge.selftest.roads")) {             // what the world map asks for at its widest
+            long t = System.nanoTime();
+            int found = com.geoforge.mod.structure.StructureRarity.sites(level, cx0 * 16 - 30_000, cz0 * 16 - 30_000, cx0 * 16 + 30_000, cz0 * 16 + 30_000, 100_000).size();
+            Geoforge.LOG.info("SELFTEST map sites: {} in a 60 km view, {} ms", found, (System.nanoTime() - t) / 1_000_000);
+        }
         biomeCensus(level, cx0, cz0);
         server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "geoforge dumpbiomes");
         int sr = Integer.getInteger("geoforge.selftest.structures", 0);

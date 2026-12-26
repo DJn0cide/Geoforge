@@ -1041,7 +1041,7 @@ Rain only under a closed deck, shares by climate, no jumps in time or place, spe
 ## `core/src/test/java/com/geoforge/core/model/`
 
 ### `core/src/test/java/com/geoforge/core/model/SiteCheckTest.java`
-TODO: summary.
+Judging a village site traces no mountain streams.
 <!-- auto -->
 - L11 class `SiteCheckTest` — Roads judge hundreds of village sites, kilometres apart, before the first chunk of a new area: each must st...
 - L13 `judgingASiteTracesNoStreams()`

@@ -203,13 +203,14 @@ public final class StructureRarity {
 
     /**
      * Structure sites (placement chunks whose biome suits one of the set's structures) in a game-coordinate rectangle.
-     * Server thread. At most {@code limit} sites; sets whose grid would need more than ~40k cells here are skipped.
+     * At most {@code limit} sites; sets whose grid would need more than ~40k cells here are skipped. It takes a while over a large
+     * rectangle: call it off the server thread (every lookup it makes is safe there).
      */
     public static List<Site> sites(ServerLevel level, int x0, int z0, int x1, int z1, int limit) {
-        if (!(level.getChunkSource().getGenerator() instanceof GeoChunkGenerator gen)) return new ArrayList<>();
-        var sampler = level.getChunkSource().randomState().sampler();
+        if (!(level.getChunkSource().getGenerator() instanceof GeoChunkGenerator gen)
+                || !(gen.getBiomeSource() instanceof com.geoforge.mod.biome.GeoBiomeSource biomes)) return new ArrayList<>();
         return sites(level.getChunkSource().getGeneratorState(), gen.getBiomeSource().possibleBiomes(), GeoChunkGenerator::surfaceBiomeAt,
-                (bx, y, bz) -> gen.getBiomeSource().getNoiseBiome(bx >> 2, y >> 2, bz >> 2, sampler), gen::datumAt, x0, z0, x1, z1, limit);
+                biomes::siteBiome, gen::datumAt, x0, z0, x1, z1, limit);
     }
 
     public interface SurfaceBiome { Holder<Biome> at(int x, int z); }

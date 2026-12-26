@@ -7,5 +7,7 @@
 - **WeatherLayer**: button "Weather" of the map: rain, damp air, temperature or wind of this moment over the chosen view, its own texture, renewed every 10 s (`Weather.md`).
 - **GeoMapScreen**: in-game map (key 0): drag pan, scroll zoom, click to pick, Teleport (operator). Far zoom draws
   the macro model, bottom right the date; below 256 blocks/pixel it samples real columns with hillshading.
+  - Structure sites are listed **in the background** (`StructureRarity.sites`), with biome lookups that skip mountain streams (`GeoBiomeSource.siteBiome`). Run on the
+    server thread with full lookups, it froze the world for over 40 s after a teleport. The log says how long a listing took.
 - **StructuresScreen**: per-category structure rarity UI. **Slider**: shared widget.
 - `GeoforgeClient.java`: client init, key binding, client commands.
