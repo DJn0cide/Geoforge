@@ -1194,55 +1194,55 @@ Geoforge "Customize" screen: sliders, live map preview (coarse P-1 while draggin
 - L412 `prepareStructures()` — Registries of the world being created: structure pools, rarity and modded-biome matching, as the server wil...
 - L423 `previewGenerator()`
 - L433 `refreshSites()` — Surface structure sites in the zone view (same placement, pools and biome rules as the game; underground on...
-- L469 — rendering
-- L470 `uploadIfPending()` — ------------------------------------------------------------------ rendering
-- L498 `argbToAbgr(c)`
-- L503 `tick()`
-- L511 `render(g, mouseX, mouseY, delta)`
-- L567 `done()`
-- L587 `onClose()`
-- L592 `removed()`
+- L467 — rendering
+- L468 `uploadIfPending()` — ------------------------------------------------------------------ rendering
+- L496 `argbToAbgr(c)`
+- L501 `tick()`
+- L509 `render(g, mouseX, mouseY, delta)`
+- L565 `done()`
+- L585 `onClose()`
+- L590 `removed()`
 <!-- /auto -->
 
 ### `mod/src/client/java/com/geoforge/mod/client/screen/GeoMapScreen.java`
 In-game world map (default key 0): drag to pan, scroll to zoom, click to pick a point, Teleport to go there (operator permission). Far zoom draws from the macro model; below 256 blocks/pixel it samples the real terrain columns (rivers, valleys, cliffs) with hillshading.
 <!-- auto -->
-- L35 class `GeoMapScreen` — In-game world map (default key 0): drag to pan, scroll to zoom, click to pick a point, Teleport to go there...
-- L50 record `WeatherPicture` — One finished weather picture and the view it shows.
-- L79 `GeoMapScreen(settings)`
-- L85 `init()`
-- L98 `addRenderableWidget(off")`
-- L104 `addRenderableWidget(Button.builder(Component.literal("Str...)`
-- L106 `addRenderableWidget(weather.title)`
-- L120 `centerOnPlayer()`
-- L127 `invalidate()`
-- L129 — rendering job
-- L130 `startRender()` — ------------------------------------------------------------------ rendering job
-- L150 `renderMacro(m, lay, w, h, ccx, ccz, sc)`
-- L179 `renderDetail(m, lay, w, h, ccx, ccz, sc, id)`
-- L213 `hillshade(px, el, w, h, step, k)` — NW-lit hillshade from per-pixel elevations; k scales the slope response.
-- L223 `startWeather()`
-- L239 `drawWeather(g)`
-- L255 `blit(g, id, w, h, pcx, pcz, pscale)` — Draws a finished picture moved to the current view, so panning and zooming answer at once.
-- L263 `show(t, id, p, w, h)`
-- L278 `upload()`
-- L287 `tick()`
-- L294 `render(g, mouseX, mouseY, delta)`
-- L328 — structure sites (singleplayer preview)
-- L329 `drawSites(g, mouseX, mouseY)` — ------------------------------------------------------------------ structure sites (singleplayer preview)
-- L359 `marker(g, X, Z, col)`
-- L365 `toMapX(sx)`
-- L366 `toMapZ(sy)`
-- L368 — input
-- L370 `mouseClicked(x, y, button)` — ------------------------------------------------------------------ input
-- L376 `mouseDragged(x, y, button, dx, dy)`
-- L386 `mouseReleased(x, y, button)`
-- L393 `mouseScrolled(x, y, sx, sy)`
-- L405 `inMap(x, y)`
-- L407 `select(X, Z)`
-- L426 `teleport()`
-- L433 `isPauseScreen()`
-- L436 `removed()`
+- L36 class `GeoMapScreen` — In-game world map (default key 0): drag to pan, scroll to zoom, click to pick a point, Teleport to go there...
+- L51 record `WeatherPicture` — One finished weather picture and the view it shows.
+- L80 `GeoMapScreen(settings)`
+- L86 `init()`
+- L99 `addRenderableWidget(off")`
+- L105 `addRenderableWidget(Button.builder(Component.literal("Str...)`
+- L107 `addRenderableWidget(weather.title)`
+- L121 `centerOnPlayer()`
+- L128 `invalidate()`
+- L130 — rendering job
+- L131 `startRender()` — ------------------------------------------------------------------ rendering job
+- L151 `renderMacro(m, lay, w, h, ccx, ccz, sc)`
+- L180 `renderDetail(m, lay, w, h, ccx, ccz, sc, id)`
+- L214 `hillshade(px, el, w, h, step, k)` — NW-lit hillshade from per-pixel elevations; k scales the slope response.
+- L224 `startWeather()`
+- L240 `drawWeather(g)`
+- L256 `blit(g, id, w, h, pcx, pcz, pscale)` — Draws a finished picture moved to the current view, so panning and zooming answer at once.
+- L264 `show(t, id, p, w, h)`
+- L279 `upload()`
+- L288 `tick()`
+- L295 `render(g, mouseX, mouseY, delta)`
+- L329 — structure sites (singleplayer preview)
+- L330 `drawSites(g, mouseX, mouseY)` — ------------------------------------------------------------------ structure sites (singleplayer preview)
+- L366 `marker(g, X, Z, col)`
+- L372 `toMapX(sx)`
+- L373 `toMapZ(sy)`
+- L375 — input
+- L377 `mouseClicked(x, y, button)` — ------------------------------------------------------------------ input
+- L383 `mouseDragged(x, y, button, dx, dy)`
+- L393 `mouseReleased(x, y, button)`
+- L400 `mouseScrolled(x, y, sx, sy)`
+- L412 `inMap(x, y)`
+- L414 `select(X, Z)`
+- L433 `teleport()`
+- L440 `isPauseScreen()`
+- L443 `removed()`
 <!-- /auto -->
 
 ### `mod/src/client/java/com/geoforge/mod/client/screen/Slider.java`
@@ -1479,10 +1479,12 @@ Biome source driven by the macro model. The world model is attached by the chunk
 - L69 class `Scratch` — Per-thread scratch.
 - L78 `scratch(m)`
 - L90 `getNoiseBiome(qx, qy, qz, sampler)`
-- L106 `findBiomeHorizontal(x, y, z, radius, skip)` — Vanilla looks for a stronghold's biome in every quart within 112 blocks (3249 lookups, for each of 128 stro...
-- L112 `resolve(m, cs, cl, r)` — Biome for column index idx of a prepared sampler, at block y.
-- L131 `surface(m, cs, idx, gx, gz)` — Fast per-chunk biome classification for the surface (used by the generator).
-- L145 `classifier(m)`
+- L95 `siteBiome(x, y, z)` — The biome of a structure site anywhere in the world, for lists of sites: without the mountain streams, whic...
+- L97 `biome(gx, y, gz, site)`
+- L113 `findBiomeHorizontal(x, y, z, radius, skip)` — Vanilla looks for a stronghold's biome in every quart within 112 blocks (3249 lookups, for each of 128 stro...
+- L119 `resolve(m, cs, cl, r)` — Biome for column index idx of a prepared sampler, at block y.
+- L138 `surface(m, cs, idx, gx, gz)` — Fast per-chunk biome classification for the surface (used by the generator).
+- L152 `classifier(m)`
 <!-- /auto -->
 
 ## `mod/src/main/java/com/geoforge/mod/command/` — Server commands.
@@ -2388,11 +2390,11 @@ Structure rarity for Geoforge worlds. A planet-sized world with 32 m blocks shou
 - L170 `clear()`
 - L172 `classify(setId, structures)`
 - L202 — preview
-- L208 `sites(level, x0, z0, x1, z1, limit)` — Structure sites (placement chunks whose biome suits one of the set's structures) in a game-coordinate recta...
-- L215 interface `SurfaceBiome`
-- L216 interface `DepthBiome`
-- L217 interface `Datum`
-- L223 `sites(state, possible)` — Sites in a rectangle, for any biome lookup (the world-creation preview has no level).
+- L209 `sites(level, x0, z0, x1, z1, limit)` — Structure sites (placement chunks whose biome suits one of the set's structures) in a game-coordinate recta...
+- L216 interface `SurfaceBiome`
+- L217 interface `DepthBiome`
+- L218 interface `Datum`
+- L224 `sites(state, possible)` — Sites in a rectangle, for any biome lookup (the world-creation preview has no level).
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/structure/StructureSurvey.java`
