@@ -35,6 +35,8 @@ blocks, over rims of up to 5 blocks; in a deeper closed hollow it ends in a tarn
 - Water lies on whole blocks; a bank is as high as the highest water it touches (`touch`), or a step leaks.
 - Out of a hollow: `spill` searches the lowest rim with `Front`, a heap and a table of whole numbers (no objects, no boxing); one per `View`, emptied before each search.
 - `-Dgeoforge.dev.noStreams=true` turns them off for comparison.
+- **Village and road sites are judged without streams** (`prepareSite`, v24). Looking for streams traces 36 spring cells around a column, and `Roads` judges 441 sites
+  4.3 km apart before the first chunk of a new area: 58 s on the server thread near spawn (the game froze on a map teleport), 0.1 s without. `SiteCheckTest` holds it.
 
 ## Gotchas
 - **No method over 8000 bytes of bytecode**: Java never compiles one, it runs interpreted for good. `column` did until 2026-12-23
