@@ -18,3 +18,8 @@ bump `WORLDGEN_VERSION`. `SelfTest` (`-Dgeoforge.selftest=...`) gives timings.
 
 Sea ice goes straight into the chunk section, not through `chunk.setBlockState`: ice stops motion, so the height map `OCEAN_FLOOR_WG` would take the sheet for the ground, and the carvers cut dry caves
 through the open sea below it (worldgen 21, 2026-12-24).
+
+## Chunks outside the world (`mod/api/PrivateChunks`)
+Farfield runs the generator's steps on chunks that never enter the world, on its own thread, all inside `PrivateChunks.run`. What the generator notes per chunk between its steps
+(`SnowModel`'s snow heights, `TreeMask`'s trees) then stays with that thread. A new per-chunk note that one step leaves for a later one has to go through it, too, or a private chunk
+would take the note of the game's own chunk at the same place away. Notes that are only worked out again when missing (`sampled`) need nothing.

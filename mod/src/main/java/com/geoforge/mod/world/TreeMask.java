@@ -16,16 +16,16 @@ public final class TreeMask {
 
     static void put(int cx, int cz, float[] f) {
         if (CACHE.size() > 40_000) CACHE.clear();   // chunks that never reach decoration
-        CACHE.put(key(cx, cz), f);
+        com.geoforge.mod.api.PrivateChunks.trees(CACHE).put(key(cx, cz), f);
     }
 
     /** Factor at a block position, or NaN when the chunk's mask is not known (saplings, chunks from older sessions). */
     public static float at(int x, int z) {
-        float[] f = CACHE.get(key(x >> 4, z >> 4));
+        float[] f = com.geoforge.mod.api.PrivateChunks.trees(CACHE).get(key(x >> 4, z >> 4));
         return f == null ? Float.NaN : f[((z & 15) << 4) | (x & 15)];
     }
 
-    static void drop(int cx, int cz) { CACHE.remove(key(cx, cz)); }
+    static void drop(int cx, int cz) { com.geoforge.mod.api.PrivateChunks.trees(CACHE).remove(key(cx, cz)); }
 
     private static long key(int cx, int cz) { return ((long) cx << 32) ^ (cz & 0xFFFFFFFFL); }
 }

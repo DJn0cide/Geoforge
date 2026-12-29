@@ -1408,6 +1408,17 @@ The weather of a planet or `Level`, for commands, map and other mods.
 - L22 `seconds(weather, level)` — The weather's clock in this level, seconds (see Weather#seconds).
 <!-- /auto -->
 
+### `mod/src/main/java/com/geoforge/mod/api/PrivateChunks.java`
+Per-chunk notes of the generator kept with the thread that makes chunks outside the world (Farfield): `run`, `snow`, `trees`.
+<!-- auto -->
+- L10 class `PrivateChunks` — For whoever runs the generator's steps on chunks of its own that never enter the world (Farfield): what the...
+- L11 `PrivateChunks()`
+- L12 record `Notes`
+- L16 `run(steps)` — All the steps of the chunks have to run in here, on this thread.
+- L22 `snow(Map<Long, game)`
+- L23 `trees(Map<Long, game)`
+<!-- /auto -->
+
 ## `mod/src/main/java/com/geoforge/mod/biome/` — Biome selection from the model and the data-driven biome table.
 
 ### `mod/src/main/java/com/geoforge/mod/biome/BiomeDrafts.java`

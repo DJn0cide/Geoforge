@@ -83,10 +83,10 @@ public final class SnowModel {
 
     static void put(int cx, int cz, float[] scores) {
         if (CACHE.size() > 40_000) CACHE.clear(); // chunks that never reach decoration; scores are recomputed at runtime
-        CACHE.put(key(cx, cz), scores);
+        com.geoforge.mod.api.PrivateChunks.snow(CACHE).put(key(cx, cz), scores);
     }
-    public static float[] get(int cx, int cz) { return CACHE.get(key(cx, cz)); }
-    static void drop(int cx, int cz) { CACHE.remove(key(cx, cz)); }
+    public static float[] get(int cx, int cz) { return com.geoforge.mod.api.PrivateChunks.snow(CACHE).get(key(cx, cz)); }
+    static void drop(int cx, int cz) { com.geoforge.mod.api.PrivateChunks.snow(CACHE).remove(key(cx, cz)); }
     public static void clear() { CACHE.clear(); }
 
     private static long key(int cx, int cz) { return ((long) cx << 32) ^ (cz & 0xFFFFFFFFL); }
