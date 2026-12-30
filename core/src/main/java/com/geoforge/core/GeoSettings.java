@@ -36,13 +36,15 @@ public record GeoSettings(
         /** Whether the temperature follows the year ({@link com.geoforge.core.model.Calendar}). In no hash: worldgen uses the yearly mean. */
         boolean seasons,
         /** Whether it rains where the air is wet enough ({@link com.geoforge.core.model.Weather}), not everywhere at once. In no hash: nothing generated changes. */
-        boolean localWeather
+        boolean localWeather,
+        /** How high the highest waves of the sea may get, blocks from trough to crest; 0: a flat sea. In no hash: nothing generated changes. */
+        int highestWaves
 ) {
     public static final double DEFAULT_HSCALE = 1.0;
     /** Structure spacing multiplier (x the per-category multipliers): a planet-sized world is far less crowded than vanilla. */
     public static final double DEFAULT_SPACING = 2.0;
     public static final double DEFAULT_WSCALE = 2.0;
-    public static final int MIN_DAY_MINUTES = 24, MAX_DAY_MINUTES = 60;
+    public static final int MIN_DAY_MINUTES = 24, MAX_DAY_MINUTES = 60, MOST_WAVES = 15;
     /** Bump whenever ANY algorithm change would alter generated output. Never reuse. */
     public static final int WORLDGEN_VERSION = 24;
 
@@ -53,49 +55,55 @@ public record GeoSettings(
 
     public static GeoSettings defaults(long seed) {
         return new GeoSettings(seed, DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.30, 7, 1.0, 1.0, 1.0, 1.0,
-                0.0, 0.0, 1.0, -1, 12_000, DEFAULT_SPACING, 1.0, 1.0, AUTO, AUTO, DEFAULT_HSCALE, DEFAULT_WSCALE, MIN_DAY_MINUTES, true, true);
+                0.0, 0.0, 1.0, -1, 12_000, DEFAULT_SPACING, 1.0, 1.0, AUTO, AUTO, DEFAULT_HSCALE, DEFAULT_WSCALE, MIN_DAY_MINUTES, true, true, MOST_WAVES);
     }
 
     public GeoSettings withSeed(long s) {
         return new GeoSettings(s, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, dayMinutes, seasons, localWeather);
+                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, dayMinutes, seasons, localWeather, highestWaves);
     }
 
     public GeoSettings withSpawn(int x, int z) {
         return new GeoSettings(seed, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, x, z, horizontalScale, worldScale, dayMinutes, seasons, localWeather);
+                oreStrength, geothermalStrength, x, z, horizontalScale, worldScale, dayMinutes, seasons, localWeather, highestWaves);
     }
 
     public GeoSettings withHorizontalScale(double hs) {
         return new GeoSettings(seed, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, spawnX, spawnZ, hs, worldScale, dayMinutes, seasons, localWeather);
+                oreStrength, geothermalStrength, spawnX, spawnZ, hs, worldScale, dayMinutes, seasons, localWeather, highestWaves);
     }
 
     public GeoSettings withWorldScale(double ws) {
         return new GeoSettings(seed, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, ws, dayMinutes, seasons, localWeather);
+                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, ws, dayMinutes, seasons, localWeather, highestWaves);
     }
 
     public GeoSettings withDayMinutes(int minutes) {
         return new GeoSettings(seed, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, minutes, seasons, localWeather);
+                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, minutes, seasons, localWeather, highestWaves);
     }
 
     public GeoSettings withSeasons(boolean on) {
         return new GeoSettings(seed, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, dayMinutes, on, localWeather);
+                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, dayMinutes, on, localWeather, highestWaves);
     }
 
     public GeoSettings withLocalWeather(boolean on) {
         return new GeoSettings(seed, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, dayMinutes, seasons, on);
+                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, dayMinutes, seasons, on, highestWaves);
+    }
+
+    public GeoSettings withHighestWaves(int blocks) {
+        return new GeoSettings(seed, mapWidth, mapHeight, landFraction, plateCount, mountainHeight, erosion, riverDensity,
+                lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
+                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, dayMinutes, seasons, localWeather, Math.max(0, Math.min(MOST_WAVES, blocks)));
     }
 
     /** How many game ticks a day of that many minutes takes. */
@@ -113,7 +121,7 @@ public record GeoSettings(
     public GeoSettings withMapSize(int w, int h) {
         return new GeoSettings(seed, w, h, landFraction, plateCount, mountainHeight, erosion, riverDensity,
                 lakeDensity, temperatureOffset, humidityOffset, polarExtent, polarLayout, biomeSize, structureSpacing,
-                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, dayMinutes, seasons, localWeather);
+                oreStrength, geothermalStrength, spawnX, spawnZ, horizontalScale, worldScale, dayMinutes, seasons, localWeather, highestWaves);
     }
 
     /** Hash of everything that affects the macro simulation (spawn excluded: it only translates). */

@@ -148,6 +148,16 @@ class DeterminismTest {
         org.junit.jupiter.api.Assertions.assertNotEquals(GeoSettings.defaults(1).hash(), GeoSettings.defaults(2).hash());
     }
 
+    /** The sea's waves change nothing in the terrain, and every change of another setting passes them on. */
+    @Test
+    void highestWavesSetting() {
+        GeoSettings s = GeoSettings.defaults(7), o = s.withHighestWaves(5);
+        assertEquals(15, s.highestWaves());
+        assertEquals(5, o.withSeed(8).withSpawn(1, 2).withHorizontalScale(1.5).withWorldScale(1).withDayMinutes(30).withSeasons(false).withLocalWeather(false).withMapSize(100_000, 50_000).highestWaves());
+        assertEquals(0, s.withHighestWaves(-3).highestWaves());
+        assertEquals(s.hash(), o.hash());
+    }
+
     /** Seasons are on by default, change nothing in the terrain, and are passed on by every change of another setting. */
     @Test
     void localWeatherSetting() {

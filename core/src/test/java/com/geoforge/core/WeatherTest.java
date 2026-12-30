@@ -240,10 +240,35 @@ class WeatherTest {
         for (int k = 0; k < 200_000; k++) {
             float[] v = at(place(r, false), r.range(0, 1e7));
             if (v[STORM] <= 0.5) continue;
+            if (gale(v)) continue;
             storms++;
             assertTrue(v[DEW_POINT] >= 8, "a storm at dew point " + v[DEW_POINT]);
         }
         assertTrue(storms > 200, "storms: " + storms);
+    }
+
+    private static boolean gale(float[] v) { return v[WATER] > 0.7 && Math.hypot(v[WIND_X], v[WIND_Z]) > 12.5; }
+
+    @Test
+    void thunderOnlyInTheWorstStormsAtSea() {
+        Hash.Rng r = new Hash.Rng(21);
+        int seas = 0, storms = 0;
+        double most = 0;
+        for (int k = 0; k < 200_000; k++) {
+            double[] p = place(r, false);
+            if (model.l0.elevation(model.toMapX(p[0]), model.toMapZ(p[1])) > -60) continue;
+            float[] v = at(p, r.range(0, 1e7));
+            double wind = Math.hypot(v[WIND_X], v[WIND_Z]);
+            seas++;
+            most = Math.max(most, wind);
+            if (v[STORM] <= 0.5 || v[DEW_POINT] >= 8 && wind < 12.5) continue;       // one of heat, as on land: hardly ever
+            storms++;
+            assertTrue(wind > 12.5, "thunder at sea in a wind of " + wind);
+            assertTrue(v[HUMIDITY_LOW] > 0.9 && v[RAIN] > 0, "thunder needs clouds and rain");
+        }
+        System.out.printf("thunder at sea %.2f %% of the time, strongest wind %.1f%n", 100.0 * storms / seas, most);
+        assertTrue(storms > seas * 0.001 && storms < seas * 0.02, storms + " of " + seas);
+        assertTrue(most > 17 && most < 22, "strongest wind " + most);
     }
 
     @Test

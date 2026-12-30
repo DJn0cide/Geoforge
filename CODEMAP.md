@@ -62,20 +62,21 @@ Root build: Java 21 toolchain/compile settings shared by `core` and `mod`.
 All world-generation settings. Immutable; part of the world's identity (see #hash()). Coordinates: X = east-west, Z = north-south, map origin (0,0) = north-west corner, equator at mapHeight/2. Game coordinate = map coordinate - spawn.
 <!-- auto -->
 - L10 record `GeoSettings` — All world-generation settings.
-- L54 `defaults(seed)`
-- L59 `withSeed(s)`
-- L65 `withSpawn(x, z)`
-- L71 `withHorizontalScale(hs)`
-- L77 `withWorldScale(ws)`
-- L83 `withDayMinutes(minutes)`
-- L89 `withSeasons(on)`
-- L95 `withLocalWeather(on)`
-- L102 `dayLength(dayMinutes)` — How many game ticks a day of that many minutes takes.
-- L108 `dayTicks(gameTime, dayMinutes)` — Whether the time of day moves on in this game tick.
-- L113 `withMapSize(w, h)`
-- L120 `macroHash()` — Hash of everything that affects the macro simulation (spawn excluded: it only translates).
-- L140 `hash()` — Hash of all settings (world identity).
-- L153 `effectivePolarLayout()` — Polar layout actually used: 0 = south continent + north ocean (Earth), 1 = mirrored, 2 = both oceans, 3 = b...
+- L56 `defaults(seed)`
+- L61 `withSeed(s)`
+- L67 `withSpawn(x, z)`
+- L73 `withHorizontalScale(hs)`
+- L79 `withWorldScale(ws)`
+- L85 `withDayMinutes(minutes)`
+- L91 `withSeasons(on)`
+- L97 `withLocalWeather(on)`
+- L103 `withHighestWaves(blocks)`
+- L110 `dayLength(dayMinutes)` — How many game ticks a day of that many minutes takes.
+- L116 `dayTicks(gameTime, dayMinutes)` — Whether the time of day moves on in this game tick.
+- L121 `withMapSize(w, h)`
+- L128 `macroHash()` — Hash of everything that affects the macro simulation (spawn excluded: it only translates).
+- L148 `hash()` — Hash of all settings (world identity).
+- L161 `effectivePolarLayout()` — Polar layout actually used: 0 = south continent + north ocean (Earth), 1 = mirrored, 2 = both oceans, 3 = b...
 <!-- /auto -->
 
 ## `core/src/main/java/com/geoforge/core/cli/` — Dev command-line tools (map PNGs, probes, censuses) run via `./gradlew :core:run` or the classes' mains.
@@ -685,6 +686,17 @@ Rain and storm per cell of 64 x 64 blocks, asked of the weather once in 10 s; an
 - L27 `cell(blockX, blockZ, seconds)`
 <!-- /auto -->
 
+### `core/src/main/java/com/geoforge/core/model/Sea.java`
+The sea of a planet: how strong its waves are by place and time, from the wind of the last ten minutes, and how high they may get over a depth.
+<!-- auto -->
+- L4 class `Sea` — How high the waves of a planet's sea are at a place and time: Waves with the wind of Weather and the depth ...
+- L17 `Sea(model, weather, highest)` — highest: the world's own limit (GeoSettings.highestWaves), blocks.
+- L25 `strengths(slot, shift, px, pz, out, from)` — At place (px, pz) * PLACE and moment slot * SLOT of the waves' clock; shift: the weather's clock less that ...
+- L40 `rough(storm, instability)` — From how many directions the wind blows, 0 to 1.
+- L43 `limit(x, z)` — How high waves may get at a place of the planet, trough to crest; what stands in the water there is not kno...
+- L46 `limit(depth)` — The same over so many blocks of water.
+<!-- /auto -->
+
 ### `core/src/main/java/com/geoforge/core/model/SectionColours.java`
 What each chunk section's plants were last built with, and which must be built again when the season moves on.
 <!-- auto -->
@@ -752,24 +764,34 @@ What is in the water of a place, 0 to 1 each: earth, small plants, peat; from cl
 - L29 `step(a, b, x)`
 <!-- /auto -->
 
+### `core/src/main/java/com/geoforge/core/model/Waves.java`
+64 wave trains from the seed: directions, speeds, strength by wind, height at a point (docs/files/Sea.md).
+<!-- auto -->
+- L9 class `Waves` — The sea's waves: a fixed set of trains from the seed, each with its length, direction and start.
+- L27 `Waves(seed)`
+- L43 `limit(depth)` — How high waves may get, trough to crest, over that many blocks of water.
+- L49 `strengths(windX, windZ, rough, out, from)` — Writes how high each train is, blocks above the middle: the sea that a wind of that speed (blocks a second,...
+- L65 `height(x, z, seconds, strong, from, limit)` — Height of the sea at x, z over its flat level at a time, blocks.
+<!-- /auto -->
+
 ### `core/src/main/java/com/geoforge/core/model/Weather.java`
 The state of the air (22 values) at any place and time, a pure function. Doc: `Weather.md`.
 <!-- auto -->
 - L10 class `Weather` — The state of the air at any place and time: a pure function of the planet (its seed) and the clock, so the ...
-- L46 `Weather(model)`
-- L53 `seconds(dayTime)` — The weather's clock: real seconds at the world's normal pace since its day 0.
-- L56 class `Line` — What all places on one line from west to east share at one time, and the river cells last looked up: neighb...
-- L63 `Line(gz, seconds)`
-- L94 `cell(hy, i, j)` — Share of lake and wide river in a cell of the grid of rivers.
-- L104 `fresh(x, z)` — The same at a place on the map, smooth between the cells.
-- L115 `at(gx, gz, seconds, out, from)` — Writes #VALUES numbers from out[from] on.
-- L118 `fill(seconds, x0, z0, step, across, out)` — The same for a square of across x across places, step blocks apart, row by row from (x0, z0) on: cheaper th...
-- L123 `row(seconds, x0, gz, step, across, out, from)` — One such row.
-- L128 `at(line, gx, out, from)`
-- L209 `aloft(line, climate, gx, gz, storm)`
-- L214 `clamp(x)`
-- L215 `clamp01(x)`
-- L216 `smoothstep(a, b, x)`
+- L48 `Weather(model)`
+- L55 `seconds(dayTime)` — The weather's clock: real seconds at the world's normal pace since its day 0.
+- L58 class `Line` — What all places on one line from west to east share at one time, and the river cells last looked up: neighb...
+- L65 `Line(gz, seconds)`
+- L96 `cell(hy, i, j)` — Share of lake and wide river in a cell of the grid of rivers.
+- L106 `fresh(x, z)` — The same at a place on the map, smooth between the cells.
+- L117 `at(gx, gz, seconds, out, from)` — Writes #VALUES numbers from out[from] on.
+- L120 `fill(seconds, x0, z0, step, across, out)` — The same for a square of across x across places, step blocks apart, row by row from (x0, z0) on: cheaper th...
+- L125 `row(seconds, x0, gz, step, across, out, from)` — One such row.
+- L130 `at(line, gx, out, from)`
+- L216 `aloft(line, climate, gx, gz, storm)`
+- L221 `clamp(x)`
+- L222 `clamp01(x)`
+- L223 `smoothstep(a, b, x)`
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/WeatherPattern.java`
@@ -973,8 +995,9 @@ Golden-hash regression: the macro model and sampled terrain must be bit-identica
 - L103 `theSeaHasNoDryShafts()` — Big rivers run on under the sea; a cut-off loop there may not push the sea aside (dry shafts down to the se...
 - L120 `hornCountry()` — Horn country and its peaks (v15): present, the same on every run, and the same whatever grid samples them.
 - L146 `settingsHashStable()`
-- L153 `localWeatherSetting()` — Seasons are on by default, change nothing in the terrain, and are passed on by every change of another sett...
-- L163 `seasonsSetting()`
+- L153 `highestWavesSetting()` — The sea's waves change nothing in the terrain, and every change of another setting passes them on.
+- L163 `localWeatherSetting()` — Seasons are on by default, change nothing in the terrain, and are passed on by every change of another sett...
+- L173 `seasonsSetting()`
 <!-- /auto -->
 
 ### `core/src/test/java/com/geoforge/core/HugeMethodTest.java`
@@ -1020,6 +1043,18 @@ Trig against StrictMath, bit by bit.
 - L18 `sameBitsAsStrictMath()`
 <!-- /auto -->
 
+### `core/src/test/java/com/geoforge/core/WavesTest.java`
+Waves: heights by wind, never above the limit, same for the same seed, cost of a point.
+<!-- auto -->
+- L10 class `WavesTest` — The heights the user asked for, never more than the water allows, the same for everybody.
+- L11 `strong(w, wind)`
+- L18 `highest(wind, limit)` — Highest wave at one place in eight hours, trough to the next crest; middle of several seeds.
+- L36 `asHighAsTheWindSays()`
+- L45 `neverMoreThanTheWaterAllows()`
+- L58 `theSameTwiceAndNeverJumps()`
+- L71 `cheapEnoughForAServer()`
+<!-- /auto -->
+
 ### `core/src/test/java/com/geoforge/core/WeatherPatternTest.java`
 Patterns are evenly spread, smooth, the same everywhere.
 <!-- auto -->
@@ -1049,17 +1084,19 @@ Rain only under a closed deck, shares by climate, no jumps in time or place, spe
 - L202 `forest(v)` — As Halcyon's FogModel: change both.
 - L206 `foggyForests()` — Between plants the air is dampest in the evening and before sunrise: a warm, wet forest is hardly ever with...
 - L237 `stormsNeedHeatAndDamp()`
-- L250 `smoothInTime()`
-- L267 `smoothInPlace()`
-- L280 `widest(a, b, most)`
-- L286 `windwardIsWetter()` — The same climate humidity on both sides of the ridge line, so only the wind's side counts.
-- L309 `height(x, z)`
-- L312 `seaBreeze()`
-- L330 `nightsAreDamp()`
-- L345 `offTheMap()`
-- L355 `sameEverywhere()`
-- L366 `clock()` — One second of a day of 24 minutes is 16.7 steps of the day time; longer days take more seconds for the same...
-- L371 `speed()`
+- L250 `gale(v)`
+- L253 `thunderOnlyInTheWorstStormsAtSea()`
+- L275 `smoothInTime()`
+- L292 `smoothInPlace()`
+- L305 `widest(a, b, most)`
+- L311 `windwardIsWetter()` — The same climate humidity on both sides of the ridge line, so only the wind's side counts.
+- L334 `height(x, z)`
+- L337 `seaBreeze()`
+- L355 `nightsAreDamp()`
+- L370 `offTheMap()`
+- L380 `sameEverywhere()`
+- L391 `clock()` — One second of a day of 24 minutes is 16.7 steps of the day time; longer days take more seconds for the same...
+- L396 `speed()`
 <!-- /auto -->
 
 ## `core/src/test/java/com/geoforge/core/model/`
@@ -1126,6 +1163,21 @@ Feeds Halcyon's tier-1 far terrain (entrypoint `halcyon:terrain`): ground height
 - L248 `mix(a, b, t)`
 <!-- /auto -->
 
+### `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/GeoWaterSource.java`
+Copy of Halcyon's interface for who knows the waves of the sea.
+<!-- auto -->
+- L14 class `GeoWaterSource` — The waves of a Geoforge overworld, for Halcyon (entrypoint "halcyon:water"; only loaded when Halcyon asks).
+- L20 `ready()`
+- L29 `seconds()`
+- L35 `shift()`
+- L41 `level()`
+- L44 `trains(kx, kz, omega, phase)`
+- L53 `strengths(slot, shift, px, pz, out, from)`
+- L56 `strengths(windX, windZ, rough, out, from)`
+- L59 `limits(x0, z0, step, across, out)`
+- L65 `limit(depth)`
+<!-- /auto -->
+
 ### `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/GeoWeatherSource.java`
 Hands Halcyon the weather (entrypoint `halcyon:weather`).
 <!-- auto -->
@@ -1184,34 +1236,36 @@ Geoforge "Customize" screen: sliders, live map preview (coarse P-1 while draggin
 - L155 `addRenderableWidget(spawn")`
 - L160 `addRenderableWidget(Button.builder(Component.literal(sett...)`
 - L165 `addRenderableWidget(Button.builder(Component.literal(sett...)`
-- L170 `addRenderableWidget(off")`
-- L176 `addRenderableWidget(Button.builder(Component.literal("Str...)`
-- L187 `slider(label, min, max, val)`
-- L194 `withPolar(s, layout)`
-- L201 `pct(v)`
-- L203 `set(f)`
-- L208 `with(s, k, v)`
-- L227 `changed()`
-- L235 `startPreview(cell, full)`
-- L251 `refine()`
-- L268 `rerender()`
-- L283 `overlayHydro(px, w, h, r)` — Rivers (large only) and lakes painted where they cover a meaningful share of the pixel.
-- L311 `spawnMap()`
-- L319 `validate()`
-- L347 — input
-- L349 `mouseClicked(mx, my, button)` — ------------------------------------------------------------------ input
-- L363 `buildZone()` — Zone view: real L2 terrain around the chosen spawn, 16 blocks/pixel over 4096 blocks.
-- L412 `prepareStructures()` — Registries of the world being created: structure pools, rarity and modded-biome matching, as the server wil...
-- L423 `previewGenerator()`
-- L433 `refreshSites()` — Surface structure sites in the zone view (same placement, pools and biome rules as the game; underground on...
-- L467 — rendering
-- L468 `uploadIfPending()` — ------------------------------------------------------------------ rendering
-- L496 `argbToAbgr(c)`
-- L501 `tick()`
-- L509 `render(g, mouseX, mouseY, delta)`
-- L565 `done()`
-- L585 `onClose()`
-- L590 `removed()`
+- L170 `addRenderableWidget(Button.builder(Component.literal(wave...)`
+- L175 `addRenderableWidget(off")`
+- L181 `addRenderableWidget(Button.builder(Component.literal("Str...)`
+- L192 `slider(label, min, max, val)`
+- L199 `withPolar(s, layout)`
+- L206 `pct(v)`
+- L208 `set(f)`
+- L213 `with(s, k, v)`
+- L232 `changed()`
+- L240 `startPreview(cell, full)`
+- L256 `refine()`
+- L273 `rerender()`
+- L288 `overlayHydro(px, w, h, r)` — Rivers (large only) and lakes painted where they cover a meaningful share of the pixel.
+- L316 `spawnMap()`
+- L324 `validate()`
+- L352 — input
+- L354 `mouseClicked(mx, my, button)` — ------------------------------------------------------------------ input
+- L368 `buildZone()` — Zone view: real L2 terrain around the chosen spawn, 16 blocks/pixel over 4096 blocks.
+- L417 `prepareStructures()` — Registries of the world being created: structure pools, rarity and modded-biome matching, as the server wil...
+- L428 `previewGenerator()`
+- L438 `refreshSites()` — Surface structure sites in the zone view (same placement, pools and biome rules as the game; underground on...
+- L472 — rendering
+- L473 `uploadIfPending()` — ------------------------------------------------------------------ rendering
+- L501 `argbToAbgr(c)`
+- L506 `tick()`
+- L514 `render(g, mouseX, mouseY, delta)`
+- L570 `done()`
+- L590 `onClose()`
+- L595 `removed()`
+- L600 `waves(s)`
 <!-- /auto -->
 
 ### `mod/src/client/java/com/geoforge/mod/client/screen/GeoMapScreen.java`
@@ -1350,6 +1404,21 @@ Compile-only copy of Halcyon's far-terrain provider API.
 - L33 `heightfield(x0, z0, step, n, out)` — Tier 1: an n x n grid (n <= HeightfieldGrid#MAX) of columns at block (x0 + i * step, z0 + j * step), row-ma...
 - L36 `hasColumns()` — Whether #columns can be called now (tier 2).
 - L44 `columns(x0, z0, step, n, out)` — Tier 2: an n x n grid (n <= ColumnGrid#MAX) of block columns covering [x0 + i * step, x0 + (i + 1) * step) ...
+<!-- /auto -->
+
+### `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/WaterSource.java`
+Copy of Halcyon's interface for who knows the waves of the sea.
+<!-- auto -->
+- L7 interface `WaterSource` — The waves of the sea in the world the player is in, from whoever knows them: entry point "halcyon:water".
+- L13 `ready()` — Can this world be asked now?
+- L16 `seconds()` — The waves' clock, seconds: does not jump when the time of day is set.
+- L19 `level()` — Height of the flat sea, y.
+- L22 `trains(kx, kz, omega, phase)` — Radians a block along x and z and a second, and where each train starts: the height is the sum of strength ...
+- L25 `shift()` — The moment the weather is asked for, to be given to #strengths: the weather's clock less the waves'.
+- L28 `strengths(slot, shift, px, pz, out, from)` — How high each train is, blocks above the middle, at place (px, pz) * PLACE and moment slot * SLOT: TRAINS n...
+- L31 `strengths(windX, windZ, rough, out, from)` — The same for a wind, blocks a second; rough: 0 steady, 1 from everywhere.
+- L34 `limits(x0, z0, step, across, out)` — How high waves may get, trough to crest: across x across points from x0, z0 on, x first, step blocks apart;...
+- L37 `limit(depth)` — The same for a place with so many blocks of water.
 <!-- /auto -->
 
 ### `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/WeatherSource.java`

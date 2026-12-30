@@ -30,6 +30,8 @@ public final class Weather {
     public static final int VALUES = 29;
 
     /** Half the way over which slopes and coasts are felt, blocks. */
+    /** Wind of the steady kind, blocks a second, from which the open sea has a full gale: thunder and a wind a fifth stronger (the user's wish, 2026-12-30: the worst storms at sea have lightning). */
+    private static final double GALE = 15.3;
     private static final double SLOPE = 3000, COAST = 1000;
     /** Damp air of a front arrives high up first: how far it leans forward, blocks. */
     private static final double LEAN_MID = 5000, LEAN_HIGH = 12_000;
@@ -157,6 +159,10 @@ public final class Weather {
         double dew = AirPhysics.dewPoint(mean, Math.min(damp, 0.97));
         double instability = smoothstep(6, 22, dew) * (0.4 + 0.6 * smoothstep(0.4, 0.9, c)) * (1 - 0.5 * water) * (0.75 + 0.25 * warm);
         double storm = smoothstep(0.4, 0.9, instability) * smoothstep(0.70, 0.92, c) * smoothstep(0.3, 0.6, s);
+        // the worst weather of the open sea needs no heat: where a deep low blows hardest, thunder stands in its thickest cells, and the wind is stronger still
+        double gust = 0.6 + 0.8 * s, gale = smoothstep(0.7, 1, water) * smoothstep(GALE - 1.6, GALE, Math.hypot(u, v) * gust), squall = gale * clamp01((c - 0.3) / 0.65);
+        storm = Math.max(storm, squall);
+        instability = Math.max(instability, 0.75 * squall);
         double shower = wet <= 0 ? 0 : Math.pow(Math.min(1, wet / Math.max(p, 0.06)), 1.4), rain = shower + (1 - shower) * 0.8 * clamp01((storm - 0.4) / 0.6);
         // the deck closes before the first drop falls: this is what "no rain without cloud" rests on
         double closed = Math.max(smoothstep(-0.4, 0, wet), smoothstep(0, 0.4, storm)), low = Math.max(clamp01(1 + 1.2 * (1 + 1.5 * (1 - smoothstep(0.1, 0.4, climate))) * (wet + 0.02 + 0.06 * smoothstep(0.1, 0.4, climate))), smoothstep(0, 0.4, storm));
@@ -168,7 +174,8 @@ public final class Weather {
         double mid = aloft(line, climate, gx - ux * LEAN_MID, gz - uz * LEAN_MID, storm), top = aloft(line, climate, gx - ux * LEAN_HIGH, gz - uz * LEAN_HIGH, storm);
 
         // felt wind: stronger in a low, and by day from the sea to the land
-        double gust = 0.6 + 0.8 * s, breeze = 5 * (warm > 0 ? warm : 0.5 * warm);
+        gust *= 1 + 0.2 * gale;
+        double breeze = 5 * (warm > 0 ? warm : 0.5 * warm);
         double wx = u * gust + breeze * landX / 3, wz = v * gust + breeze * landZ / 3;
 
         // what holds rising air down: sinking air of the subtropics, cool sea, clear calm nights, polar air

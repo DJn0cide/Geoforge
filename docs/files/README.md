@@ -16,6 +16,7 @@ change the code** (rule 1 in `CLAUDE.md`). Halcyon (the renderer) keeps its own 
 | LodAndHalcyonBridge.md | far-terrain LOD, Halcyon providers, API copy |
 | Seasons.md | calendar, seasonal temperature, wine, plant colours |
 | Weather.md | the state of the air at any place and time, map, command, Halcyon |
+| Sea.md | the waves of the sea: a function of seed, wind and depth |
 | Screens.md | Customize screen, world map, structures UI |
 | Geoforge-entry-and-infra.md | entrypoint, ModelCache, TravelGovernor, SelfTest, biomes |
 

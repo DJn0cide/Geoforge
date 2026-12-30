@@ -14,6 +14,7 @@ fed by Geoforge.
   `LodRebuild`, `DhCompat`, `structure/LodStructures`.
 - `GeoClientModel` (client): the current world's `WorldModel`; null outside Geoforge overworlds and until it is ready.
 - **GeoWeatherSource** (entrypoint `halcyon:weather`): hands Halcyon the state of the air (`Weather.md`). Both lists of values are compared by name once; a difference switches it off with an error.
+- **GeoWaterSource** (entrypoint `halcyon:water`): the wave trains, their strengths and limits (`Sea.md`).
 - `mod/src/halcyonApi/` is a compile-only copy of Halcyon's API: keep identical to Halcyon's.
 
 - **structure/LodTemplates** reads structure files for LODs: walks the bytes, keeps the two highest and the lowest block of a column and the jigsaws, and brings each

@@ -2,7 +2,7 @@
 - **GeoCustomizeScreen** (~700 lines): world-creation "Customize": sliders, live map preview (coarse P-1 while
   dragging, L0 when idle, "Refine" for L0+L1 hydrology), layer selection, click-to-pick spawn with zone view and
   validator. Sections: input (`mouseClicked`...), rendering (`uploadIfPending`). New `GeoSettings` field -> add a
-  control here only if the user wants it exposed. The day-length slider sits beside the seed (under it in one column), as eight rows are all that fit at GUI height 240. The bottom row (Seasons, Sites, Structures, Done, Cancel)
+  control here only if the user wants it exposed. The day-length slider sits beside the seed (under it in one column), as eight rows are all that fit at GUI height 240. The bottom row (Waves, Weather, Seasons, Sites, Structures, Done, Cancel)
   just fits at GUI width 427. Hooked by `client/mixin/WorldCreationUiStateMixin`.
 - **WeatherLayer**: button "Weather" of the map: rain, damp air, temperature or wind of this moment over the chosen view, its own texture, renewed every 10 s (`Weather.md`).
 - **GeoMapScreen**: in-game map (key 0): drag pan, scroll zoom, click to pick, Teleport (operator). Far zoom draws

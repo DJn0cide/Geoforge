@@ -160,24 +160,29 @@ public final class GeoCustomizeScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal(settings.seasons() ? "Seasons: on" : "Seasons: off"), b -> {
             settings = settings.withSeasons(!settings.seasons());   // the map stays as it is
             b.setMessage(Component.literal(settings.seasons() ? "Seasons: on" : "Seasons: off"));
-        }).bounds(this.width - 400, this.height - 24, 84, 20)
+        }).bounds(this.width - inRow(400), this.height - 24, inRow(84), 20)
                 .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Warm summers and cold winters in a year of 60 days. Wine ages by it"))).build());
         addRenderableWidget(Button.builder(Component.literal(settings.localWeather() ? "Weather: local" : "Weather: one"), b -> {
             settings = settings.withLocalWeather(!settings.localWeather());
             b.setMessage(Component.literal(settings.localWeather() ? "Weather: local" : "Weather: one"));
-        }).bounds(this.width - 496, this.height - 24, 92, 20)
+        }).bounds(this.width - inRow(496), this.height - 24, inRow(92), 20)
                 .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Local: it rains where the air is wet enough, a storm comes and goes. One: the game's own weather, everywhere at once"))).build());
+        addRenderableWidget(Button.builder(Component.literal(waves(settings)), b -> {
+            settings = settings.withHighestWaves(settings.highestWaves() <= 0 ? GeoSettings.MOST_WAVES : settings.highestWaves() - 5);
+            b.setMessage(Component.literal(waves(settings)));
+        }).bounds(this.width - inRow(584), this.height - 24, inRow(84), 20)
+                .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("How high the highest waves of the sea may get in the worst storms, in blocks. Off: a flat sea"))).build());
         addRenderableWidget(Button.builder(Component.literal(showSites ? "Sites: on" : "Sites: off"), b -> {
             showSites = !showSites;
             b.setMessage(Component.literal(showSites ? "Sites: on" : "Sites: off"));
             refreshSites();
-        }).bounds(this.width - 312, this.height - 24, 70, 20)
+        }).bounds(this.width - inRow(312), this.height - 24, inRow(70), 20)
                 .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Show structure sites in the spawn zone view (Refine, then click the map)"))).build());
         addRenderableWidget(Button.builder(Component.literal("Structures..."), b -> minecraft.setScreen(new StructuresScreen(this, settings.structureSpacing())))
-                .bounds(this.width - 238, this.height - 24, 84, 20)
+                .bounds(this.width - inRow(238), this.height - 24, inRow(84), 20)
                 .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Structure rarity per category (settlements, ruins, underground, ocean, sky)"))).build());
-        addRenderableWidget(Button.builder(Component.literal("Done"), b -> done()).bounds(this.width - 150, this.height - 24, 70, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Cancel"), b -> onClose()).bounds(this.width - 76, this.height - 24, 70, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Done"), b -> done()).bounds(this.width - inRow(150), this.height - 24, inRow(70), 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Cancel"), b -> onClose()).bounds(this.width - inRow(76), this.height - 24, inRow(70), 20).build());
         if (preview == null) { startPreview(4096, false); dirtyIdle = true; lastChange = System.currentTimeMillis(); }
         else if (zoneVisible) refreshSites();          // back from the rarity screen
     }
@@ -195,7 +200,7 @@ public final class GeoCustomizeScreen extends Screen {
         return new GeoSettings(s.seed(), s.mapWidth(), s.mapHeight(), s.landFraction(), s.plateCount(), s.mountainHeight(), s.erosion(),
                 s.riverDensity(), s.lakeDensity(), s.temperatureOffset(), s.humidityOffset(), s.polarExtent(),
                 layout == 0 ? GeoSettings.AUTO : layout - 1, s.biomeSize(), s.structureSpacing(), s.oreStrength(), s.geothermalStrength(),
-                s.spawnX(), s.spawnZ(), s.horizontalScale(), s.worldScale(), s.dayMinutes(), s.seasons(), s.localWeather());
+                s.spawnX(), s.spawnZ(), s.horizontalScale(), s.worldScale(), s.dayMinutes(), s.seasons(), s.localWeather(), s.highestWaves());
     }
 
     private static String pct(double v) { return Math.round(v * 100) + "%"; }
@@ -221,7 +226,7 @@ public final class GeoCustomizeScreen extends Screen {
                 k.equals("spacing") ? v : s.structureSpacing(),
                 k.equals("ore") ? v : s.oreStrength(),
                 k.equals("geo") ? v : s.geothermalStrength(),
-                s.spawnX(), s.spawnZ(), k.equals("hscale") ? v : s.horizontalScale(), k.equals("wscale") ? v : s.worldScale(), s.dayMinutes(), s.seasons(), s.localWeather());
+                s.spawnX(), s.spawnZ(), k.equals("hscale") ? v : s.horizontalScale(), k.equals("wscale") ? v : s.worldScale(), s.dayMinutes(), s.seasons(), s.localWeather(), s.highestWaves());
     }
 
     private void changed() {
@@ -591,4 +596,9 @@ public final class GeoCustomizeScreen extends Screen {
         if (texture != null) { texture.close(); texture = null; }
         if (zoneTexture != null) { zoneTexture.close(); zoneTexture = null; }
     }
+
+    /** The bottom row is 584 wide; on a narrower screen (large GUI scale) it shrinks. */
+    private int inRow(int x) { return Math.min(x, x * (this.width - 6) / 584); }
+
+    private static String waves(GeoSettings s) { return s.highestWaves() <= 0 ? "Waves: off" : "Waves: " + s.highestWaves(); }
 }

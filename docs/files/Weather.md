@@ -21,6 +21,7 @@ Design: `docs/superpowers/specs/2026-12-25-weather-and-atmosphere-design.md`, bu
 - **Lava** for Halcyon's cave fog: `WeatherSource.lava`, from `Geothermal.lavaY`; not a value of the weather.
 - **Heaps belong to the day:** `RISING` follows the warmth of the land (up by day, down by night, nothing over water). `WeatherTest.skyByClimate` prints and bounds how much of the time the sky is clear, scattered, broken and closed: dry 72 / 14 / 6 / 8 %, temperate 43 / 22 / 13 / 22, humid 19 / 14 / 16 / 51. It copies the formula of Halcyon's `CloudModel`: change both.
 - Storms need a dew point of 8 degC or more, unstable air, and a cell within a low: 0.4 % of the time in temperate, 2 % in humid climates.
+- **Gales at sea** (`GALE`, the user's wish, 2026-12-30): where a deep low blows hardest over open water, its thickest cells thunder without any heat and the wind is up to a fifth stronger (18.8 blocks/s at most). 0.2 % of the time; `WeatherTest.thunderOnlyInTheWorstStormsAtSea`.
 
 ## Rain in the game (W5): `core/model/RainCells`, `mod/world/LocalRain`, `client/LocalRainClient`
 - `RainCells`: rain and storm per cell of 64 x 64 blocks, asked once in 10 s. `LocalRain`: rain above 0.1 rains for the game, storm above 0.35 (and rain) thunders.
