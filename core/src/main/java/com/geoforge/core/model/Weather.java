@@ -25,8 +25,9 @@ public final class Weather {
             /** height of the low land within 8,000 blocks, y: clouds hang over it, so mountains reach through them */ LOWLAND = 22,
             /** degC of open water: it hardly notices the day */ WATER_TEMPERATURE = 23,
             /** degC by which air that cooled at the ground and ran into hollows is colder than TEMPERATURE: clear, calm nights until the sun has warmed the land */ CHILL = 24,
-            /** degC by which the air between plants is nearer to its dew point than TEMPERATURE says: their shade, and what they breathe out by day, kept under them on still evenings and mornings */ BREATH = 25;
-    public static final int VALUES = 26;
+            /** degC by which the air between plants is nearer to its dew point than TEMPERATURE says: their shade, and what they breathe out by day, kept under them on still evenings and mornings */ BREATH = 25,
+            /** what is in the water at a place, 0 to 1 each ({@link WaterBody}): earth that clouds it, small plants that turn it green, brown clear peat */ DIRT = 26, ALGAE = 27, PEAT = 28;
+    public static final int VALUES = 29;
 
     /** Half the way over which slopes and coasts are felt, blocks. */
     private static final double SLOPE = 3000, COAST = 1000;
@@ -131,9 +132,10 @@ public final class Weather {
 
         double s = line.systems.at(gx, gz), c = line.cells.at(gx, gz), n = pattern.rank(s, c);
         // the nine places around: how high the land lies (air does not feel a single cliff), how much is water, and on which side the land is
-        double elev = 0, water = 0, landX = 0, landZ = 0;
+        double elev = 0, water = 0, landX = 0, landZ = 0, here = 0;
         for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
             double px = x + dx * line.coast, pz = z + dz * line.coast, h = l0.elevation(px, pz), land = smoothstep(-6, 6, h);
+            if (dx == 0 && dz == 0) here = h;
             elev += Math.max(0, h) * ((dx == 0 ? 2 : 1) * (dz == 0 ? 2 : 1) * 0.0625);
             water += 1 - land + (land > 0 ? land * line.fresh(px, pz) : 0);
             landX += dx * land;
@@ -201,6 +203,7 @@ public final class Weather {
         out[from + WATER_TEMPERATURE] = (float) (mean + 0.1 * AirPhysics.swing(climate) * warm);
         out[from + CHILL] = (float) (MOST_CHILL * line.cooled * (1 - smoothstep(0.65, 1, low)) * (1 - smoothstep(6, 16, Math.sqrt(wx * wx + wz * wz))) * (1 - water));
         out[from + BREATH] = (float) (MOST_BREATH * plants * smoothstep(0, 18, mean) * line.breathed * (1 - 0.7 * smoothstep(5, 14, Math.sqrt(wx * wx + wz * wz))));
+        WaterBody.of(climate, mean, here, elev, rain, Math.sqrt(wx * wx + wz * wz), out, from + DIRT);
     }
 
     private double aloft(Line line, double climate, double gx, double gz, double storm) {

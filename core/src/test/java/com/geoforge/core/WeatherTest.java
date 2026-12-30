@@ -64,6 +64,28 @@ class WeatherTest {
         assertTrue(wet > 8 && wet < 200, "rain at some places and not at most: " + wet);
     }
 
+    /** Clear far out, green and brown by climate on land; no sudden change (smoothInPlace and smoothInTime have these numbers, too). */
+    @Test
+    void waterByPlace() {
+        Hash.Rng r = new Hash.Rng(17);
+        double[][] sum = new double[4][4];
+        for (int k = 0; k < 60_000; k++) {
+            double[] p = place(r, false);
+            double e = model.l0.elevation(model.toMapX(p[0]), model.toMapZ(p[1])), h = climateHumidity(p);
+            float[] v = at(p, r.range(0, 1e7));
+            for (int i = DIRT; i <= PEAT; i++) assertTrue(v[i] >= 0 && v[i] <= 1);
+            int c = e < -200 ? 0 : e > 5 && h < 0.2 ? 1 : e > 5 && v[GROUND] < 63 + 12 && h > 0.75 && v[TEMPERATURE] > 10 ? 2 : e > 5 && v[GROUND] > 63 + 250 ? 3 : -1;
+            if (c < 0) continue;
+            sum[c][3]++;
+            for (int i = 0; i < 3; i++) sum[c][i] += v[DIRT + i];
+        }
+        String[] names = {"deep sea", "dry land", "warm marsh", "mountains"};
+        for (int c = 0; c < 4; c++) { for (int i = 0; i < 3; i++) sum[c][i] /= sum[c][3]; System.out.printf("water, %-10s dirt %.2f plants %.2f peat %.2f (%.0f places)%n", names[c], sum[c][0], sum[c][1], sum[c][2], sum[c][3]); }
+        assertTrue(sum[0][0] < 0.01 && sum[0][1] < 0.06 && sum[0][2] == 0, "the deep sea is clear");
+        assertTrue(sum[1][0] > 0.3 && sum[1][0] > sum[3][0], "dry land has muddy rivers");
+        assertTrue(sum[2][1] > 0.4 && sum[2][2] > 0.3, "marshes are green and brown");
+    }
+
     @Test
     void rainOnlyUnderClosedDeck() {
         Hash.Rng r = new Hash.Rng(3);

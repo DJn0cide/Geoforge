@@ -2,7 +2,7 @@
 Design: `docs/superpowers/specs/2026-12-25-weather-and-atmosphere-design.md`, built with Halcyon in steps W1 to W6. Since W5 it rains by it (world setting "local weather", default on).
 
 ## `Weather.at(x, z, seconds, out, from)`
-- 26 numbers for a place (game blocks) and a time: a pure function of the planet and the clock. Server and clients agree without a message; nothing is saved. Any thread, no allocation.
+- 29 numbers for a place (game blocks) and a time: a pure function of the planet and the clock. Server and clients agree without a message; nothing is saved. Any thread, no allocation.
 - **Clock:** `Weather.seconds(dayTime)`: real seconds at the world's normal pace. The hour and the date are worked back from it. `GeoWeather.seconds(weather, level)` for a `Level`.
 - **Air is regional:** it uses the mean height of nine places 1,000 blocks apart, not the block's own. `TEMPERATURE` is meant for the height `GROUND`; colder by 0.052 degC a block above it.
   With the block's own height rain changed from one side of a cliff to the other.
@@ -16,6 +16,8 @@ Design: `docs/superpowers/specs/2026-12-25-weather-and-atmosphere-design.md`, bu
   Clear means `HUMIDITY_LOW` under 0.65: Halcyon's low clouds only begin above 0.6.
 - **What forests breathe out:** `BREATH`, degrees by which plants lift the dew point under them: up to 5, by plant cover and warmth, most around 6:30 and 20:00 (`AirPhysics.breathed`), less in wind.
   `WeatherTest.foggyForests` prints how often Halcyon's rule then gives fog (share of days at 7 / 12 / 21 o'clock): mild forest 45 / 0 / 8 %, wet forest 83 / 1 / 53, jungle 98 / 1 / 70.
+- **What is in the water** (`WaterBody`; `DIRT`, `ALGAE`, `PEAT`, 0 to 1): earth in rivers of dry land, after rain and at shallow windy coasts; small plants in warm low water, marshes and cool coasts; peat in marshes and northern bogs.
+  The deep sea is nearly clear. Halcyon makes colour, sight and darkness of it (its `water.glsl`). `WeatherTest.waterByPlace`.
 - **Lava** for Halcyon's cave fog: `WeatherSource.lava`, from `Geothermal.lavaY`; not a value of the weather.
 - **Heaps belong to the day:** `RISING` follows the warmth of the land (up by day, down by night, nothing over water). `WeatherTest.skyByClimate` prints and bounds how much of the time the sky is clear, scattered, broken and closed: dry 72 / 14 / 6 / 8 %, temperate 43 / 22 / 13 / 22, humid 19 / 14 / 16 / 51. It copies the formula of Halcyon's `CloudModel`: change both.
 - Storms need a dew point of 8 degC or more, unstable air, and a cell within a low: 0.4 % of the time in temperate, 2 % in humid climates.
