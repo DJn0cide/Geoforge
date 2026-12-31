@@ -18,10 +18,11 @@ public final class PlanetViewIO {
     private PlanetViewIO() {}
 
     /** Another look of the same planet (colours, relief) must raise this, or old pictures stay. */
-    private static final int LOOK = 2, MAGIC = 0x47455631;
+    private static final int LOOK = 5, MAGIC = 0x47455631;
 
-    public static String fileName(GeoSettings s, PlanetView.View v) {
-        return "planet-v" + GeoSettings.WORLDGEN_VERSION + "." + LOOK + "-" + Long.toHexString(s.hash()) + "-" + Long.toHexString(v.hash()) + ".view";
+    /** real: painted from the world's biomes, not from its climate alone. */
+    public static String fileName(GeoSettings s, PlanetView.View v, boolean real) {
+        return (real ? "planet-v" : "planet-climate-v") + GeoSettings.WORLDGEN_VERSION + "." + LOOK + "-" + Long.toHexString(s.hash()) + "-" + Long.toHexString(v.hash()) + ".view";
     }
 
     public static void write(PlanetView.Picture p, Path file) throws IOException {

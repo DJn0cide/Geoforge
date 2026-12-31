@@ -15,8 +15,12 @@ fed by Geoforge.
 - `GeoClientModel` (client): the current world's `WorldModel`; null outside Geoforge overworlds and until it is ready.
 - **GeoWeatherSource** (entrypoint `halcyon:weather`): hands Halcyon the state of the air (`Weather.md`). Both lists of values are compared by name once; a difference switches it off with an error.
 - **GeoPlanetPicture** (entrypoint `halcyon:planet`): the ground of the planet below the End, painted by `core/model/PlanetView`, kept by `core/io/PlanetViewIO`.
-  - Made once a world in the background after the first login (about 8 s on 6 threads, up to 4 threads at lowest priority), then read from `geoforge-cache/planet-*.view` (some 2 MB, the eight used last stay).
+  - Made once a world in the background after the first login (about 17 s, up to 4 threads at lowest priority), then read from `geoforge-cache/planet-*.view` (some 2 MB, the eight used last stay).
   - Three grids of the map around the spawn (64, 128, 256 blocks apart), then resampled evenly by angle; four looks a place. Large landforms carry the relief, single valleys as fine as the picture would be ripples.
+  - Land is painted from what is really there (`PlanetPainter`, a player's own world only): the biome's top block and the **share** of ground under its trees (`LodSurface.cover`, `LodTrees.share`),
+    in the mean colour of their textures with the biome's tint. On a server, and in core tools, by the climate (`planet-climate-*`). Water is by depth in both.
+  - Gotcha: `SurfaceBuilder` wants the slope from block to block. `LodSurface.fill` gives it that over a whole step, which made every hill bare rock at 64 blocks and more; `cover` uses `cs.slope`.
+  - Gotcha: `GeoTerrainLodProvider` cannot be loaded beside Halcyon2, which has no `TerrainLodProvider`: call nothing in it from other bridges.
   - The file's name holds the settings, `WORLDGEN_VERSION`, the view and `LOOK`: raise `LOOK` when colours or relief change. A spawn beyond 50 degrees of latitude is moved to 50.
 - **GeoWaterSource** (entrypoint `halcyon:water`): the wave trains, their strengths and limits (`Sea.md`).
 - `mod/src/halcyonApi/` is a compile-only copy of Halcyon's API: keep identical to Halcyon's.

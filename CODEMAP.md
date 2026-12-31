@@ -230,10 +230,10 @@ The planet's picture on the disk: colours as JPEG, water mask packed; file names
 <!-- auto -->
 - L17 class `PlanetViewIO` — The planet's picture on the disk: colours as JPEG, water packed; some 2 MB.
 - L18 `PlanetViewIO()`
-- L23 `fileName(s, v)`
-- L27 `write(p, file)`
-- L65 `check(file)` — Looks at the head and the length alone: a file cut short is made anew.
-- L74 `read(file)`
+- L24 `fileName(s, v, real)` — real: painted from the world's biomes, not from its climate alone.
+- L28 `write(p, file)`
+- L66 `check(file)` — Looks at the head and the length alone: a file cut short is made anew.
+- L75 `read(file)`
 <!-- /auto -->
 
 ## `core/src/main/java/com/geoforge/core/math/` — Deterministic hash and noise.
@@ -694,35 +694,41 @@ Compact L0 macro layers (one value per cellSize x cellSize blocks), in MAP coord
 ### `core/src/main/java/com/geoforge/core/model/PlanetView.java`
 Paints the ground of the planet as seen from the End, straight down over the spawn, relief shaded by the End's low sun.
 <!-- auto -->
-- L10 class `PlanetView` — The planet's ground as an eye high above the world's spawn sees it, looking straight down: for the Earth be...
-- L12 record `View` — @param size places across; away: from the planet's middle, in its radii; half: angle from the middle to the...
-- L14 `hash()` — A number for file names: another view is another picture.
-- L22 record `Picture` — @param rgba four bytes a place: colour (sRGB), then 255 where water mirrors the sun.
-- L35 `PlanetView(model, view, threads)`
-- L49 `paint(model, view, threads)` — Takes seconds: run it in the background.
-- L52 `under(angle, away)` — Angle on the globe under a direction this far from straight down; NaN past the limb.
-- L60 class `Grid` — Colour and height of the ground on a grid of the map around the middle.
-- L68 `Grid(level)`
-- L86 `far(x, z)` — Angle on the globe from the middle to a place of the map.
-- L91 `sample(inner)`
-- L114 `paint()`
-- L133 `height(x, z)` — Mean of a small square, so that valleys as fine as the grid are no ripples.
-- L139 `broad(x, z)`
-- L147 `relief(x, z, mx, mz)` — Light on the slope against light on level ground.
-- L163 `pack(c)`
-- L164 `smooth(a, b, x)`
-- L165 `mix(c, r, g, b, t)`
-- L170 `ground(x, z, up, water, c)` — What a place is made of, from warmth, damp, height and depth; true for open water.
-- L194 `rough(x, z)` — About -0.5 to 0.5, from 50,000 blocks down to 1,500.
-- L200 `value(x, z, seed)`
-- L208 `corner(i, j, seed)`
-- L214 `paint()`
-- L223 `run(n, ()`
-- L236 `srgb(c)`
-- L238 `look(grids, x, y, sum)`
-- L253 `take(g, mx, mz, part, sum)`
-- L264 interface `Work`
-- L267 `run(n, own, work)` — 0 to n - 1 shared out among the threads, each with something of its own.
+- L11 class `PlanetView` — The planet's ground as an eye high above the world's spawn sees it, looking straight down: for the Earth be...
+- L13 record `View` — @param size places across; away: from the planet's middle, in its radii; half: angle from the middle to the...
+- L15 `hash()` — A number for file names: another view is another picture.
+- L23 record `Picture` — @param rgba four bytes a place: colour (sRGB), then 255 where water mirrors the sun.
+- L26 interface `Painter` — Who knows what really grows and lies on the ground; one for each thread.
+- L43 `PlanetView(model, view, threads, painters)`
+- L58 `paint(model, view, threads)` — Takes seconds: run it in the background.
+- L61 `paint(model, view, threads, painters)` — painters: null paints by the climate alone.
+- L64 `under(angle, away)` — Angle on the globe under a direction this far from straight down; NaN past the limb.
+- L71 class `Hand`
+- L78 class `Grid` — Colour and height of the ground on a grid of the map around the middle.
+- L86 `Grid(level)`
+- L104 `far(x, z)` — Angle on the globe from the middle to a place of the map.
+- L109 `sample(inner)`
+- L136 `paint()`
+- L161 `mean(x, z, c)` — Painted land around a place, itself for a quarter: single places of sand or leaves would be specks.
+- L175 `height(x, z)` — Mean of a small square, so that valleys as fine as the grid are no ripples.
+- L181 `broad(x, z)`
+- L189 `relief(x, z, mx, mz)` — Light on the slope against light on level ground.
+- L205 `pack(c)`
+- L206 `root(ten)`
+- L207 `smooth(a, b, x)`
+- L208 `mix(c, r, g, b, t)`
+- L213 `ground(x, z, up, water, c)` — What a place is made of, from warmth, damp, height and depth; true for open water.
+- L221 `guess(x, z, up, water, c)`
+- L245 `rough(x, z)` — About -0.5 to 0.5, from 50,000 blocks down to 1,500.
+- L251 `value(x, z, seed)`
+- L259 `corner(i, j, seed)`
+- L265 `paint()`
+- L274 `run(n, ()`
+- L287 `srgb(c)`
+- L289 `look(grids, x, y, sum)`
+- L304 `take(g, mx, mz, part, sum)`
+- L315 interface `Work`
+- L318 `run(n, own, work)` — 0 to n - 1 shared out among the threads, each with something of its own.
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/PlantSeason.java`
@@ -1237,11 +1243,11 @@ Client rain and thunder levels follow the air over the camera; a command's weath
 ### `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/GeoPlanetPicture.java`
 Halcyon's `halcyon:planet`: makes the picture once a world in the background, keeps it in geoforge-cache.
 <!-- auto -->
-- L19 class `GeoPlanetPicture` — The world's own planet from above, for the End's sky (entrypoint "halcyon:planet"; only loaded when Halcyon...
-- L24 `prepare(v)`
-- L27 `ground(v)`
-- L39 `file(w)`
-- L70 `readable(p)`
+- L20 class `GeoPlanetPicture` — The world's own planet from above, for the End's sky (entrypoint "halcyon:planet"; only loaded when Halcyon...
+- L25 `prepare(v)`
+- L28 `ground(v)`
+- L40 `file(w)`
+- L72 `readable(p)`
 <!-- /auto -->
 
 ### `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/GeoTerrainLodProvider.java`
@@ -1290,6 +1296,21 @@ Hands Halcyon the weather (entrypoint `halcyon:weather`).
 - L49 `fill(seconds, x0, z0, step, across, out)`
 - L56 `hold(out, points, rain, thunder)` — A command rules the whole world's weather: rain under a closed wet deck, thunder with storms, clear with ne...
 - L68 `lava(x, z)`
+<!-- /auto -->
+
+### `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/PlanetPainter.java`
+Colours the land of the planet's picture from the real world: biome top block, share under trees, mean texture colours with the biome's tint.
+<!-- auto -->
+- L24 class `PlanetPainter` — The land of the planet's picture as it really is: the biome's top block and the share of ground its trees c...
+- L32 enum `Tint`
+- L34 record `Look` — Mean colour of a block's upper side (linear), and whose tint it takes.
+- L41 `PlanetPainter(generator, ConcurrentHashMap<BlockSta...)`
+- L47 `of()` — null where the generator is not at hand.
+- L56 `paint(cs, x0, z0, step, n, rgb)`
+- L73 `colour(st, b, gx, gz, out)`
+- L81 `linear(eight)`
+- L86 `look(st)`
+- L110 `mean(sprite)` — Of the texture's file: the pixels that are no holes.
 <!-- /auto -->
 
 ## `mod/src/client/java/com/geoforge/mod/client/mixin/` — Client mixins.
@@ -1880,8 +1901,10 @@ Villages and country roads for LODs, so settlements read from afar before their 
 Surface of LOD columns from the real generator rules (biome, top block, snow, coarse tree canopy via LodTrees), for renderer LODs outside Distant Horizons (Halcyon). Server-side generator needed.
 <!-- auto -->
 - L21 class `LodSurface` — Surface of LOD columns from the real generator rules (biome, surface block, snow, tree canopy), shared by r...
-- L34 `LodSurface()`
-- L43 `fill(gen, cs, x0, z0, step, n)` — cs must have been prepared with prepare(x0, z0, n, step).
+- L36 `LodSurface()`
+- L46 `fill(gen, cs, x0, z0, step, n)` — cs must have been prepared with prepare(x0, z0, n, step).
+- L49 `cover(gen, cs, x0, z0, step, n)` — The same for a picture from very far: how much is under trees, not which place has one.
+- L51 `fill(gen, cs, x0, z0, step, n, shares)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/compat/dh/LodTrees.java`
@@ -1915,7 +1938,8 @@ Tree cover for LODs. Trees sit on a jittered grid (one candidate per cell, kept 
 - L221 `around(cov, seed, ci, cj, out)` — Fills out.near with the trees of the 3 x 3 cells around (ci, cj), in the order they are looked at.
 - L249 `query(cov, seed, gx, gz, columnSize, factor...)` — Up to columns of 4 blocks: trunk/crown slice for the block column at (gx,gz) (ground = surface y), so a tre...
 - L284 `coarse(cov, dens, seed, gx, gz, columnSize, ...)`
-- L300 `pickSpecies(cov, h)`
+- L301 `share(cov, seed, gx, gz, factor, grad, out)` — How much of the ground around a place lies under crowns (0 to 1), and one of its trees in out.species: for ...
+- L311 `pickSpecies(cov, h)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/compat/dh/TreeFeatures.java`

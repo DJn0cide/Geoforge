@@ -6,6 +6,7 @@ import com.geoforge.core.model.PlanetView;
 import com.geoforge.mod.Geoforge;
 import com.geoforge.mod.client.GeoforgeClient;
 import com.geoforge.mod.world.ModelCache;
+import net.minecraft.client.Minecraft;
 import net.vulkanmod.halcyon.api.PlanetPicture;
 
 import java.nio.file.Files;
@@ -40,7 +41,8 @@ public final class GeoPlanetPicture implements PlanetPicture {
         GeoSettings s = GeoforgeClient.worldSettings;
         if (s == null) return null;
         PlanetView.View v = new PlanetView.View(w.size(), w.away(), w.half(), w.sunEast(), w.sunUp(), w.sunSouth());
-        String name = PlanetViewIO.fileName(s, v);
+        boolean real = Minecraft.getInstance().getSingleplayerServer() != null;       // only its own game knows a world's biomes
+        String name = PlanetViewIO.fileName(s, v, real);
         if (name.equals(asked)) return file;
         asked = name;
         Path p = ModelCache.cacheDir().resolve(name);
@@ -51,7 +53,7 @@ public final class GeoPlanetPicture implements PlanetPicture {
             Thread t = new Thread(() -> {
                 try {
                     long t0 = System.nanoTime();
-                    PlanetViewIO.write(PlanetView.paint(m, v, Math.clamp(Runtime.getRuntime().availableProcessors() / 4, 1, 4)), p);
+                    PlanetViewIO.write(PlanetView.paint(m, v, Math.clamp(Runtime.getRuntime().availableProcessors() / 4, 1, 4), PlanetPainter.of()), p);
                     ModelCache.prunePictures();
                     Geoforge.LOG.info("Picture of the planet made in {} s ({} kB)", String.format("%.1f", (System.nanoTime() - t0) / 1e9), Files.size(p) >> 10);
                     made.complete(p);

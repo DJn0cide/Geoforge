@@ -297,6 +297,17 @@ final class LodTrees {
         out.leafTop = height + (sp.shape == Shape.CONE ? 1 : 0) - (int) (Hash.unit(Hash.mix(h ^ 5)) * 2);
     }
 
+    /** How much of the ground around a place lies under crowns (0 to 1), and one of its trees in {@code out.species}: for looks from so far that a place is many trees. */
+    static double share(Cover cov, long seed, int gx, int gz, double factor, double grad, Column out) {
+        out.species = null;
+        if (cov.density <= 0 || factor <= 0.01 || cov.species.length == 0) return 0;
+        double sum = 0, local = 1, ok = 0;
+        for (int i = 0; i < cov.species.length; i++) ok += cov.weights[i] * cov.species[i].success(grad);
+        if (cov.terms != null) local = (sum = cov.at(gx, gz, out)) / cov.total;
+        out.species = cov.pick(Hash.hash(seed ^ 0xC0A5L, gx, gz), sum, out);
+        return 1 - Math.exp(-cov.density * Math.min(1, factor) * cov.crown * local * (cov.weight > 0 ? ok / cov.weight : 1));
+    }
+
     private static Species pickSpecies(Cover cov, long h) {
         double x = Hash.unit(h) * cov.weight;
         for (int i = 0; i < cov.species.length; i++) if ((x -= cov.weights[i]) < 0) return cov.species[i];

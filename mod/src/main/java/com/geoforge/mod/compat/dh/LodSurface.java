@@ -24,6 +24,8 @@ public final class LodSurface {
     public final BlockState[] top;
     public final float[] canopy;
     public final BlockState[] leaves;
+    /** After {@link #cover}: part of the ground under crowns, in place of single trees. */
+    public final float[] share;
 
     private final LodTrees trees = new LodTrees();
     private final BlockState[] mat = new BlockState[4];
@@ -37,10 +39,16 @@ public final class LodSurface {
         top = new BlockState[n];
         canopy = new float[n];
         leaves = new BlockState[n];
+        share = new float[n];
     }
 
     /** {@code cs} must have been prepared with prepare(x0, z0, n, step). Row-major n x n. */
-    public void fill(GeoChunkGenerator gen, ColumnSampler cs, int x0, int z0, int step, int n) {
+    public void fill(GeoChunkGenerator gen, ColumnSampler cs, int x0, int z0, int step, int n) { fill(gen, cs, x0, z0, step, n, false); }
+
+    /** The same for a picture from very far: how much is under trees, not which place has one. */
+    public void cover(GeoChunkGenerator gen, ColumnSampler cs, int x0, int z0, int step, int n) { fill(gen, cs, x0, z0, step, n, true); }
+
+    private void fill(GeoChunkGenerator gen, ColumnSampler cs, int x0, int z0, int step, int n, boolean shares) {
         WorldModel m = gen.model();
         BiomePicker picker = gen.geoBiomes().picker();
         long seed = m.settings.seed();
@@ -53,7 +61,8 @@ public final class LodSurface {
             double dhdz = (cs.surfaceY[kd] - cs.surfaceY[ku]) / (double) (Math.max(1, (kd - ku) / n) * step);
             double g = Math.max(Math.abs(dhdx), Math.abs(dhdz));
             double curv = (cs.surfaceY[kl] + cs.surfaceY[kr] + cs.surfaceY[ku] + cs.surfaceY[kd] - 4.0 * y) / ((double) step * step);
-            int slope = (int) Math.min(64, g * step);
+            if (shares) g = Math.max(g, cs.slope[k]);
+            int slope = (int) Math.min(64, shares ? g + 0.5 : g * step);      // from block to block: over a hundred blocks every hill would be a cliff
             Holder<Biome> b = gen.geoBiomes().surface(m, cs, k, gx, gz);
             SurfaceBuilder.Spec spec = SurfaceBuilder.spec(b, picker);
             snow[0] = 0;
@@ -67,9 +76,15 @@ public final class LodSurface {
             top[k] = ground;
             canopy[k] = 0;
             leaves[k] = null;
+            share[k] = 0;
             if (dry && g < 3.0 / step + 0.5 && (ground.is(Blocks.GRASS_BLOCK) || ground.is(Blocks.PODZOL) || ground.is(Blocks.MYCELIUM)
                     || ground.is(Blocks.DIRT) || ground.is(Blocks.COARSE_DIRT) || ground.is(Blocks.MUD) || snowy)) {
                 double wall = Noise.smoothstep(1.75, 1.0, g);
+                if (shares) {
+                    share[k] = (float) LodTrees.share(trees.cover(b), seed, gx, gz, cs.treeF[k] * wall, g, tc);
+                    if (tc.species != null) leaves[k] = tc.species.leaves();
+                    continue;
+                }
                 LodTrees.query(trees.cover(b), seed, gx, gz, Math.max(3, step), cs.treeF[k] * wall, g, tc);
                 if (tc.leafTop > 0 && tc.species != null) {
                     canopy[k] = tc.leafTop;

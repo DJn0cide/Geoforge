@@ -1,6 +1,7 @@
 package com.geoforge.core.model;
 
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 /**
  * The planet's ground as an eye high above the world's spawn sees it, looking straight down: for the Earth below the End. Every place of the picture is a direction,
@@ -21,6 +22,12 @@ public final class PlanetView {
     /** @param rgba four bytes a place: colour (sRGB), then 255 where water mirrors the sun. */
     public record Picture(int size, double latitude, byte[] rgba) {}
 
+    /** Who knows what really grows and lies on the ground; one for each thread. */
+    public interface Painter {
+        /** cs is prepared with (x0, z0, n, step), game coordinates. rgb: three a place, the light the ground throws back (linear, 0 to 1); NaN leaves a place to the climate. Water is not asked for. */
+        void paint(ColumnSampler cs, int x0, int z0, int step, int n, float[] rgb);
+    }
+
     /** The world's spawn nearer to a pole than this moves away from it: the map's rows grow too long there. */
     private static final double MOST = Math.toRadians(50);
     private static final int TILE = 16, BROAD = 8;
@@ -30,10 +37,12 @@ public final class PlanetView {
     private final WorldModel model;
     private final View view;
     private final int threads;
+    private final Supplier<Painter> painters;
     private final double width, height, midX, midZ, latitude, cosMid, sinMid;
 
-    private PlanetView(WorldModel model, View view, int threads) {
+    private PlanetView(WorldModel model, View view, int threads, Supplier<Painter> painters) {
         this.model = model;
+        this.painters = painters;
         this.view = view;
         this.threads = threads;
         width = model.settings.mapWidth();
@@ -46,7 +55,10 @@ public final class PlanetView {
     }
 
     /** Takes seconds: run it in the background. */
-    public static Picture paint(WorldModel model, View view, int threads) { return new PlanetView(model, view, Math.max(1, threads)).paint(); }
+    public static Picture paint(WorldModel model, View view, int threads) { return paint(model, view, threads, null); }
+
+    /** painters: null paints by the climate alone. */
+    public static Picture paint(WorldModel model, View view, int threads, Supplier<Painter> painters) { return new PlanetView(model, view, Math.max(1, threads), painters).paint(); }
 
     /** Angle on the globe under a direction this far from straight down; NaN past the limb. */
     static double under(double angle, double away) {
@@ -56,13 +68,19 @@ public final class PlanetView {
         return Math.atan2(Math.sin(angle) * t, away - Math.cos(angle) * t);
     }
 
+    private final class Hand {
+        final ColumnSampler cs = new ColumnSampler(model, ColumnSampler.WORLD_MIN, ColumnSampler.WORLD_MAX);
+        final Painter painter = painters == null ? null : painters.get();
+        final float[] rgb = new float[3 * TILE * TILE];
+    }
+
     /** Colour and height of the ground on a grid of the map around the middle. */
     private final class Grid {
         final double apart, x0, z0, reach;
         final int w, h, step;
         final float[] up, wide;     // wide: the mean of BROAD x BROAD places
-        final int[] colour;         // three times ten bits, the root of the light
-        final byte[] water;
+        int[] colour;               // three times ten bits, the root of the light
+        byte[] water;
         final boolean[] made;       // tiles
 
         Grid(int level) {
@@ -91,16 +109,20 @@ public final class PlanetView {
         void sample(double inner) {
             int across = w / TILE;
             double margin = 24 * apart * Math.PI / height;
-            run(made.length, () -> new ColumnSampler(model, ColumnSampler.WORLD_MIN, ColumnSampler.WORLD_MAX), (cs, i) -> {
+            run(made.length, Hand::new, (hand, i) -> {
+                ColumnSampler cs = hand.cs;
                 int bx = i % across * TILE, bz = i / across * TILE;
                 double a = far(x0 + (bx + TILE / 2) * apart, z0 + (bz + TILE / 2) * apart);
                 if (a > reach + margin || a < inner - margin) return;
                 double x = x0 + bx * apart;
-                cs.prepare(model.toGameX(x - Math.floor(x / width) * width), model.toGameZ(z0 + bz * apart), TILE, step);
+                int gx = model.toGameX(x - Math.floor(x / width) * width), gz = model.toGameZ(z0 + bz * apart);
+                cs.prepare(gx, gz, TILE, step);
+                if (hand.painter != null) hand.painter.paint(cs, gx, gz, step, TILE, hand.rgb);
                 for (int z = 0; z < TILE; z++) for (int c = 0; c < TILE; c++) {
                     int k = z * TILE + c, o = (bz + z) * w + bx + c;
                     up[o] = cs.surfaceY[k] - 63;
                     water[o] = (byte) (cs.kind[k] == ColumnSampler.OCEAN ? 1 : cs.waterY[k] != ColumnSampler.NO_WATER && cs.kind[k] != ColumnSampler.LAVA ? 2 : 0);
+                    colour[o] = hand.painter == null || Float.isNaN(hand.rgb[3 * k]) ? -1 : pack(hand.rgb[3 * k]) << 20 | pack(hand.rgb[3 * k + 1]) << 10 | pack(hand.rgb[3 * k + 2]);
                 }
                 for (int z = 0; z < TILE; z += BROAD) for (int c = 0; c < TILE; c += BROAD) {
                     double all = 0;
@@ -113,20 +135,40 @@ public final class PlanetView {
 
         void paint() {
             int across = w / TILE;
+            int[] out = new int[w * h];
+            byte[] mirrors = new byte[w * h];
             run(made.length, () -> new float[3], (c, i) -> {
                 if (!made[i]) return;
                 for (int z = i / across * TILE, ze = z + TILE; z < ze; z++) for (int x = i % across * TILE, xe = x + TILE; x < xe; x++) {
                     int k = z * w + x;
                     double mx = x0 + x * apart, mz = z0 + z * apart;
-                    boolean wet = ground(mx - Math.floor(mx / width) * width, mz, up[k], water[k], c);
+                    boolean wet = false;
+                    if (water[k] == 0 && colour[k] >= 0) mean(x, z, c);
+                    else wet = ground(mx - Math.floor(mx / width) * width, mz, up[k], water[k], c);
                     if (water[k] == 0) {
                         float lit = (float) relief(x, z, mx, mz);
                         for (int j = 0; j < 3; j++) c[j] *= lit;
                     }
-                    water[k] = (byte) (wet ? 1 : 0);
-                    colour[k] = pack(c[0]) << 20 | pack(c[1]) << 10 | pack(c[2]);
+                    mirrors[k] = (byte) (wet ? 1 : 0);
+                    out[k] = pack(c[0]) << 20 | pack(c[1]) << 10 | pack(c[2]);
                 }
             });
+            colour = out;
+            water = mirrors;
+        }
+
+        /** Painted land around a place, itself for a quarter: single places of sand or leaves would be specks. */
+        private void mean(int x, int z, float[] c) {
+            float all = 0;
+            c[0] = c[1] = c[2] = 0;
+            for (int j = Math.max(z - 1, 0); j <= Math.min(z + 1, h - 1); j++) for (int i = Math.max(x - 1, 0); i <= Math.min(x + 1, w - 1); i++) {
+                int k = j * w + i, v = colour[k];
+                if (water[k] != 0 || v <= 0) continue;
+                float part = (i == x ? 2 : 1) * (j == z ? 2 : 1);
+                for (int q = 0; q < 3; q++) c[q] += part * root(v >> 20 - 10 * q);
+                all += part;
+            }
+            for (int q = 0; q < 3; q++) c[q] /= Math.max(all, 1);
         }
 
         /** Mean of a small square, so that valleys as fine as the grid are no ripples. */
@@ -161,6 +203,7 @@ public final class PlanetView {
     }
 
     private static int pack(float c) { return Math.clamp((int) (Math.sqrt(Math.max(c, 0)) * 1023 + 0.5), 0, 1023); }
+    private static float root(int ten) { float r = (ten & 1023) / 1023f; return r * r; }
     private static double smooth(double a, double b, double x) { double t = Math.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
     private static void mix(float[] c, double r, double g, double b, double t) {
         c[0] += (float) ((r - c[0]) * t); c[1] += (float) ((g - c[1]) * t); c[2] += (float) ((b - c[2]) * t);
@@ -168,6 +211,14 @@ public final class PlanetView {
 
     /** What a place is made of, from warmth, damp, height and depth; true for open water. */
     private boolean ground(double x, double z, float up, byte water, float[] c) {
+        boolean wet = guess(x, z, up, water, c);
+        // stronger than life: the air between takes much of its colour
+        float grey = 0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2];
+        for (int i = 0; i < 3; i++) c[i] = Math.clamp((grey + (c[i] - grey) * 1.3f) * 1.35f, 0, 1);
+        return wet;
+    }
+
+    private boolean guess(double x, double z, float up, byte water, float[] c) {
         double t = model.l0.temperature(x, z, Math.max(0, up));
         c[0] = c[1] = c[2] = 0;
         if (water == 1) {
@@ -264,7 +315,7 @@ public final class PlanetView {
     private interface Work<T> { void at(T own, int i); }
 
     /** 0 to n - 1 shared out among the threads, each with something of its own. */
-    private <T> void run(int n, java.util.function.Supplier<T> own, Work<T> work) {
+    private <T> void run(int n, Supplier<T> own, Work<T> work) {
         AtomicInteger next = new AtomicInteger();
         Throwable[] failed = new Throwable[1];
         Runnable r = () -> {

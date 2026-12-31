@@ -47,7 +47,16 @@ class PlanetViewTest {
             else off += Math.abs((a.rgba()[i] & 255) - (c.rgba()[i] & 255));
         }
         assertTrue(off / (double) a.rgba().length < 6, "colours lost: " + off / (double) a.rgba().length);
-        assertNotEquals(PlanetViewIO.fileName(m.settings, view(160, -0.8)), PlanetViewIO.fileName(m.settings, view(160, -0.7)));
+        assertNotEquals(PlanetViewIO.fileName(m.settings, view(160, -0.8), true), PlanetViewIO.fileName(m.settings, view(160, -0.7), true));
         assertFalse(Arrays.equals(a.rgba(), PlanetView.paint(m, view(160, 0.8), 4).rgba()), "the sun shades the hills");
+
+        // a painter's colours reach dry land, and only that
+        byte[] red = PlanetView.paint(m, view(160, -0.8), 4, () -> (cs, x0, z0, step, n, rgb) -> { for (int i = 0; i < 3 * n * n; i++) rgb[i] = i % 3 == 0 ? 0.5f : 0; }).rgba();
+        int land = 0;
+        for (int i = 0; i < red.length; i += 4) {
+            if (a.rgba()[i + 3] == 0 && red[i] != 0 && red[i + 2] == 0) land++;
+            if (a.rgba()[i + 3] == -1) assertEquals(a.rgba()[i + 2], red[i + 2], "water");
+        }
+        assertTrue(land > 1000, "painted places: " + land);
     }
 }
