@@ -53,6 +53,7 @@ public final class SeaRideTest {
         if (mc.level == null && mc.screen != null) for (var b : mc.screen.children())        // "experimental settings": as Halcyon's bench does with its own test worlds
             if (b instanceof Button button && button.active && button.getMessage().getContents() instanceof TranslatableContents c && GO_ON.contains(c.getKey())) { button.onPress(); return; }
         if (mc.level == null || mc.player == null) { if (WATCH && tick > LOAD) done(mc); return; }
+        if (mc.player.isDeadOrDying()) { if (tick % 20 == 0) mc.player.respawn(); tick = Math.min(tick + 1, 39); return; }        // the last ride ends under water, and the world keeps that
         if (mc.screen != null) mc.setScreen(null);
         if (PORT > 0 && tick == 60 && !mc.getSingleplayerServer().isPublished()) {
             mc.getSingleplayerServer().setUsesAuthentication(false);        // test players have no accounts
@@ -62,6 +63,7 @@ public final class SeaRideTest {
         int t = tick++ - LOAD;
         if (tick == 40) {
             say(mc, "tick unfreeze");
+            say(mc, "effect give @s minecraft:instant_health 1 10");
             say(mc, "gamemode creative");
             say(mc, "time set 3000");
             say(mc, "tp @s " + AT[0] + " " + (WATCH ? 72 : 75) + " " + AT[1] + (WATCH ? " 0 15" : ""));
