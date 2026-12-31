@@ -42,7 +42,7 @@ public final class ModelCache {
         return f != null && f.isDone() && !f.isCompletedExceptionally();
     }
 
-    private static java.nio.file.Path cacheDir() {
+    public static java.nio.file.Path cacheDir() {
         return net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("geoforge-cache");
     }
 
@@ -79,11 +79,15 @@ public final class ModelCache {
     }
 
     /** Keep the four most recent cached models. */
-    private static void prune() throws java.io.IOException {
+    private static void prune() throws java.io.IOException { prune(".bin.gz", 4); }
+    /** Pictures of the planet are small: the eight used last stay. */
+    public static void prunePictures() throws java.io.IOException { prune(".view", 8); }
+
+    private static void prune(String kind, int keep) throws java.io.IOException {
         try (var st = java.nio.file.Files.list(cacheDir())) {
-            var files = st.filter(f -> f.getFileName().toString().endsWith(".bin.gz"))
+            var files = st.filter(f -> f.getFileName().toString().endsWith(kind))
                     .sorted(java.util.Comparator.comparingLong((java.nio.file.Path f) -> f.toFile().lastModified()).reversed()).toList();
-            for (int i = 4; i < files.size(); i++) java.nio.file.Files.deleteIfExists(files.get(i));
+            for (int i = keep; i < files.size(); i++) java.nio.file.Files.deleteIfExists(files.get(i));
         }
     }
 

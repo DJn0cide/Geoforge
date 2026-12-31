@@ -225,6 +225,17 @@ Binary cache of a built planet model (L0 fields + L1 hydrology): loading it take
 - L110 `map(in)`
 <!-- /auto -->
 
+### `core/src/main/java/com/geoforge/core/io/PlanetViewIO.java`
+The planet's picture on the disk: colours as JPEG, water mask packed; file names by settings, view and look.
+<!-- auto -->
+- L17 class `PlanetViewIO` — The planet's picture on the disk: colours as JPEG, water packed; some 2 MB.
+- L18 `PlanetViewIO()`
+- L23 `fileName(s, v)`
+- L27 `write(p, file)`
+- L65 `check(file)` — Looks at the head and the length alone: a file cut short is made anew.
+- L74 `read(file)`
+<!-- /auto -->
+
 ## `core/src/main/java/com/geoforge/core/math/` — Deterministic hash and noise.
 
 ### `core/src/main/java/com/geoforge/core/math/Hash.java`
@@ -678,6 +689,40 @@ Compact L0 macro layers (one value per cellSize x cellSize blocks), in MAP coord
 - L267 `contentHash()`
 - L275 `mixArr(hsh, a)`
 - L280 `mixArr(hsh, a)`
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/model/PlanetView.java`
+Paints the ground of the planet as seen from the End, straight down over the spawn, relief shaded by the End's low sun.
+<!-- auto -->
+- L10 class `PlanetView` — The planet's ground as an eye high above the world's spawn sees it, looking straight down: for the Earth be...
+- L12 record `View` — @param size places across; away: from the planet's middle, in its radii; half: angle from the middle to the...
+- L14 `hash()` — A number for file names: another view is another picture.
+- L22 record `Picture` — @param rgba four bytes a place: colour (sRGB), then 255 where water mirrors the sun.
+- L35 `PlanetView(model, view, threads)`
+- L49 `paint(model, view, threads)` — Takes seconds: run it in the background.
+- L52 `under(angle, away)` — Angle on the globe under a direction this far from straight down; NaN past the limb.
+- L60 class `Grid` — Colour and height of the ground on a grid of the map around the middle.
+- L68 `Grid(level)`
+- L86 `far(x, z)` — Angle on the globe from the middle to a place of the map.
+- L91 `sample(inner)`
+- L114 `paint()`
+- L133 `height(x, z)` — Mean of a small square, so that valleys as fine as the grid are no ripples.
+- L139 `broad(x, z)`
+- L147 `relief(x, z, mx, mz)` — Light on the slope against light on level ground.
+- L163 `pack(c)`
+- L164 `smooth(a, b, x)`
+- L165 `mix(c, r, g, b, t)`
+- L170 `ground(x, z, up, water, c)` — What a place is made of, from warmth, damp, height and depth; true for open water.
+- L194 `rough(x, z)` — About -0.5 to 0.5, from 50,000 blocks down to 1,500.
+- L200 `value(x, z, seed)`
+- L208 `corner(i, j, seed)`
+- L214 `paint()`
+- L223 `run(n, ()`
+- L236 `srgb(c)`
+- L238 `look(grids, x, y, sum)`
+- L253 `take(g, mx, mz, part, sum)`
+- L264 interface `Work`
+- L267 `run(n, own, work)` — 0 to n - 1 shared out among the threads, each with something of its own.
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/PlantSeason.java`
@@ -1138,6 +1183,15 @@ Rain only under a closed deck, shares by climate, no jumps in time or place, spe
 
 ## `core/src/test/java/com/geoforge/core/model/`
 
+### `core/src/test/java/com/geoforge/core/model/PlanetViewTest.java`
+The planet's picture: geometry of the limb, same picture on any number of threads, there and back from the disk.
+<!-- auto -->
+- L14 class `PlanetViewTest` — The planet as the End sees it.
+- L16 `view(size, sunEast)`
+- L22 `theEyeSeesAQuarterOfTheWayToThePole()`
+- L31 `sameWorldSamePictureAndFile(dir)`
+<!-- /auto -->
+
 ### `core/src/test/java/com/geoforge/core/model/SiteCheckTest.java`
 Judging a village site traces no mountain streams.
 <!-- auto -->
@@ -1179,6 +1233,16 @@ Client rain and thunder levels follow the air over the camera; a command's weath
 <!-- /auto -->
 
 ## `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/` — Halcyon bridge (loaded only when Halcyon is installed).
+
+### `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/GeoPlanetPicture.java`
+Halcyon's `halcyon:planet`: makes the picture once a world in the background, keeps it in geoforge-cache.
+<!-- auto -->
+- L19 class `GeoPlanetPicture` — The world's own planet from above, for the End's sky (entrypoint "halcyon:planet"; only loaded when Halcyon...
+- L24 `prepare(v)`
+- L27 `ground(v)`
+- L39 `file(w)`
+- L70 `readable(p)`
+<!-- /auto -->
 
 ### `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/GeoTerrainLodProvider.java`
 Feeds Halcyon's tier-1 far terrain (entrypoint `halcyon:terrain`): ground height, water, ground/canopy colours per column. Singleplayer: real biomes, surface blocks and trees via `LodSurface` (colours from biome grass/foliage tints and map colours). Multiplayer: climate-based colours from BiomeClassifier + SnowModel.
@@ -1488,6 +1552,16 @@ Compile-only copy of Halcyon's tier-2 column output class.
 Compile-only copy of Halcyon's heightfield output class.
 <!-- auto -->
 - L6 class `HeightfieldGrid` — Output of TerrainLodProvider#heightfield: row-major n x n columns.
+<!-- /auto -->
+
+### `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/PlanetPicture.java`
+Copy of Halcyon's API for the ground of the planet below the End.
+<!-- auto -->
+- L10 interface `PlanetPicture` — The ground of the planet that hangs below the End, from whoever knows it: entry point "halcyon:planet".
+- L15 record `View` — @param size places across; away: the eye's distance from the planet's middle, in its radii; half: angle to ...
+- L18 record `Ground` — @param latitude of the middle, radians; rgba: four bytes a place, colour (sRGB, matt), then 255 where open ...
+- L21 `prepare(view)` — Asked in every world, now and then: a good moment to begin making the picture and to keep it on the disk.
+- L24 `ground(view)` — The picture for the world the player is in; null where there is none to come.
 <!-- /auto -->
 
 ### `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/TerrainLodProvider.java`
@@ -2973,8 +3047,10 @@ Builds (once) and caches world models keyed by the macro settings hash. The mode
 - L45 `cacheDir()`
 - L49 `build(s)`
 - L82 `prune()` — Keep the four most recent cached models.
-- L90 `build0(s, t0)`
-- L105 `clear()` — Drop models no longer needed (e.g. after leaving a world) to free memory.
+- L84 `prunePictures()` — Pictures of the planet are small: the eight used last stay.
+- L86 `prune(kind, keep)`
+- L94 `build0(s, t0)`
+- L109 `clear()` — Drop models no longer needed (e.g. after leaving a world) to free memory.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/world/OreContext.java`

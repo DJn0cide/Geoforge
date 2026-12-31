@@ -12,7 +12,8 @@
     "client": ["com.geoforge.mod.client.GeoforgeClient"],
     "halcyon:terrain": ["com.geoforge.mod.client.compat.halcyon.GeoTerrainLodProvider"],
     "halcyon:weather": ["com.geoforge.mod.client.compat.halcyon.GeoWeatherSource"],
-    "halcyon:water": ["com.geoforge.mod.client.compat.halcyon.GeoWaterSource"]
+    "halcyon:water": ["com.geoforge.mod.client.compat.halcyon.GeoWaterSource"],
+    "halcyon:planet": ["com.geoforge.mod.client.compat.halcyon.GeoPlanetPicture"]
   },
   "mixins": [
     "geoforge.mixins.json",
