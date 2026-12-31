@@ -52,7 +52,8 @@
     "StructureInvoker",
     "StructureHeightMixin",
     "BelowSeaLevelMixin",
-    "DayLengthMixin"
+    "DayLengthMixin",
+    "sea.SeaEntityMixin", "sea.SeaPlayerMixin", "sea.SeaBoatMixin", "sea.SeaServerLevelMixin", "sea.SeaFlyingMixin"
   ],
   "injectors": {
     "defaultRequire": 1

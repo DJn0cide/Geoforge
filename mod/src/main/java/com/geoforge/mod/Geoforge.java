@@ -75,6 +75,9 @@ public final class Geoforge implements ModInitializer {
         CommandRegistrationCallback.EVENT.register((d, ctx, env) -> GeoCommands.register(d));
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_WORLD_TICK.register(com.geoforge.mod.world.LocalRain::tick);
         ServerLifecycleEvents.SERVER_STOPPED.register(com.geoforge.mod.world.LocalRain::onStop);
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.START_WORLD_TICK.register(com.geoforge.mod.sea.SeaSurface::tick);
+        ServerLifecycleEvents.SERVER_STOPPED.register(s -> com.geoforge.mod.sea.SeaSurface.onStop());
+        com.geoforge.mod.sea.SeaTest.init();
         GeoNetwork.init();
         LOG.info("Geoforge initialised (worldgen version {})", GeoSettings.WORLDGEN_VERSION);
     }

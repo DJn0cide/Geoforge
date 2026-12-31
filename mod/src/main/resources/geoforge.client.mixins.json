@@ -3,6 +3,7 @@
   "minVersion": "0.8",
   "package": "com.geoforge.mod.client.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["WorldCreationUiStateMixin", "ClientDayLengthMixin", "BlockColorsMixin", "SodiumColorsMixin"],
+  "client": ["WorldCreationUiStateMixin", "ClientDayLengthMixin", "BlockColorsMixin", "SodiumColorsMixin",
+    "sea.SeaClientLevelMixin", "sea.SeaPacketsMixin", "sea.SeaBoatRendererMixin", "sea.SeaRiderRendererMixin"],
   "injectors": { "defaultRequire": 1 }
 }

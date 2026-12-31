@@ -1,28 +1,29 @@
 package com.geoforge.mod.client.compat.halcyon;
 
-import com.geoforge.core.model.ColumnSampler;
 import com.geoforge.core.model.Sea;
 import com.geoforge.core.model.Waves;
 import com.geoforge.core.model.WorldModel;
 import com.geoforge.mod.api.GeoWeather;
 import com.geoforge.mod.client.GeoClientModel;
-import com.geoforge.mod.client.GeoforgeClient;
+import com.geoforge.mod.client.sea.SeaClient;
+import com.geoforge.mod.sea.SeaSurface;
 import net.minecraft.client.Minecraft;
 import net.vulkanmod.halcyon.api.WaterSource;
 
 /** The waves of a Geoforge overworld, for Halcyon (entrypoint "halcyon:water"; only loaded when Halcyon asks). */
 public final class GeoWaterSource implements WaterSource {
     private volatile Sea sea;
+    private SeaSurface surface;
     private WorldModel of;
-    private int highest;
 
     @Override
     public boolean ready() {
-        WorldModel m = GeoClientModel.current();      // null outside the overworld
-        if (m == null) return false;
-        int most = GeoforgeClient.worldSettings.highestWaves();        // not the model's: worlds that differ in nothing else share one
-        if (m != of || most != highest) { sea = new Sea(m, GeoWeather.of(m), most); of = m; highest = most; }
-        return true;
+        SeaSurface s = SeaClient.surface(Minecraft.getInstance().level);      // null outside the overworld
+        if (s == null) return false;
+        surface = s;
+        sea = s.sea;
+        of = GeoClientModel.current();
+        return of != null;
     }
 
     @Override
@@ -38,7 +39,7 @@ public final class GeoWaterSource implements WaterSource {
     }
 
     @Override
-    public double level() { return ColumnSampler.SEA_Y + 8 / 9.0; }
+    public double level() { return SeaSurface.FLAT; }
 
     @Override
     public void trains(double[] kx, double[] kz, double[] omega, double[] phase) {
@@ -63,4 +64,11 @@ public final class GeoWaterSource implements WaterSource {
 
     @Override
     public double limit(double depth) { return sea.limit(depth); }
+
+    @Override
+    public boolean calm(int x, int z, int across, float[] out) {
+        SeaClient.draws();
+        surface.calm(x, z, across, out);
+        return true;
+    }
 }

@@ -3,6 +3,7 @@ package com.geoforge.mod.net;
 import com.geoforge.core.GeoSettings;
 import com.geoforge.mod.Geoforge;
 import com.geoforge.mod.world.GeoChunkGenerator;
+import com.geoforge.mod.sea.SeaSurface;
 import com.geoforge.mod.world.LocalRain;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -42,6 +43,15 @@ public final class GeoNetwork {
             ServerPlayNetworking.send(player, new HeldWeather(LocalRain.held(level), level.getRainLevel(1), level.getThunderLevel(1)));
     }
 
+    /** C2S: this player sees waves, so they count for them; S2C: somebody does, so things float on them. */
+    public record Waves(boolean on) implements CustomPacketPayload {
+        public static final Type<Waves> TYPE = new Type<>(Geoforge.id("waves"));
+        public static final StreamCodec<FriendlyByteBuf, Waves> CODEC = StreamCodec.of((buf, p) -> buf.writeBoolean(p.on), buf -> new Waves(buf.readBoolean()));
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    public static void sendWaves(ServerPlayer player, boolean on) { if (ServerPlayNetworking.canSend(player, Waves.TYPE)) ServerPlayNetworking.send(player, new Waves(on)); }
+
     public record Teleport(int x, int z) implements CustomPacketPayload {
         public static final Type<Teleport> TYPE = new Type<>(Geoforge.id("teleport"));
         public static final StreamCodec<FriendlyByteBuf, Teleport> CODEC = StreamCodec.of((buf, p) -> { buf.writeVarInt(p.x); buf.writeVarInt(p.z); },
@@ -53,11 +63,15 @@ public final class GeoNetwork {
         PayloadTypeRegistry.playS2C().register(WorldInfo.TYPE, WorldInfo.CODEC);
         PayloadTypeRegistry.playS2C().register(HeldWeather.TYPE, HeldWeather.CODEC);
         PayloadTypeRegistry.playC2S().register(Teleport.TYPE, Teleport.CODEC);
+        PayloadTypeRegistry.playS2C().register(Waves.TYPE, Waves.CODEC);
+        PayloadTypeRegistry.playC2S().register(Waves.TYPE, Waves.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(Waves.TYPE, (p, ctx) -> SeaSurface.sees(ctx.player(), p.on));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> SeaSurface.sees(handler.player, false));
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             GeoChunkGenerator gen = Geoforge.overworldGenerator(server);
             if (gen != null && ServerPlayNetworking.canSend(handler.player, WorldInfo.TYPE))
                 ServerPlayNetworking.send(handler.player, new WorldInfo(gen.effectiveSettings()));
-            if (gen != null) sendWeather(handler.player, server.overworld());
+            if (gen != null) { sendWeather(handler.player, server.overworld()); sendWaves(handler.player, SeaSurface.counts()); }
         });
         ServerPlayNetworking.registerGlobalReceiver(Teleport.TYPE, (p, ctx) -> ctx.server().execute(() -> teleport(ctx.player(), p.x, p.z)));
     }

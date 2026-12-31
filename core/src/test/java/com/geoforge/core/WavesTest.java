@@ -1,6 +1,7 @@
 package com.geoforge.core;
 
 import com.geoforge.core.math.Hash;
+import com.geoforge.core.model.CalmGrid;
 import com.geoforge.core.model.Waves;
 import org.junit.jupiter.api.Test;
 
@@ -66,6 +67,51 @@ class WavesTest {
             assertEquals(h, w.height(x, z, t + 0.05, a, 0, 15), 0.6, "over a tick");
             assertEquals(h, w.height(x + 0.1, z, t, a, 0, 15), 0.4, "beside");
         }
+    }
+
+    @Test void asSteepAsItIs() {
+        Waves w = new Waves(5);
+        float[] a = strong(w, 14);
+        Hash.Rng r = new Hash.Rng(3);
+        double[] s = new double[3];
+        double worst = 0, most = 0, off = 0;
+        for (int i = 0; i < 5000; i++) {
+            double x = r.range(-1e6, 1e6), z = r.range(-1e6, 1e6), t = r.range(0, 1e6), e = 0.25;
+            w.surface(x, z, t, a, 0, 15, s);
+            assertEquals(w.height(x, z, t, a, 0, 15), s[0]);
+            double sx = (w.height(x + e, z, t, a, 0, 15) - w.height(x - e, z, t, a, 0, 15)) / (2 * e), sz = (w.height(x, z + e, t, a, 0, 15) - w.height(x, z - e, t, a, 0, 15)) / (2 * e), gap = Math.hypot(s[1] - sx, s[2] - sz);
+            worst = Math.max(worst, gap);
+            off += gap;
+            most = Math.max(most, Math.hypot(sx, sz));
+        }
+        System.out.printf("steepest %.2f, off by %.4f, at most %.3f%n", most, off / 5000, worst);
+        assertTrue(off / 5000 < 0.01 && worst < 0.35);
+    }
+
+    /** All of the sea is 15 high, but one chunk: a full sea again 24 blocks beside it, no step on the way, and no jump when it is built. */
+    @Test void calmAroundWhatIsBuilt() {
+        boolean[] built = {false};
+        CalmGrid g = new CalmGrid(new CalmGrid.Ground() {
+            @Override public boolean look(int x, int z, float[] own) { java.util.Arrays.fill(own, built[0] && x == 0 && z == 0 ? 0 : 15); return true; }
+            @Override public void planet(int x, int z, float[] own) { java.util.Arrays.fill(own, 15); }
+        });
+        double t = 100;
+        for (; t < 110; t += 0.05) { g.moment(t); assertEquals(15, g.at(8, 8), 1e-6); }
+        built[0] = true;
+        double before = 15;
+        for (; t < 140; t += 0.05) {
+            g.moment(t);
+            double v = g.at(8, 8);
+            for (int x = -40; x < 60; x++) g.at(x, 8);
+            assertTrue(v <= before + 1e-6 && before - v < 0.08, before + " to " + v);
+            before = v;
+        }
+        assertEquals(0, before);
+        assertEquals(0, g.at(16, 8), 1e-6, "its edge");
+        assertEquals(0, g.at(20, 8), 1e-6, "beside it");
+        assertEquals(15, g.at(16 + 8 + 24 - 4 + 0.01, 8), 0.1);
+        assertEquals(15, g.at(-48, 8), 1e-6);
+        for (double x = 0; x < 60; x += 0.5) assertTrue(Math.abs(g.at(x + 0.5, 8) - g.at(x, 8)) < 0.33, "at " + x);
     }
 
     @Test void cheapEnoughForAServer() {

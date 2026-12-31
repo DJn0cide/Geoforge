@@ -63,8 +63,16 @@ public final class Waves {
 
     /** Height of the sea at x, z over its flat level at a time, blocks. strong: from {@link #strengths}; limit: from {@link #limit}. */
     public double height(double x, double z, double seconds, float[] strong, int from, double limit) {
-        if (limit <= 0) return 0;
-        double atX = x, atZ = z, h = 0;
+        double[] out = new double[3];
+        surface(x, z, seconds, strong, from, limit, out);
+        return out[0];
+    }
+
+    /** The same with how steep the surface is: out gets the height and how much it rises a block along x and z. */
+    public void surface(double x, double z, double seconds, float[] strong, int from, double limit, double[] out) {
+        out[0] = out[1] = out[2] = 0;
+        if (limit <= 0) return;
+        double atX = x, atZ = z;
         int n = 0;
         int[] used = new int[TRAINS];
         double[] start = new double[TRAINS];
@@ -73,20 +81,32 @@ public final class Waves {
             start[n] = (p - 2 * Math.PI * Math.floor(p / (2 * Math.PI))) * TURN;
             used[n++] = i;
         }
-        for (int round = 0; round < 3; round++) {       // points of the surface also move forward and back: crests get sharp, troughs wide
-            double dx = 0, dz = 0;
-            h = 0;
-            double offX = (atX - x) * TURN, offZ = (atZ - z) * TURN;
+        if (n == 0) return;
+        for (int round = 0; round < 3; round++) {       // points of the surface also move forward and back (crests get sharp, troughs wide): the one that is here now is looked for
+            double dx = 0, dz = 0, offX = (atX - x) * TURN, offZ = (atZ - z) * TURN;
             for (int j = 0; j < n; j++) {
                 int i = used[j], p = (int) (start[j] + kx[i] * offX + kz[i] * offZ + 8 * N) & N - 1;
-                double a = strong[from + i], s = a * SINE[p];
-                h += a * SINE[p + N / 4];
+                double s = strong[from + i] * SINE[p];
                 dx -= dirX[i] * s;
                 dz -= dirZ[i] * s;
             }
             atX = x - dx;
             atZ = z - dz;
         }
-        return limit / 2 * Math.tanh(2 * h / limit);
+        double h = 0, hx = 0, hz = 0, xx = 1, zz = 1, xz = 0, offX = (atX - x) * TURN, offZ = (atZ - z) * TURN;
+        for (int j = 0; j < n; j++) {
+            int i = used[j], p = (int) (start[j] + kx[i] * offX + kz[i] * offZ + 8 * N) & N - 1;
+            double a = strong[from + i], s = a * SINE[p], c = a * SINE[p + N / 4];
+            h += c;
+            hx -= kx[i] * s;
+            hz -= kz[i] * s;
+            xx -= dirX[i] * kx[i] * c;       // how far apart points that were a block apart are now
+            zz -= dirZ[i] * kz[i] * c;
+            xz -= dirX[i] * kz[i] * c;
+        }
+        double held = Math.tanh(2 * h / limit), left = (1 - held * held) / Math.max(xx * zz - xz * xz, 0.2);        // where it would fold over itself it is just steep
+        out[0] = limit / 2 * held;
+        out[1] = (hx * zz - hz * xz) * left;
+        out[2] = (hz * xx - hx * xz) * left;
     }
 }

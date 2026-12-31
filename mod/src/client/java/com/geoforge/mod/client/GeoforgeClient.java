@@ -54,6 +54,8 @@ public final class GeoforgeClient implements ClientModInitializer {
                 net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("gmap").executes(c -> { openMapRequested = true; return 1; })));
         ClientTickEvents.END_CLIENT_TICK.register(com.geoforge.mod.client.season.SeasonRefresh::tick);
         LocalRainClient.init();
+        com.geoforge.mod.client.sea.SeaClient.init();
+        com.geoforge.mod.client.sea.SeaRideTest.init();
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents.CHUNK_UNLOAD.register(com.geoforge.mod.client.season.SeasonRefresh::unload);
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             while (mapKey.consumeClick()) {

@@ -52,6 +52,8 @@ loom {
             if (project.hasProperty('radius')) vmArg "-Dgeoforge.selftest.radius=${project.property('radius')}"
             if (project.hasProperty('profile')) vmArg "-Dgeoforge.profileFeatures=true"
             if (project.hasProperty('ores')) vmArg "-Dgeoforge.ores=${project.property('ores')}"
+            if (project.hasProperty('seaTest')) vmArg "-Dgeoforge.seaTest=${project.property('seaTest')}"
+            if (project.hasProperty('seaWind')) vmArg "-Dgeoforge.seaWind=${project.property('seaWind')}"
             if (project.hasProperty('selftest')) {
                 vmArg "-Dgeoforge.selftest=${project.property('selftest')}"
             }

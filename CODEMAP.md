@@ -368,6 +368,21 @@ The date from the level's day time: year of 60 days, season, and the yearly wave
 - L44 `angle(dayTime)`
 <!-- /auto -->
 
+### `core/src/main/java/com/geoforge/core/model/CalmGrid.java`
+How high waves may get close by: cells of 8 blocks from the planet's depth and what stands in the loaded chunks, changing slowly. Physics and picture use the same grid.
+<!-- auto -->
+- L10 class `CalmGrid` — How high waves may get around what stands in the sea or on it: cells of 8 blocks, four a chunk, from the pl...
+- L20 interface `Ground`
+- L27 class `Chunk`
+- L39 `CalmGrid(ground)`
+- L42 `moment(seconds)` — Any clock that runs on, seconds: once a tick or frame, before anything is asked.
+- L50 `known(cx, cz)`
+- L63 `asked(cx, cz)`
+- L80 `goal(c, cx, cz)` — The lowest of all limits around with what they may rise on the way here; what is calm reaches into the cell...
+- L99 `cell(x, z)` — The limit in the middle of a cell, trough to crest.
+- L102 `at(x, z)` — The limit at a place.
+<!-- /auto -->
+
 ### `core/src/main/java/com/geoforge/core/model/ColumnSampler.java`
 L2 runtime terrain: per-column surface height, water level and water kind, computed on demand from the macro model (no cross-chunk state). NOT thread-safe: use one instance per thread. All inputs/outputs in GAME coordinates (the spawn offset is applied internally).
 <!-- auto -->
@@ -690,11 +705,24 @@ Rain and storm per cell of 64 x 64 blocks, asked of the weather once in 10 s; an
 The sea of a planet: how strong its waves are by place and time, from the wind of the last ten minutes, and how high they may get over a depth.
 <!-- auto -->
 - L4 class `Sea` — How high the waves of a planet's sea are at a place and time: Waves with the wind of Weather and the depth ...
-- L17 `Sea(model, weather, highest)` — highest: the world's own limit (GeoSettings.highestWaves), blocks.
-- L25 `strengths(slot, shift, px, pz, out, from)` — At place (px, pz) * PLACE and moment slot * SLOT of the waves' clock; shift: the weather's clock less that ...
-- L40 `rough(storm, instability)` — From how many directions the wind blows, 0 to 1.
-- L43 `limit(x, z)` — How high waves may get at a place of the planet, trough to crest; what stands in the water there is not kno...
-- L46 `limit(depth)` — The same over so many blocks of water.
+- L12 `held(s)`
+- L20 `Sea(model, weather, highest)` — highest: the world's own limit (GeoSettings.highestWaves), blocks.
+- L28 `strengths(slot, shift, px, pz, out, from)` — At place (px, pz) * PLACE and moment slot * SLOT of the waves' clock; shift: the weather's clock less that ...
+- L44 `rough(storm, instability)` — From how many directions the wind blows, 0 to 1.
+- L47 `limit(x, z)` — How high waves may get at a place of the planet, trough to crest; what stands in the water there is not kno...
+- L50 `limit(depth)` — The same over so many blocks of water.
+<!-- /auto -->
+
+### `core/src/main/java/com/geoforge/core/model/SeaField.java`
+The sea of one level at a moment: keeps the wave strengths of the places around, blends them, gives height and slope at a point.
+<!-- auto -->
+- L10 class `SeaField` — The surface of a sea for whoever asks for many points of one moment: keeps how high the trains are at the p...
+- L15 class `Place`
+- L26 `SeaField(sea)`
+- L29 `moment(seconds, shift)` — The moment of all questions from now on: the waves' clock, and what the weather's clock is ahead of it.
+- L37 `place(x, z)`
+- L55 `surface(x, z, limit, out)`
+- L58 `surface(x, z, limit, later, out)` — Height over the flat sea and how steep it is along x and z, where waves may get as high as limit; later: so...
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/SectionColours.java`
@@ -772,6 +800,7 @@ What is in the water of a place, 0 to 1 each: earth, small plants, peat; from cl
 - L43 `limit(depth)` — How high waves may get, trough to crest, over that many blocks of water.
 - L49 `strengths(windX, windZ, rough, out, from)` — Writes how high each train is, blocks above the middle: the sea that a wind of that speed (blocks a second,...
 - L65 `height(x, z, seconds, strong, from, limit)` — Height of the sea at x, z over its flat level at a time, blocks.
+- L72 `surface(x, z, seconds, strong, from, limit, out)` — The same with how steep the surface is: out gets the height and how much it rises a block along x and z.
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/Weather.java`
@@ -1046,13 +1075,15 @@ Trig against StrictMath, bit by bit.
 ### `core/src/test/java/com/geoforge/core/WavesTest.java`
 Waves: heights by wind, never above the limit, same for the same seed, cost of a point.
 <!-- auto -->
-- L10 class `WavesTest` — The heights the user asked for, never more than the water allows, the same for everybody.
-- L11 `strong(w, wind)`
-- L18 `highest(wind, limit)` — Highest wave at one place in eight hours, trough to the next crest; middle of several seeds.
-- L36 `asHighAsTheWindSays()`
-- L45 `neverMoreThanTheWaterAllows()`
-- L58 `theSameTwiceAndNeverJumps()`
-- L71 `cheapEnoughForAServer()`
+- L11 class `WavesTest` — The heights the user asked for, never more than the water allows, the same for everybody.
+- L12 `strong(w, wind)`
+- L19 `highest(wind, limit)` — Highest wave at one place in eight hours, trough to the next crest; middle of several seeds.
+- L37 `asHighAsTheWindSays()`
+- L46 `neverMoreThanTheWaterAllows()`
+- L59 `theSameTwiceAndNeverJumps()`
+- L72 `asSteepAsItIs()`
+- L92 `calmAroundWhatIsBuilt()` — All of the sea is 15 high, but one chunk: a full sea again 24 blocks beside it, no step on the way, and no ...
+- L117 `cheapEnoughForAServer()`
 <!-- /auto -->
 
 ### `core/src/test/java/com/geoforge/core/WeatherPatternTest.java`
@@ -1097,6 +1128,7 @@ Rain only under a closed deck, shares by climate, no jumps in time or place, spe
 - L380 `sameEverywhere()`
 - L391 `clock()` — One second of a day of 24 minutes is 16.7 steps of the day time; longer days take more seconds for the same...
 - L396 `speed()`
+- L418 `theSeaUnderABoatNeverJumps()` — What floats asks com.geoforge.core.model.SeaField: no jump where two places or two moments of the weather m...
 <!-- /auto -->
 
 ## `core/src/test/java/com/geoforge/core/model/`
@@ -1168,14 +1200,15 @@ Copy of Halcyon's interface for who knows the waves of the sea.
 <!-- auto -->
 - L14 class `GeoWaterSource` — The waves of a Geoforge overworld, for Halcyon (entrypoint "halcyon:water"; only loaded when Halcyon asks).
 - L20 `ready()`
-- L29 `seconds()`
-- L35 `shift()`
-- L41 `level()`
-- L44 `trains(kx, kz, omega, phase)`
-- L53 `strengths(slot, shift, px, pz, out, from)`
-- L56 `strengths(windX, windZ, rough, out, from)`
-- L59 `limits(x0, z0, step, across, out)`
-- L65 `limit(depth)`
+- L30 `seconds()`
+- L36 `shift()`
+- L42 `level()`
+- L45 `trains(kx, kz, omega, phase)`
+- L54 `strengths(slot, shift, px, pz, out, from)`
+- L57 `strengths(windX, windZ, rough, out, from)`
+- L60 `limits(x0, z0, step, across, out)`
+- L66 `limit(depth)`
+- L69 `calm(x, z, across, out)`
 <!-- /auto -->
 
 ### `mod/src/client/java/com/geoforge/mod/client/compat/halcyon/GeoWeatherSource.java`
@@ -1219,6 +1252,37 @@ Enables the vanilla "Customize" button for the Geoforge world preset.
 - L17 class `WorldCreationUiStateMixin` — Enables the vanilla "Customize" button for the Geoforge world preset.
 - L18 `getWorldType()`
 - L21 `geoforge$editor(cir)`
+<!-- /auto -->
+
+## `mod/src/client/java/com/geoforge/mod/client/mixin/sea/`
+
+### `mod/src/client/java/com/geoforge/mod/client/mixin/sea/SeaBoatRendererMixin.java`
+Boats are drawn leaning along the wave.
+<!-- auto -->
+- L16 class `SeaBoatRendererMixin` — The hull lies along the wave.
+- L19 `geoforge$lean(boat, yaw, partial, pose, buffers, li...)`
+<!-- /auto -->
+
+### `mod/src/client/java/com/geoforge/mod/client/mixin/sea/SeaClientLevelMixin.java`
+Client: before an entity ticks the wave moves it (`SeaRide`), afterwards others are put onto the wave drawn.
+<!-- auto -->
+- L12 class `SeaClientLevelMixin`
+- L14 `geoforge$ride(e, ci)`
+- L17 `geoforge$rode(e, ci)`
+<!-- /auto -->
+
+### `mod/src/client/java/com/geoforge/mod/client/mixin/sea/SeaPacketsMixin.java`
+The heights the server sends for others are turned into heights over its wave.
+<!-- auto -->
+- L13 class `SeaPacketsMixin` — Where something is on the server's wave becomes where it is on ours.
+- L15 `geoforge$ontoTheWave(e, x, y, z, yaw, pitch, steps, lerpTo)`
+<!-- /auto -->
+
+### `mod/src/client/java/com/geoforge/mod/client/mixin/sea/SeaRiderRendererMixin.java`
+Riders lean with their boat.
+<!-- auto -->
+- L16 class `SeaRiderRendererMixin` — Who sits in a boat leans with it.
+- L18 `geoforge$leanWithTheBoat(e, x, y, z, yaw, partial, pose, buffe...)`
 <!-- /auto -->
 
 ## `mod/src/client/java/com/geoforge/mod/client/screen/` — World customize screen, world map, structure rarity editor.
@@ -1265,7 +1329,8 @@ Geoforge "Customize" screen: sliders, live map preview (coarse P-1 while draggin
 - L570 `done()`
 - L590 `onClose()`
 - L595 `removed()`
-- L600 `waves(s)`
+- L601 `inRow(x)` — The bottom row is 584 wide; on a narrower screen (large GUI scale) it shrinks.
+- L603 `waves(s)`
 <!-- /auto -->
 
 ### `mod/src/client/java/com/geoforge/mod/client/screen/GeoMapScreen.java`
@@ -1344,6 +1409,34 @@ Weather as see-through colours over the world map.
 - L74 `mix(a, b, t)`
 <!-- /auto -->
 
+## `mod/src/client/java/com/geoforge/mod/client/sea/`
+
+### `mod/src/client/java/com/geoforge/mod/client/sea/SeaClient.java`
+The client's sea: its clock, whether this player sees waves (and telling the server so), how hulls and riders lean.
+<!-- auto -->
+- L21 class `SeaClient` — The client's side of the waves one feels: they count when this player sees them and the server says so.
+- L29 `SeaClient()`
+- L31 `init()`
+- L40 `surface(level)` — The sea of the overworld the player is in; null: elsewhere, or not known yet.
+- L52 `draws()` — The renderer draws waves this frame.
+- L54 `tick(mc)`
+- L65 `lean(boat, partial)` — Lays what is drawn at the boat's own place along the wave under it; null: it lies flat.
+- L73 `leanRider(rider, boat, partial, pose)` — The same for who sits in it.
+<!-- /auto -->
+
+### `mod/src/client/java/com/geoforge/mod/client/sea/SeaRideTest.java`
+Dev: `-Dgeoforge.seaRide`, sits in a boat, rows, swims, sinks, takes pictures and numbers; also with two players.
+<!-- auto -->
+- L30 class `SeaRideTest` — Does the player's boat lie on the wave the picture shows, frame by frame?
+- L40 `SeaRideTest()`
+- L42 `init()`
+- L44 `say(mc, command)`
+- L46 `step(mc)`
+- L102 `look(mc, part)` — What the frames until the next tick show: how far things are under the wave of the same frame, and how unev...
+- L127 `shoot(mc, name)`
+- L134 `done(mc)`
+<!-- /auto -->
+
 ## `mod/src/client/java/com/geoforge/mod/client/season/`
 
 ### `mod/src/client/java/com/geoforge/mod/client/season/SeasonRefresh.java`
@@ -1419,6 +1512,7 @@ Copy of Halcyon's interface for who knows the waves of the sea.
 - L31 `strengths(windX, windZ, rough, out, from)` — The same for a wind, blocks a second; rough: 0 steady, 1 from everywhere.
 - L34 `limits(x0, z0, step, across, out)` — How high waves may get, trough to crest: across x across points from x0, z0 on, x first, step blocks apart;...
 - L37 `limit(depth)` — The same for a place with so many blocks of water.
+- L43 `calm(x, z, across, out)` — How high waves may get in cells of 8 blocks, across x across from cell (x, z) on, x first, with what stands...
 <!-- /auto -->
 
 ### `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/WeatherSource.java`
@@ -1439,8 +1533,8 @@ Mod entrypoint: registers chunk generator + biome source `geoforge:planet`, relo
 - L30 class `Geoforge`
 - L34 `id(path)`
 - L37 `onInitialize()`
-- L85 `overworldGenerator(server)`
-- L94 `onServerStarting(server)`
+- L88 `overworldGenerator(server)`
+- L97 `onServerStarting(server)`
 <!-- /auto -->
 
 ## `mod/src/main/java/com/geoforge/mod/api/`
@@ -2209,6 +2303,53 @@ Distant Horizons: don't convert server chunks that look like their generated LOD
 - L21 `geoforge$onlyChanged(chunk, level, ci)`
 <!-- /auto -->
 
+## `mod/src/main/java/com/geoforge/mod/mixin/sea/`
+
+### `mod/src/main/java/com/geoforge/mod/mixin/sea/SeaBoatMixin.java`
+A boat asks the wave, not the blocks, for its water level and whether it floats.
+<!-- auto -->
+- L15 class `SeaBoatMixin` — Boats float on the wave: never under it, they slide down its slope and it turns them.
+- L21 `geoforge$onTheWave(cir)`
+- L30 `geoforge$levelOfTheWave(cir)`
+- L37 `geoforge$slides(ci)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/sea/SeaEntityMixin.java`
+Every entity asks the wave for water: how deep it stands in it, whether its eyes are under, swimming. Holds its `Afloat`.
+<!-- auto -->
+- L27 class `SeaEntityMixin` — Among waves there is water up to the wave, not up to the blocks: in a crest, too, and not in a trough.
+- L32 `getBoundingBox()`
+- L33 `getEyeY()`
+- L34 `getVehicle()`
+- L36 `geoforge$afloat()`
+- L37 `geoforge$makeAfloat()`
+- L40 `geoforge$inTheWave(fluid, push, cir)`
+- L52 `geoforge$eyesInTheWave(ci)`
+- L61 `geoforge$swimsInTheWave(block)` — One begins to swim where the block has water; a crest has none.
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/sea/SeaFlyingMixin.java`
+The server throws nobody out for flying who rides a crest.
+<!-- auto -->
+- L12 class `SeaFlyingMixin` — On a crest there are no blocks around, but nobody flies there: the server does not throw them out.
+- L14 `geoforge$onAWave(none, e)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/sea/SeaPlayerMixin.java`
+Players: swimming up and starting to swim by the wave.
+<!-- auto -->
+- L11 class `SeaPlayerMixin` — A swimmer who looks up rises as long as there is water over them: in a crest, too.
+- L13 `geoforge$waterAbove(empty)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/mixin/sea/SeaServerLevelMixin.java`
+Server: before an entity ticks the wave moves it (`SeaRide`).
+<!-- auto -->
+- L12 class `SeaServerLevelMixin`
+- L14 `geoforge$ride(e, ci)`
+- L17 `geoforge$rode(e, ci)`
+<!-- /auto -->
+
 ## `mod/src/main/java/com/geoforge/mod/mixin/vinery/`
 
 ### `mod/src/main/java/com/geoforge/mod/mixin/vinery/VineryMixinPlugin.java`
@@ -2255,19 +2396,88 @@ Vinery's day and year are the calendar's.
 ### `mod/src/main/java/com/geoforge/mod/net/GeoNetwork.java`
 Client/server messages: S2C geoforge:world_info: the Geoforge settings of the overworld, sent on join, so the client can build (or reuse, in singleplayer) the same macro model for the in-game map; C2S geoforge:teleport: teleport request from the map (needs permission level 2, like /tp).
 <!-- auto -->
-- L23 class `GeoNetwork` — Client/server messages: <ul><li>S2C geoforge:world_info: the Geoforge settings of the overworld, sent on jo...
-- L24 `GeoNetwork()`
-- L26 record `WorldInfo`
-- L29 `type()`
-- L33 record `HeldWeather` — Whether a command holds the weather in a world with local weather, and then what it says: the client stops ...
-- L37 `type()`
-- L40 `sendWeather(player, level)`
-- L45 record `Teleport`
-- L49 `type()`
-- L52 `init()`
-- L65 `teleport(player, x, z)`
-- L77 `writeSettings(b, s)`
-- L85 `readSettings(b)`
+- L24 class `GeoNetwork` — Client/server messages: <ul><li>S2C geoforge:world_info: the Geoforge settings of the overworld, sent on jo...
+- L25 `GeoNetwork()`
+- L27 record `WorldInfo`
+- L30 `type()`
+- L34 record `HeldWeather` — Whether a command holds the weather in a world with local weather, and then what it says: the client stops ...
+- L38 `type()`
+- L41 `sendWeather(player, level)`
+- L47 record `Waves` — C2S: this player sees waves, so they count for them; S2C: somebody does, so things float on them.
+- L50 `type()`
+- L53 `sendWaves(player, on)`
+- L55 record `Teleport`
+- L59 `type()`
+- L62 `init()`
+- L79 `teleport(player, x, z)`
+- L91 `writeSettings(b, s)`
+- L99 `readSettings(b)`
+<!-- /auto -->
+
+## `mod/src/main/java/com/geoforge/mod/sea/`
+
+### `mod/src/main/java/com/geoforge/mod/sea/Afloat.java`
+What an entity knows of the wave under it: surface, slope, share, its height a tick ago.
+<!-- auto -->
+- L6 class `Afloat` — What the sea is for one entity this tick; every entity that ever was in open sea has one (SeaEntityMixin).
+- L28 interface `Holder`
+- L34 `of(e)` — Null: the flat sea.
+- L40 `water(y)` — Is there water at this height, for a place at most a wave away from the surface?
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/sea/SeaRide.java`
+Moves whatever floats by what the wave did since its last tick, pushes it down the slope, and places others on the client's wave.
+<!-- auto -->
+- L15 class `SeaRide` — Whatever is in open sea rises and falls with it.
+- L27 `SeaRide()`
+- L30 `share(depth)` — The share of a wave's rise and fall so many blocks under the surface.
+- L36 `before(e)` — Before an entity that rides on nothing ticks.
+- L45 `go(e, sea, a)`
+- L70 `look(sea, a, x, z, limit)`
+- L80 `feels(e)` — Whose client draws a flat sea swims and rows on one.
+- L87 `movesHere(e)` — Does this side say where it is?
+- L93 `hook(e, sea, a, limit)` — A hook asks for the blocks all the time: it ticks on the flat sea.
+- L105 `after(e)` — After it ticked.
+- L115 `carried(e)` — The server throws out who hangs in the air for some seconds: not on a wave.
+- L120 — the client: others' boats and creatures, whose places come some ticks late
+- L123 `arrives(e, x, y, z)` — Where to put an entity the server says is at x, y, z: as far over this client's wave as it was over the ser...
+- L139 `forget(e)`
+- L145 `drawn(e)` — After it ticked, on the client: put onto the wave, and the hull laid along it.
+- L171 `slide(boat, a)` — Down the slope, and round to lie along the wave: how much a boat turns a tick, degrees.
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/sea/SeaSurface.java`
+The sea of a level, one a side: looks for what calms it, answers height and slope, null while waves do not count.
+<!-- auto -->
+- L27 class `SeaSurface` — The surface of a Geoforge overworld's sea, as high as it stands now: what floats asks here, on both sides, ...
+- L50 `SeaSurface(level, model, highest)`
+- L64 `is(level, model, highest)`
+- L67 `of(level)` — The sea whose waves count for entities of this level, ready for this tick; null: the game's flat one.
+- L74 `known(level)` — On the client: the sea as the server counts it, though this player sees none.
+- L80 `moment()`
+- L89 `limit(x, z)` — How high waves may get at a place, trough to crest.
+- L92 `surface(x, z, limit, out)` — Height over the flat sea, and how much it rises a block along x and z.
+- L96 `now(x, z, limit)` — Only the height; #told: as it was when what just came from the server was sent.
+- L97 `told(x, z, limit)`
+- L98 `at(x, z, limit, later)`
+- L101 `calm(x, z, across, out)` — For the picture: limits of cells of 8 blocks from cell x, z on, across x across.
+- L106 `look(cx, cz, own)`
+- L125 — the server: waves count while somebody sees them
+- L131 `tick(level)` — Before a level ticks.
+- L143 `counts()`
+- L146 `sees(player, sees)` — A player's client draws waves, or stopped.
+- L148 `sees(player)`
+- L150 `onStop()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/geoforge/mod/sea/SeaTest.java`
+Dev: `-PseaTest=x,z`, a hundred things on a storm with numbers, then a pier among them.
+<!-- auto -->
+- L25 class `SeaTest` — Do things stay on the waves, and what does it cost?
+- L34 `SeaTest()`
+- L36 `init()`
+- L45 `step(server, at)`
+- L103 `find(sea, x, z)` — The nearest place with waves as high as they get, and 300 blocks of it all around.
 <!-- /auto -->
 
 ## `mod/src/main/java/com/geoforge/mod/season/`

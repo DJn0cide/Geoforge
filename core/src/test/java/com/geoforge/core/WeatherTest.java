@@ -413,4 +413,28 @@ class WeatherTest {
         System.out.printf("conditions: %.3f us a point, hash %08x %08x%n", best, hash, java.util.Arrays.hashCode(out));
         assertTrue(best < 5, best + " us a point");
     }
+
+    /** What floats asks {@link com.geoforge.core.model.SeaField}: no jump where two places or two moments of the weather meet, nor when the clock is set. */
+    @Test void theSeaUnderABoatNeverJumps() {
+        var sea = new com.geoforge.core.model.Sea(model, new Weather(model), 15);
+        var field = new com.geoforge.core.model.SeaField(sea);
+        double[] a = new double[3], b = new double[3];
+        double x = 2048 * 3 - 5, z = 2048 * 5 - 4, shift = 0, worst = 0, before = Double.NaN;
+        for (int i = 0; i < 4000; i++) {           // 200 seconds, over three slots, with the weather's clock set in between
+            if (i == 2000) shift = 500_000;
+            field.moment(1000 + i * 0.05, shift);
+            field.surface(x, z, 15, a);
+            if (i > 0) worst = Math.max(worst, Math.abs(a[0] - before));
+            before = a[0];
+            field.surface(2048 * 3 - 1e-6, z, 15, a);
+            field.surface(2048 * 3 + 1e-6, z, 15, b);
+            assertEquals(a[0], b[0], 1e-4);
+        }
+        System.out.printf("most a tick: %.3f blocks%n", worst);
+        assertTrue(worst < 0.45, "a tick: " + worst);
+        float[] s = new float[64];
+        long t = System.nanoTime();
+        for (int i = 0; i < 500; i++) sea.strengths(i, 0, i, 7, s, 0);
+        System.out.printf("a place: %.1f us%n", (System.nanoTime() - t) / 5e5);
+    }
 }

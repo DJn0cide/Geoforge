@@ -7,6 +7,9 @@ public final class Sea {
     /** What raises a sea is the wind of the last ten minutes. */
     private static final int LOOKS = 5;
     private static final double BACK = 150;
+    /** For tests: -Dgeoforge.seaWind=x,z,rough holds this wind over every sea, for the picture and for what floats. */
+    private static final double[] HELD = held(System.getProperty("geoforge.seaWind"));
+    private static double[] held(String s) { return s == null ? null : java.util.Arrays.stream(s.split(",")).mapToDouble(Double::parseDouble).toArray(); }
 
     public final Waves waves;
     private final Weather weather;
@@ -23,6 +26,7 @@ public final class Sea {
 
     /** At place (px, pz) * PLACE and moment slot * SLOT of the waves' clock; shift: the weather's clock less that one. */
     public void strengths(long slot, double shift, int px, int pz, float[] out, int from) {
+        if (HELD != null) { waves.strengths(HELD[0], HELD[1], HELD[2], out, from); return; }
         float[] w = new float[Weather.VALUES];
         double x = 0, z = 0, speed = 0, rough = 0;
         for (int i = 0; i < LOOKS; i++) {
