@@ -372,15 +372,19 @@ The date from the level's day time: year of 60 days, season, and the yearly wave
 How high waves may get close by: cells of 8 blocks from the planet's depth and what stands in the loaded chunks, changing slowly. Physics and picture use the same grid.
 <!-- auto -->
 - L10 class `CalmGrid` — How high waves may get around what stands in the sea or on it: cells of 8 blocks, four a chunk, from the pl...
-- L20 interface `Ground`
-- L27 class `Chunk`
-- L39 `CalmGrid(ground)`
-- L42 `moment(seconds)` — Any clock that runs on, seconds: once a tick or frame, before anything is asked.
-- L50 `known(cx, cz)`
-- L63 `asked(cx, cz)`
-- L80 `goal(c, cx, cz)` — The lowest of all limits around with what they may rise on the way here; what is calm reaches into the cell...
-- L99 `cell(x, z)` — The limit in the middle of a cell, trough to crest.
-- L102 `at(x, z)` — The limit at a place.
+- L27 interface `Ground`
+- L34 class `Chunk`
+- L40 `rests(version)`
+- L55 `CalmGrid(ground)`
+- L58 `moment(seconds)` — Any clock that runs on, seconds: once a tick or frame, before anything is asked.
+- L67 `known(cx, cz)`
+- L71 `known(cx, cz, again)`
+- L87 `asked(cx, cz)`
+- L91 `asked(cx, cz, again)`
+- L109 `goal(c, cx, cz)` — The lowest of all limits around with what they may rise on the way here; what is calm reaches into the cell...
+- L132 `cell(x, z)` — The limit in the middle of a cell, trough to crest.
+- L137 `area(x, z, across, out)` — The limits of across x across cells from (x, z) on, x first.
+- L163 `at(x, z)` — The limit at a place.
 <!-- /auto -->
 
 ### `core/src/main/java/com/geoforge/core/model/ColumnSampler.java`
@@ -1083,7 +1087,8 @@ Waves: heights by wind, never above the limit, same for the same seed, cost of a
 - L59 `theSameTwiceAndNeverJumps()`
 - L72 `asSteepAsItIs()`
 - L92 `calmAroundWhatIsBuilt()` — All of the sea is 15 high, but one chunk: a full sea again 24 blocks beside it, no step on the way, and no ...
-- L117 `cheapEnoughForAServer()`
+- L118 `aWholeAreaFollows()` — Asked for a whole area, which looks at little where all is at rest: the same as cell by cell, also after so...
+- L144 `cheapEnoughForAServer()`
 <!-- /auto -->
 
 ### `core/src/test/java/com/geoforge/core/WeatherPatternTest.java`
@@ -1512,7 +1517,7 @@ Copy of Halcyon's interface for who knows the waves of the sea.
 - L31 `strengths(windX, windZ, rough, out, from)` — The same for a wind, blocks a second; rough: 0 steady, 1 from everywhere.
 - L34 `limits(x0, z0, step, across, out)` — How high waves may get, trough to crest: across x across points from x0, z0 on, x first, step blocks apart;...
 - L37 `limit(depth)` — The same for a place with so many blocks of water.
-- L43 `calm(x, z, across, out)` — How high waves may get in cells of 8 blocks, across x across from cell (x, z) on, x first, with what stands...
+- L44 `calm(x, z, across, out)` — How high waves may get in cells of 8 blocks, across x across from cell (x, z) on, x first, with what stands...
 <!-- /auto -->
 
 ### `mod/src/halcyonApi/java/net/vulkanmod/halcyon/api/WeatherSource.java`
@@ -2462,12 +2467,12 @@ The sea of a level, one a side: looks for what calms it, answers height and slop
 - L98 `at(x, z, limit, later)`
 - L101 `calm(x, z, across, out)` — For the picture: limits of cells of 8 blocks from cell x, z on, across x across.
 - L106 `look(cx, cz, own)`
-- L125 — the server: waves count while somebody sees them
-- L131 `tick(level)` — Before a level ticks.
-- L143 `counts()`
-- L146 `sees(player, sees)` — A player's client draws waves, or stopped.
-- L148 `sees(player)`
-- L150 `onStop()`
+- L137 — the server: waves count while somebody sees them
+- L143 `tick(level)` — Before a level ticks.
+- L155 `counts()`
+- L158 `sees(player, sees)` — A player's client draws waves, or stopped.
+- L160 `sees(player)`
+- L162 `onStop()`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/geoforge/mod/sea/SeaTest.java`

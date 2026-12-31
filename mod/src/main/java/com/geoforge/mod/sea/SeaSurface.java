@@ -100,7 +100,7 @@ public final class SeaSurface {
     /** For the picture: limits of cells of 8 blocks from cell x, z on, across x across. */
     public void calm(int x, int z, int across, float[] out) {
         calm.moment(System.nanoTime() * 1e-9);
-        for (int j = 0; j < across; j++) for (int i = 0; i < across; i++) out[j * across + i] = calm.cell(x + i, z + j);
+        calm.area(x, z, across, out);
     }
 
     private boolean look(int cx, int cz, float[] own) {
@@ -108,14 +108,26 @@ public final class SeaSurface {
         if (c == null || c.isEmpty()) return false;
         var top = c.getOrCreateHeightmapUnprimed(Heightmap.Types.WORLD_SURFACE);
         var at = new BlockPos.MutableBlockPos();
-        int y = ColumnSampler.SEA_Y;
+        int y = ColumnSampler.SEA_Y, known = 0, full = 0;
         for (int q = 0; q < 4; q++) {
             int bx = (q & 1) * 8, bz = (q >> 1) * 8, depth = DEEP;
             for (int i = 0; i < 64 && depth > 0; i++) if (top.getFirstAvailable(bx + (i & 7), bz + (i >> 3)) != y + 1) depth = 0;       // it stands above the water, or there is none
             for (int i = 0; i < 4 && depth > 0; i++) {
                 int px = c.getPos().getMinBlockX() + bx + 2 + (i & 1) * 4, pz = c.getPos().getMinBlockZ() + bz + 2 + (i >> 1) * 4, d = 0;
-                while (d < depth && c.getFluidState(at.set(px, y - d, pz)).is(FluidTags.WATER)) d++;
-                depth = d;
+                while (d < depth) {
+                    int here = y - d;
+                    if ((here & 15) == 15 && here - 15 >= c.getMinBuildHeight()) {            // all of a section at once: most of a deep sea is nothing but water
+                        int k = c.getSectionIndex(here), bit = c.getSectionIndex(y) - k;
+                        if ((known >> bit & 1) == 0) {
+                            known |= 1 << bit;
+                            if (!c.getSection(k).getStates().maybeHas(v -> !v.getFluidState().is(FluidTags.WATER))) full |= 1 << bit;
+                        }
+                        if ((full >> bit & 1) != 0) { d += 16; continue; }
+                    }
+                    if (!c.getFluidState(at.set(px, here, pz)).is(FluidTags.WATER)) break;
+                    d++;
+                }
+                depth = Math.min(d, depth);
             }
             own[q] = (float) sea.limit(depth);
         }

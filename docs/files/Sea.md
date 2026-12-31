@@ -9,6 +9,8 @@ A pure function of the world's seed, place and game time, like the weather: ever
 - `Sea.strengths`: on places 2,048 blocks apart and moments 60 s apart, from the mean wind of the last ten minutes. `SeaField` keeps and blends them for one level, eased over 4 s as Halcyon does.
 - `CalmGrid`: how high waves may get, in cells of 8 blocks, from the planet and the loaded chunks: what stands in the water or on it calms it, a full sea begins 24 blocks farther, changes take 1.5 blocks a second.
   Halcyon draws exactly this grid (`WaterSource.calm`), so nobody floats beside the picture.
+  `area` is the picture's question, 64 x 64 cells every frame: 48 goals at most between two moments, every eighth row only while all is at rest, and chunks more than 5 from the middle are looked at again every 20 s, not 5.
+  `SeaSurface.look` measures the depth by whole sections of water first, then by blocks.
 
 ## What floats (`mod/sea`)
 - `SeaSurface`: the sea of a level, one a side. `of(level)` is null while waves do not count: the game is then as it was. `SeaSurface.FLAT` is y of the flat surface.
@@ -21,6 +23,7 @@ A pure function of the world's seed, place and game time, like the weather: ever
 - Clocks: server `gameTime / 20`; client two ticks ahead (`AHEAD`): a frame shows the way to the place of the last tick, and its waves at `gameTime + partial`.
 
 ## Numbers
+`CalmGrid.area` at rest: 14 us a frame (`WavesTest`), before 300 to 560 in the game.
 `WavesTest`, highest wave at one place in 8 hours: wind 2.5: 0.1 blocks, 10: 6.0, 14: 10.2, 18: 12.9. A point: 0.55 us, a place's strengths once a minute: 21 us.
 Server with the mod suite, wind 14, waves 6 blocks up and down, a hundred things (40 boats, 20 pigs, 20 cod, 20 items): boats 0.31 to 0.38 blocks in the water, always afloat, also while a pier calms the sea around them.
 Cost a tick, dev PC on 2 cores (affinity 0xF, `-Pcpus=4`), 2026-12-31: middle 0.31 ms, 99 % 0.61, most 1.15 (whole tick 2.1); with all cores 0.16. The FX-9370 itself is not measured.

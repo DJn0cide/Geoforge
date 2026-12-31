@@ -114,6 +114,33 @@ class WavesTest {
         for (double x = 0; x < 60; x += 0.5) assertTrue(Math.abs(g.at(x + 0.5, 8) - g.at(x, 8)) < 0.33, "at " + x);
     }
 
+    /** Asked for a whole area, which looks at little where all is at rest: the same as cell by cell, also after something is built or the eye has moved. */
+    @Test void aWholeAreaFollows() {
+        boolean[] built = {false};
+        CalmGrid.Ground ground = new CalmGrid.Ground() {
+            @Override public boolean look(int x, int z, float[] own) { java.util.Arrays.fill(own, built[0] && x == 3 && z == -2 ? 0 : 15); return true; }
+            @Override public void planet(int x, int z, float[] own) { java.util.Arrays.fill(own, x > 9 ? 4 : 15); }
+        };
+        CalmGrid one = new CalmGrid(ground), all = new CalmGrid(ground);
+        float[] a = new float[64 * 64];
+        for (int f = 0; f < 9000; f++) {
+            double t = 100 + f * 0.01;
+            if (f == 3000) built[0] = true;
+            int x = -31 + f / 6000 * 5, z = -33;
+            one.moment(t);
+            for (int j = -8; j < 72; j += 2) for (int i = -8; i < 72; i += 2) one.cell(x + i, z + j);
+            all.moment(t);
+            all.area(x, z, 64, a);
+            float off = 0;
+            for (int j = 0; j < 64; j++) for (int i = 0; i < 64; i++) off = Math.max(off, Math.abs(a[j * 64 + i] - one.cell(x + i, z + j)));
+            if (f % 3000 > 2900) if (off > 0) { StringBuilder d = new StringBuilder(); for (int j = 0; j < 64; j++) for (int i = 0; i < 64; i++) if (a[j * 64 + i] != one.cell(x + i, z + j) && d.length() < 200) d.append(x + i).append(',').append(z + j).append(" area ").append(a[j * 64 + i]).append(" cell ").append(one.cell(x + i, z + j)).append("; "); fail("frame " + f + ": " + d); }
+        }
+        assertEquals(0, a[33 - 4 << 6 | 31 - 5 + 6]);
+        long t = System.nanoTime();
+        for (int f = 0; f < 1000; f++) { all.moment(190 + f * 0.01); all.area(-26, -33, 64, a); }
+        System.out.println("a calm area at rest: " + (System.nanoTime() - t) / 1000000 + " us a frame");
+    }
+
     @Test void cheapEnoughForAServer() {
         Waves w = new Waves(5);
         float[] a = strong(w, 18);
