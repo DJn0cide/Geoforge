@@ -86,8 +86,9 @@ public final class SeaRideTest {
         if (t > 80 && t < 380) look(mc, "boat, still");
         if (t == 200) mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
         if (t == 380) { mc.options.setCameraType(CameraType.FIRST_PERSON); mc.options.keyUp.setDown(true); }
+        if (t == 500) mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);          // over the trail it leaves
         if (t > 380 && t < 680) look(mc, "boat, rowed");
-        if (t == 680) { mc.options.keyUp.setDown(false); say(mc, "ride @s dismount"); }
+        if (t == 680) { mc.options.setCameraType(CameraType.FIRST_PERSON); mc.options.keyUp.setDown(false); say(mc, "ride @s dismount"); }
         if (t == 700) { say(mc, "tp @s ~4 ~ ~4"); mc.options.keyJump.setDown(true); }
         if (t > 760 && t < 1000) look(mc, "swimming");
         if (t == 1000) mc.options.keyJump.setDown(false);

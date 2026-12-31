@@ -1432,9 +1432,9 @@ Dev: `-Dgeoforge.seaRide`, sits in a boat, rows, swims, sinks, takes pictures an
 - L42 `init()`
 - L44 `say(mc, command)`
 - L46 `step(mc)`
-- L102 `look(mc, part)` — What the frames until the next tick show: how far things are under the wave of the same frame, and how unev...
-- L127 `shoot(mc, name)`
-- L134 `done(mc)`
+- L103 `look(mc, part)` — What the frames until the next tick show: how far things are under the wave of the same frame, and how unev...
+- L128 `shoot(mc, name)`
+- L135 `done(mc)`
 <!-- /auto -->
 
 ## `mod/src/client/java/com/geoforge/mod/client/season/`
