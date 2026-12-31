@@ -4,7 +4,7 @@
   "version": "${version}",
   "name": "Geoforge",
   "description": "Planet-scale tectonic/erosion/climate world generator.",
-  "authors": ["Geoforge"],
+  "authors": ["DJn0cide"],
   "license": "MIT",
   "environment": "*",
   "entrypoints": {

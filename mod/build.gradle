@@ -99,6 +99,7 @@ processResources {
 jar {
     from(project(':core').sourceSets.main.output)
     from(rootProject.file('DESIGN.md'))
+    from(rootProject.file('LICENSE')) { rename { 'LICENSE_Geoforge' } }
 }
 
 // -Pj25: run the dev server on Java 25 like the real one (compact object headers, newer ZGC)
