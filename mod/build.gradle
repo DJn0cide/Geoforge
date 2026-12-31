@@ -6,6 +6,7 @@ base { archivesName = 'geoforge' }
 
 repositories {
     mavenCentral()
+    exclusiveContent { forRepository { maven { url = 'https://api.modrinth.com/maven' } }; filter { includeGroup 'maven.modrinth' } }
 }
 
 // Halcyon renderer API, compile-time copy only (GeoTerrainLodProvider); never shipped, Halcyon provides the real classes
@@ -68,7 +69,7 @@ loom {
 }
 
 // Distant Horizons: compile against the jar from the user's modpack (API classes only, no MC refs).
-def dhJar = file('libs/DistantHorizons-3.4.1-1.21.1.jar')
+def dhJar = file('libs/DistantHorizons-3.4.1-1.21.1.jar')      // the same file as on Modrinth, fetched from there if missing
 
 dependencies {
     minecraft "com.mojang:minecraft:${minecraft_version}"
@@ -78,7 +79,7 @@ dependencies {
 
     implementation project(':core')
     clientCompileOnly sourceSets.halcyonApi.output
-    compileOnly files(dhJar)
+    compileOnly dhJar.exists() ? files(dhJar) : 'maven.modrinth:distanthorizons:3.4.1-1.21.1'
     // -Ptry=a,b: mods from libs/candidates to benchmark (a candidate c2me or DH replaces the installed one)
     def trying = (project.findProperty('try') ?: '').toString().split(',').findAll { it }
     def without = (project.findProperty('without') ?: '').toString().split(',').findAll { it }      // -Pwithout=lithium: leave perf mods out

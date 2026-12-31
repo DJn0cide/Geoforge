@@ -11,7 +11,7 @@ Create New World > More > World Type: **Geoforge Planet**. "Customize" shows the
 On a server it goes on the server and on every player's side.
 
 ## Build
-`./gradlew build` with Java 21. The jar lands in `mod/build/libs`. How it works: [DESIGN.md](DESIGN.md). The mod is also compiled against Distant Horizons, whose jar is not in this repository: put it into `mod/libs`.
+`./gradlew build` with Java 21. The jar lands in `mod/build/libs`. How it works: [DESIGN.md](DESIGN.md).
 
 ## Licence
 [MIT](LICENSE). You may use, read, change and share it, also in modpacks, as long as you keep the credit to DJn0cide.
