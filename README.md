@@ -12,6 +12,8 @@ A world generator for whole planets: continents from moving plates, rivers that 
 Create New World > More > World Type: **Geoforge Planet**. "Customize" shows the map and lets you pick the spawn. New worlds only.
 On a server it goes on the server and on every player's side.
 
+In the game, press **0** (in the number row; you can change it under Controls > Key Binds > Geoforge) to open the map of your planet: drag to move, scroll to zoom, click to pick a point. Operators can teleport there.
+
 ## Recommended mods
 The biome and generation mods Geoforge is built and tested with. All are optional. When several add the same kind of structure, each site picks one of them.
 
