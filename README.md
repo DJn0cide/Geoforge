@@ -1,5 +1,7 @@
 # Geoforge
 
+![A castle on a snowy slope above a misty valley, on a Geoforge planet, drawn by Halcyon](docs/images/castle.webp)
+
 A world generator for whole planets: continents from moving plates, rivers that carve their valleys, climate that decides the biomes, and seasons.
 
 ## Needs
